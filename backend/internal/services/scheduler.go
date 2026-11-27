@@ -29,6 +29,10 @@ type SchedulerService struct {
 	equipmentReturn *equipmentReturnReminder
 	// equipmentPeriodicTasks — сервис периодических задач оборудования.
 	equipmentPeriodicTasks *EquipmentPeriodicTaskService
+	// equipmentServiceLife — уведомления о приближении окончания срока эксплуатации.
+	equipmentServiceLife *equipmentServiceLifeReminder
+	// equipmentOperationTasks — правила автозадач (в т.ч. service_life_expiring).
+	equipmentOperationTasks *EquipmentOperationTaskService
 	// calendar — производственный календарь: ежемесячная синхронизация праздников.
 	calendar     WorkCalendar
 	calendarConf config.CalendarConfig
@@ -50,14 +54,16 @@ type SchedulerDeps struct {
 	Notifications Notifications
 	Favorites     TicketFavorites
 	// EquipmentReturns — репозиторий оборудования для напоминаний о сроке возврата.
-	EquipmentReturns       EquipmentDueReturns
-	MMRepo                 repository.Mattermost
-	Users                  Users
-	MMSender               mattermostSender
-	EquipmentPeriodicTasks *EquipmentPeriodicTaskService
-	Calendar               WorkCalendar
-	CalendarConf           config.CalendarConfig
-	MattermostSync         MattermostUserSyncer
+	EquipmentReturns         EquipmentDueReturns
+	EquipmentServiceLifeRepo EquipmentServiceLifeRepo
+	MMRepo                   repository.Mattermost
+	Users                    Users
+	MMSender                 mattermostSender
+	EquipmentPeriodicTasks   *EquipmentPeriodicTaskService
+	EquipmentOperationTasks  *EquipmentOperationTaskService
+	Calendar                 WorkCalendar
+	CalendarConf             config.CalendarConfig
+	MattermostSync           MattermostUserSyncer
 }
 
 // Scheduler описывает сервис планировщика фоновых заданий.
@@ -86,10 +92,17 @@ func NewSchedulerService(deps *SchedulerDeps) *SchedulerService {
 			Users:     deps.Users,
 			Sender:    deps.MMSender,
 		}),
-		equipmentPeriodicTasks: deps.EquipmentPeriodicTasks,
-		calendar:               deps.Calendar,
-		calendarConf:           deps.CalendarConf,
-		mattermostSync:         deps.MattermostSync,
+		equipmentServiceLife: newEquipmentServiceLifeReminder(&EquipmentServiceLifeReminderDeps{
+			Repo:   deps.EquipmentServiceLifeRepo,
+			MMRepo: deps.MMRepo,
+			Users:  deps.Users,
+			Sender: deps.MMSender,
+		}),
+		equipmentPeriodicTasks:  deps.EquipmentPeriodicTasks,
+		equipmentOperationTasks: deps.EquipmentOperationTasks,
+		calendar:                deps.Calendar,
+		calendarConf:            deps.CalendarConf,
+		mattermostSync:          deps.MattermostSync,
 	}
 }
 
@@ -207,6 +220,19 @@ func (s *SchedulerService) Start(conf *config.TicketConfig) error {
 		}
 		registered = true
 		logger.Info("equipment-periodic-tasks scheduler started, schedule: " + conf.EquipmentPeriodicTasksSchedule)
+	}
+
+	if conf.EquipmentServiceLifeSchedule != "" {
+		_, err := s.cron.NewJob(
+			gocron.CronJob(conf.EquipmentServiceLifeSchedule, false),
+			gocron.NewTask(s.equipmentServiceLifeJob, conf.EquipmentServiceLifeNotifyBefore),
+		)
+		if err != nil {
+			return fmt.Errorf("failed to create equipment-service-life job. error: %w", err)
+		}
+		registered = true
+		logger.Info(fmt.Sprintf("equipment-service-life scheduler started, schedule: %s, notify before: %s",
+			conf.EquipmentServiceLifeSchedule, conf.EquipmentServiceLifeNotifyBefore))
 	}
 
 	if s.calendar != nil && s.calendarConf.Enabled && s.calendarConf.SyncSchedule != "" {
@@ -429,6 +455,30 @@ func (s *SchedulerService) equipmentPeriodicTasksJob(ctx context.Context) {
 	if err := s.equipmentPeriodicTasks.ProcessPendingTasks(ctx); err != nil {
 		logger.Error("failed to process equipment periodic tasks:", logger.ErrAttr(err))
 		return
+	}
+}
+
+// equipmentServiceLifeJob — фоновая задача cron: уведомляет о приближении окончания
+// срока эксплуатации и создаёт автоматические заявки по правилам service_life_expiring.
+func (s *SchedulerService) equipmentServiceLifeJob(ctx context.Context, notifyBefore time.Duration) {
+	if !s.workingHours.allows(time.Now()) {
+		logger.Debug("equipment-service-life skipped: outside working hours")
+		return
+	}
+
+	if s.equipmentServiceLife != nil {
+		sent, err := s.equipmentServiceLife.NotifyExpiring(ctx, time.Now(), notifyBefore)
+		if err != nil {
+			logger.Error("failed to notify equipment service life expiring:", logger.ErrAttr(err))
+		} else if sent > 0 {
+			logger.Info(fmt.Sprintf("Sent %d equipment service life reminders", sent))
+		}
+	}
+
+	if s.equipmentOperationTasks != nil {
+		if err := s.equipmentOperationTasks.ProcessServiceLifeExpiring(ctx, time.Now(), notifyBefore); err != nil {
+			logger.Error("failed to process equipment service life operation tasks:", logger.ErrAttr(err))
+		}
 	}
 }
 

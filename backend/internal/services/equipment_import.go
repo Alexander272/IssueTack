@@ -250,7 +250,17 @@ func (s *EquipmentImportService) importRow(
 		result.Error = err.Error()
 		return result
 	}
+	commissionedAt, err := columns.date(row, table, rowIndex, importColCommissioned)
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
 	warrantyUntil, err := columns.date(row, table, rowIndex, importColWarranty)
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	serviceLifeUntil, err := columns.date(row, table, rowIndex, importColServiceLife)
 	if err != nil {
 		result.Error = err.Error()
 		return result
@@ -302,7 +312,9 @@ func (s *EquipmentImportService) importRow(
 	createDTO.HolderName = holderName
 	createDTO.LocationID = locationID
 	createDTO.PurchaseDate = purchaseDate
+	createDTO.CommissionedAt = commissionedAt
 	createDTO.WarrantyUntil = warrantyUntil
+	createDTO.ServiceLifeUntil = serviceLifeUntil
 	createDTO.Notes = columns.cell(row, importColNotes)
 	createDTO.Specs = columns.specs(row)
 	if dto.Actor != nil && dto.Actor.ID != uuid.Nil {

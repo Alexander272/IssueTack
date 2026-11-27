@@ -10,6 +10,17 @@ import (
 	"github.com/google/uuid"
 )
 
+// EquipmentActs — акты выдачи/возврата.
+type EquipmentActs interface {
+	GetActs(ctx context.Context, filter *models.EquipmentActsFilter) ([]*models.EquipmentAct, int, error)
+	GetActByID(ctx context.Context, req *models.GetEquipmentActByIDDTO) (*models.EquipmentAct, error)
+	CreateAct(ctx context.Context, tx Tx, a *models.EquipmentAct) error
+	// SetActSignedFile помечает акт подписанным и записывает реквизиты файла.
+	SetActSignedFile(ctx context.Context, tx Tx, dto *models.SignEquipmentActDTO) error
+	NextActSeq(ctx context.Context, tx Tx, realmID uuid.UUID) (int, error)
+}
+
+
 // ===== Акты =====
 
 // actColumns — колонки акта для SELECT и порядок сканирования. Список один на

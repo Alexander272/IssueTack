@@ -8,6 +8,17 @@ import (
 	"github.com/google/uuid"
 )
 
+// EquipmentInventoryNumbers — генерация и проверка инвентарных номеров.
+type EquipmentInventoryNumbers interface {
+	// NextInventoryNumber возвращает следующее значение счётчика реалма для серии
+	// (unit/kit). Вызывается в транзакции создания/правки: откат не «сжигает» номер.
+	NextInventoryNumber(ctx context.Context, tx Tx, realmID uuid.UUID, series models.EquipmentInventorySeries) (int, error)
+	// InventoryNumberExists сообщает, занят ли номер в реалме: ручной ввод может
+	// обогнать счётчик, и сгенерированному значению нельзя занять чужое.
+	InventoryNumberExists(ctx context.Context, tx Tx, realmID uuid.UUID, number string) (bool, error)
+}
+
+
 // NextInventoryNumber выдаёт следующее значение счётчика инвентарных номеров
 // реалма для серии. Тот же приём, что у ticket_counters: вставка-или-инкремент
 // одной командой, поэтому параллельные создания не получат одно значение, а

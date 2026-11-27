@@ -65,6 +65,10 @@ type (
 		FavoriteCleanupSchedule string `yaml:"favorite_cleanup_schedule" env:"TICKETS_FAVORITE_CLEANUP_SCHEDULE" env-default:"@daily"`
 		// Расписание напоминаний о сроке возврата выданного оборудования ("@daily", "" — отключено)
 		EquipmentReturnSchedule string `yaml:"equipment_return_schedule" env:"TICKETS_EQUIPMENT_RETURN_SCHEDULE" env-default:"@daily"`
+		// Расписание проверки окончания срока эксплуатации оборудования ("@daily", "" — отключено)
+		EquipmentServiceLifeSchedule string `yaml:"equipment_service_life_schedule" env:"TICKETS_EQUIPMENT_SERVICE_LIFE_SCHEDULE" env-default:"@daily"`
+		// За сколько до окончания срока эксплуатации отправлять уведомление (0 — отключено уведомление)
+		EquipmentServiceLifeNotifyBefore time.Duration `yaml:"equipment_service_life_notify_before" env:"TICKETS_EQUIPMENT_SERVICE_LIFE_NOTIFY_BEFORE" env-default:"720h"`
 		// Расписание создания периодических задач оборудования ("@hourly", "" — отключено)
 		EquipmentPeriodicTasksSchedule string `yaml:"equipment_periodic_tasks_schedule" env:"TICKETS_EQUIPMENT_PERIODIC_TASKS_SCHEDULE" env-default:"@hourly"`
 		// Расписание автоматической синхронизации пользователей Mattermost для всех

@@ -27,6 +27,11 @@ export const theme = createTheme({
 		primary: {
 			main: '#0432a5',
 			light: '#eaeefc',
+			dark: '#042245',
+		},
+		secondary: {
+			main: '#0288d1',
+			light: '#e1f5fe',
 		},
 		background: {
 			default: '#fafafa',

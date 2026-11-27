@@ -8,6 +8,17 @@ import (
 	"github.com/google/uuid"
 )
 
+// EquipmentTypes — справочник типов оборудования.
+type EquipmentTypes interface {
+	GetTypes(ctx context.Context, req *models.GetEquipmentTypesDTO) ([]*models.EquipmentType, error)
+	GetTypeByID(ctx context.Context, req *models.GetEquipmentTypeByIdDTO) (*models.EquipmentType, error)
+	CreateType(ctx context.Context, dto *models.EquipmentTypeDTO) error
+	UpdateType(ctx context.Context, dto *models.EquipmentTypeDTO) error
+	DeleteType(ctx context.Context, dto *models.DelEquipmentTypeDTO) error
+	CountByType(ctx context.Context, realmID, typeID uuid.UUID) (int, error)
+}
+
+
 func (r *EquipmentRepo) GetTypes(ctx context.Context, req *models.GetEquipmentTypesDTO) ([]*models.EquipmentType, error) {
 	query := fmt.Sprintf(`SELECT id, realm_id, name, kind, icon, sort_order, created_at, updated_at
 		FROM %s WHERE realm_id = $1 ORDER BY sort_order, name`, Tables.EquipmentTypes)

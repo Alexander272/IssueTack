@@ -43,6 +43,7 @@ type Props = {
 const OPERATION_OPTIONS: { value: EquipmentOperation; label: string }[] = [
 	{ value: 'assign', label: 'Выдача' },
 	{ value: 'unassign', label: 'Возврат' },
+	{ value: 'service_life_expiring', label: 'Окончание срока эксплуатации' },
 ]
 
 const EMPTY_FORM: IEquipmentOperationTaskDTO = {
@@ -55,6 +56,7 @@ const EMPTY_FORM: IEquipmentOperationTaskDTO = {
 	categoryId: '',
 	groupId: '',
 	priority: 'medium',
+	daysBefore: 30,
 	enabled: true,
 }
 
@@ -86,11 +88,13 @@ export const OperationTaskDialog: FC<Props> = ({ open, onClose, taskId }) => {
 					categoryId: existing.data.categoryId,
 					groupId: existing.data.groupId,
 					priority: existing.data.priority,
+					daysBefore: existing.data.daysBefore ?? 30,
 					enabled: existing.data.enabled,
 				}
 			: { ...EMPTY_FORM, realmId: realm?.id ?? '' },
 	})
-	const { handleSubmit, formState } = methods
+	const { handleSubmit, formState, watch } = methods
+	const operation = watch('operation')
 
 	const onSubmit = async (data: IEquipmentOperationTaskDTO) => {
 		const payload: IEquipmentOperationTaskDTO = {
@@ -98,6 +102,7 @@ export const OperationTaskDialog: FC<Props> = ({ open, onClose, taskId }) => {
 			action: 'create_ticket',
 			title: data.title?.trim() || undefined,
 			description: data.description?.trim() || undefined,
+			daysBefore: data.operation === 'service_life_expiring' ? Math.max(0, Number(data.daysBefore ?? 0)) : 0,
 		}
 		try {
 			if (isEditing && data.id) {
@@ -137,7 +142,7 @@ export const OperationTaskDialog: FC<Props> = ({ open, onClose, taskId }) => {
 						{isEditing ? 'Редактирование правила' : 'Новое правило автоматической задачи'}
 					</Typography>
 					<Typography variant='caption' sx={{ color: '#6b7280', fontSize: '12px' }}>
-						Создаётся после выдачи или возврата оборудования
+						Создаёт заявку после события или при приближении срока
 					</Typography>
 				</Box>
 				<IconButton onClick={onClose}>
@@ -197,6 +202,29 @@ export const OperationTaskDialog: FC<Props> = ({ open, onClose, taskId }) => {
 									)}
 								/>
 							</Box>
+
+							{operation === 'service_life_expiring' && (
+								<Box>
+									<Typography variant='caption' sx={{ fontWeight: 600, color: '#374151' }}>
+										За сколько дней до окончания срока
+									</Typography>
+									<Controller
+										name='daysBefore'
+										render={({ field }) => (
+											<TextField
+												{...field}
+												fullWidth
+												size='small'
+												type='number'
+												value={field.value ?? 30}
+												onChange={e => field.onChange(Math.max(0, Number(e.target.value || 0)))}
+												slotProps={{ htmlInput: { min: 0 } }}
+												helperText='Заявка создаётся, когда до «Срока эксплуатации до» остаётся не больше этого числа дней'
+											/>
+										)}
+									/>
+								</Box>
+							)}
 						</Box>
 
 						<Divider sx={{ borderColor: '#f3f4f6', my: 2 }} />

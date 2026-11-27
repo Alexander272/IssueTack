@@ -2,10 +2,13 @@ package services
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
 
@@ -197,6 +200,130 @@ func validateOperationTask(dto *models.EquipmentOperationTaskDTO) error {
 	}
 	if dto.Priority == "" {
 		dto.Priority = string(models.PriorityMedium)
+	}
+	return nil
+}
+
+// ProcessServiceLifeExpiring создаёт заявки по правилам service_life_expiring
+// для оборудования, у которого приближается окончание срока эксплуатации.
+// notifyBefore задаёт общий горизонт поиска; правило срабатывает, когда до
+// service_life_until остаётся не больше DaysBefore дней. Дедупликация —
+// по equipment_reminder_last_sent (одна заявка на пару оборудование+правило).
+func (s *EquipmentOperationTaskService) ProcessServiceLifeExpiring(ctx context.Context, now time.Time, notifyBefore time.Duration) error {
+	if s.repo == nil || s.tickets == nil {
+		return nil
+	}
+	if notifyBefore <= 0 {
+		notifyBefore = 30 * 24 * time.Hour
+	}
+
+	items, err := s.repo.GetExpiringServiceLife(ctx, now.Add(notifyBefore))
+	if err != nil {
+		return fmt.Errorf("failed to get expiring service life equipment: %w", err)
+	}
+
+	rulesByRealm := map[uuid.UUID][]*models.EquipmentOperationTask{}
+	for _, item := range items {
+		if _, ok := rulesByRealm[item.RealmID]; ok {
+			continue
+		}
+		op := models.EquipmentOperationServiceLifeExpiring
+		rules, err := s.repo.GetOperationTasks(ctx, item.RealmID, &op)
+		if err != nil {
+			logger.Error("failed to load service life operation tasks", logger.StringAttr("realm_id", item.RealmID.String()), logger.ErrAttr(err))
+			rulesByRealm[item.RealmID] = nil
+			continue
+		}
+		enabled := make([]*models.EquipmentOperationTask, 0, len(rules))
+		for _, r := range rules {
+			if r.Enabled && r.Action == models.EquipmentActionCreateTicket {
+				enabled = append(enabled, r)
+			}
+		}
+		rulesByRealm[item.RealmID] = enabled
+	}
+
+	for _, item := range items {
+		rules := rulesByRealm[item.RealmID]
+		for _, rule := range rules {
+			days := rule.DaysBefore
+			if days < 0 {
+				days = 0
+			}
+			deadline := now.AddDate(0, 0, days)
+			if item.ServiceLifeUntil.After(deadline) {
+				continue
+			}
+			event := fmt.Sprintf("sl_task:%s", rule.ID.String())
+			ok, err := s.repo.CanSendEquipmentReminder(ctx, item.EquipmentID, event, 365*24*time.Hour)
+			if err != nil {
+				logger.Error("failed to check service life task dedup", logger.StringAttr("equipment_id", item.EquipmentID.String()), logger.ErrAttr(err))
+				continue
+			}
+			if !ok {
+				continue
+			}
+			if err := s.createServiceLifeTicket(ctx, item, rule); err != nil {
+				logger.Error("failed to create service life expiry ticket",
+					logger.StringAttr("equipment_id", item.EquipmentID.String()),
+					logger.StringAttr("rule_id", rule.ID.String()),
+					logger.ErrAttr(err),
+				)
+			}
+		}
+	}
+	return nil
+}
+
+func (s *EquipmentOperationTaskService) createServiceLifeTicket(ctx context.Context, item *models.EquipmentServiceLifeExpiry, rule *models.EquipmentOperationTask) error {
+	actorID := uuid.Nil
+	if item.CreatedBy != nil {
+		actorID = *item.CreatedBy
+	}
+	if actorID == uuid.Nil {
+		return fmt.Errorf("equipment %s has no creator for service life task", item.EquipmentID)
+	}
+
+	title := rule.Title
+	description := rule.Description
+	if title == "" {
+		title = fmt.Sprintf("Окончание срока эксплуатации: %s", item.Name)
+	}
+	if description == "" {
+		inv := ""
+		if item.InventoryNumber != nil && *item.InventoryNumber != "" {
+			inv = fmt.Sprintf(" (инв. № %s)", *item.InventoryNumber)
+		}
+		description = fmt.Sprintf("У оборудования «%s»%s приближается окончание срока эксплуатации (%s).", item.Name, inv, item.ServiceLifeUntil.Format("02.01.2006"))
+	}
+
+	priority := models.Priority(rule.Priority)
+	if !priority.IsValid() {
+		priority = models.PriorityMedium
+	}
+
+	var siteID uuid.UUID
+	if item.SiteID != nil {
+		siteID = *item.SiteID
+	}
+
+	dto := &models.TicketDTO{
+		Title:       title,
+		Description: description,
+		Status:      models.StatusOpen,
+		Priority:    priority,
+		RealmID:     &item.RealmID,
+		SiteID:      siteID,
+		CategoryID:  rule.CategoryID,
+		GroupID:     &rule.GroupID,
+		CreatorID:   actorID,
+		OwnerID:     &actorID,
+		AssigneeID:  &actorID,
+		EquipmentID: &item.EquipmentID,
+		Actor:       &models.Actor{ID: actorID},
+	}
+	if err := s.tickets.Create(ctx, dto); err != nil {
+		return err
 	}
 	return nil
 }

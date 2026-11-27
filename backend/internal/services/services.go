@@ -231,17 +231,19 @@ func NewServices(deps *Deps) *Services {
 	// Планировщик создаётся после MattermostService: автосинк пользователей
 	// работает через тот же фасад, что и ручная кнопка/команда.
 	scheduler := NewSchedulerService(&SchedulerDeps{
-		Tickets:                tickets,
-		Notifications:          notifications,
-		Favorites:              favorites,
-		EquipmentReturns:       deps.Repo.Equipment,
-		MMRepo:                 deps.Repo.Mattermost,
-		Users:                  users,
-		MMSender:               mmMost,
-		EquipmentPeriodicTasks: equipmentPeriodicTasks,
-		Calendar:               calendar,
-		CalendarConf:           deps.Conf.Calendar,
-		MattermostSync:         mattermostSvc,
+		Tickets:                  tickets,
+		Notifications:            notifications,
+		Favorites:                favorites,
+		EquipmentReturns:         deps.Repo.Equipment,
+		EquipmentServiceLifeRepo: deps.Repo.Equipment,
+		MMRepo:                   deps.Repo.Mattermost,
+		Users:                    users,
+		MMSender:                 mmMost,
+		EquipmentPeriodicTasks:   equipmentPeriodicTasks,
+		EquipmentOperationTasks:  equipmentOperationTasks,
+		Calendar:                 calendar,
+		CalendarConf:             deps.Conf.Calendar,
+		MattermostSync:           mattermostSvc,
 	})
 
 	return &Services{

@@ -8,6 +8,16 @@ import (
 	"github.com/google/uuid"
 )
 
+// EquipmentKitTemplates — шаблоны комплектов.
+type EquipmentKitTemplates interface {
+	GetKitTemplates(ctx context.Context, realmID uuid.UUID) ([]*models.EquipmentKitTemplate, error)
+	GetKitTemplateByID(ctx context.Context, req *models.GetEquipmentKitTemplateByIdDTO) (*models.EquipmentKitTemplate, error)
+	CreateKitTemplate(ctx context.Context, tx Tx, dto *models.EquipmentKitTemplateDTO) error
+	UpdateKitTemplate(ctx context.Context, tx Tx, dto *models.EquipmentKitTemplateDTO) error
+	DeleteKitTemplate(ctx context.Context, dto *models.DelEquipmentKitTemplateDTO) error
+}
+
+
 // ===== Шаблоны комплектов =====
 
 // GetKitTemplates возвращает шаблоны реалма вместе с позициями. Позиции грузятся

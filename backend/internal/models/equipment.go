@@ -15,6 +15,7 @@ type EquipmentStatus string
 const (
 	EquipmentStatusInStock    EquipmentStatus = "in_stock"
 	EquipmentStatusInUse      EquipmentStatus = "in_use"
+	EquipmentStatusInstalled  EquipmentStatus = "installed"
 	EquipmentStatusRepair     EquipmentStatus = "repair"
 	EquipmentStatusDefective  EquipmentStatus = "defective"
 	EquipmentStatusReserved   EquipmentStatus = "reserved"
@@ -24,8 +25,8 @@ const (
 // IsValid проверяет, что статус принадлежит перечислению (для enum-валидатора).
 func (s EquipmentStatus) IsValid() bool {
 	switch s {
-	case EquipmentStatusInStock, EquipmentStatusInUse, EquipmentStatusRepair,
-		EquipmentStatusDefective, EquipmentStatusReserved, EquipmentStatusWrittenOff:
+	case EquipmentStatusInStock, EquipmentStatusInUse, EquipmentStatusInstalled,
+		EquipmentStatusRepair, EquipmentStatusDefective, EquipmentStatusReserved, EquipmentStatusWrittenOff:
 		return true
 	}
 	return false
@@ -198,9 +199,15 @@ type Equipment struct {
 	// резолвится SQL (как siteName), чтобы UI не тянул справочник.
 	LocationID    *uuid.UUID `json:"locationId" db:"location_id"`
 	LocationName  string     `json:"locationName" db:"location_name"`
-	PurchaseDate  *string    `json:"purchaseDate" db:"purchase_date"`
-	WarrantyUntil *string    `json:"warrantyUntil" db:"warranty_until"`
-	Notes         string     `json:"notes" db:"notes"`
+	PurchaseDate             *string `json:"purchaseDate" db:"purchase_date"`
+	CommissionedAt           *string `json:"commissionedAt" db:"commissioned_at"`
+	WarrantyDurationValue    int     `json:"warrantyDurationValue" db:"warranty_duration_value"`
+	WarrantyDurationUnit     string  `json:"warrantyDurationUnit" db:"warranty_duration_unit"`
+	WarrantyUntil            *string `json:"warrantyUntil" db:"warranty_until"`
+	ServiceLifeDurationValue int     `json:"serviceLifeDurationValue" db:"service_life_duration_value"`
+	ServiceLifeDurationUnit  string  `json:"serviceLifeDurationUnit" db:"service_life_duration_unit"`
+	ServiceLifeUntil         *string `json:"serviceLifeUntil" db:"service_life_until"`
+	Notes                    string  `json:"notes" db:"notes"`
 	// ContainerName — имя контейнера для подписи «внутри …» в плоском списке:
 	// физический родитель (parent_id) или логический комплект (kit_id).
 	ContainerName *string    `json:"containerName" db:"container_name"`
@@ -310,9 +317,15 @@ type EquipmentDTO struct {
 	HolderUserID    *uuid.UUID      `json:"holderUserId" db:"holder_user_id"`
 	HolderName      *string         `json:"holderName" db:"holder_name"`
 	LocationID      *uuid.UUID      `json:"locationId" db:"location_id"`
-	PurchaseDate    *string         `json:"purchaseDate" db:"purchase_date"`
-	WarrantyUntil   *string         `json:"warrantyUntil" db:"warranty_until"`
-	Notes           string          `json:"notes" db:"notes"`
+	PurchaseDate             *string         `json:"purchaseDate" db:"purchase_date"`
+	CommissionedAt           *string         `json:"commissionedAt" db:"commissioned_at"`
+	WarrantyDurationValue    int             `json:"warrantyDurationValue" db:"warranty_duration_value"`
+	WarrantyDurationUnit     string          `json:"warrantyDurationUnit" db:"warranty_duration_unit"`
+	WarrantyUntil            *string         `json:"warrantyUntil" db:"warranty_until"`
+	ServiceLifeDurationValue int             `json:"serviceLifeDurationValue" db:"service_life_duration_value"`
+	ServiceLifeDurationUnit  string          `json:"serviceLifeDurationUnit" db:"service_life_duration_unit"`
+	ServiceLifeUntil         *string         `json:"serviceLifeUntil" db:"service_life_until"`
+	Notes                    string          `json:"notes" db:"notes"`
 	IsKit           bool            `json:"isKit" db:"is_kit"`
 	KitID           *uuid.UUID      `json:"kitId" db:"kit_id"`
 	CreatedBy       *uuid.UUID      `json:"-" db:"created_by"`
@@ -473,6 +486,22 @@ type EquipmentDueReturn struct {
 	TypeName        string    `json:"typeName" db:"type_name"`
 	InventoryNumber *string   `json:"inventoryNumber" db:"inventory_number"`
 	ReturnDueAt     time.Time `json:"returnDueAt" db:"return_due_at"`
+}
+
+// EquipmentServiceLifeExpiry — единица, у которой приближается окончание срока
+// эксплуатации. Используется планировщиком для уведомлений и автозадач.
+type EquipmentServiceLifeExpiry struct {
+	EquipmentID      uuid.UUID  `json:"equipmentId" db:"equipment_id"`
+	RealmID          uuid.UUID  `json:"realmId" db:"realm_id"`
+	Name             string     `json:"name" db:"name"`
+	TypeName         string     `json:"typeName" db:"type_name"`
+	InventoryNumber  *string    `json:"inventoryNumber" db:"inventory_number"`
+	ServiceLifeUntil time.Time  `json:"serviceLifeUntil" db:"service_life_until"`
+	HolderUserID     *uuid.UUID `json:"holderUserId" db:"holder_user_id"`
+	HolderName       *string    `json:"holderName" db:"holder_name"`
+	SiteID           *uuid.UUID `json:"siteId" db:"site_id"`
+	SiteName         string     `json:"siteName" db:"site_name"`
+	CreatedBy        *uuid.UUID `json:"createdBy" db:"created_by"`
 }
 
 // EquipmentEvent — событие жизненного цикла оборудования.
@@ -832,17 +861,18 @@ type ManualPeriodicTaskRunDTO struct {
 
 // ===== Правила автоматических задач после операций с оборудованием =====
 
-// EquipmentOperation — операция с единицей, после которой могут запускаться
-// автоматические задачи (выдача/возврат).
+// EquipmentOperation — операция/событие с единицей, после которого могут
+// запускаться автоматические задачи.
 type EquipmentOperation string
 
 const (
-	EquipmentOperationAssign   EquipmentOperation = "assign"
-	EquipmentOperationUnassign EquipmentOperation = "unassign"
+	EquipmentOperationAssign               EquipmentOperation = "assign"
+	EquipmentOperationUnassign             EquipmentOperation = "unassign"
+	EquipmentOperationServiceLifeExpiring  EquipmentOperation = "service_life_expiring"
 )
 
 func (o EquipmentOperation) IsValid() bool {
-	return o == EquipmentOperationAssign || o == EquipmentOperationUnassign
+	return o == EquipmentOperationAssign || o == EquipmentOperationUnassign || o == EquipmentOperationServiceLifeExpiring
 }
 
 // EquipmentOperationAction — действие правила. Пока одно: создать заявку;
@@ -868,6 +898,9 @@ type EquipmentOperationTask struct {
 	CategoryID  uuid.UUID                `json:"categoryId" db:"category_id"`
 	GroupID     uuid.UUID                `json:"groupId" db:"group_id"`
 	Priority    string                   `json:"priority" db:"priority"`
+	// DaysBefore — за сколько дней до события срабатывать (для time-based операций,
+	// например окончания срока эксплуатации). Для assign/unassign игнорируется.
+	DaysBefore  int                      `json:"daysBefore" db:"days_before"`
 	Enabled     bool                     `json:"enabled" db:"enabled"`
 	CreatedAt   time.Time                `json:"createdAt" db:"created_at"`
 	UpdatedAt   time.Time                `json:"updatedAt" db:"updated_at"`
@@ -889,6 +922,7 @@ type EquipmentOperationTaskDTO struct {
 	CategoryID  uuid.UUID                `json:"categoryId" validate:"required" db:"category_id"`
 	GroupID     uuid.UUID                `json:"groupId" validate:"required" db:"group_id"`
 	Priority    string                   `json:"priority" db:"priority"`
+	DaysBefore  int                      `json:"daysBefore" db:"days_before"`
 	Enabled     bool                     `json:"enabled" db:"enabled"`
 }
 

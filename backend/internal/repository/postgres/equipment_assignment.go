@@ -7,7 +7,38 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
+
+// EquipmentEvents — события жизненного цикла оборудования.
+type EquipmentEvents interface {
+	CreateEvent(ctx context.Context, tx Tx, e *models.EquipmentEvent) error
+	GetEvents(ctx context.Context, realmID, equipmentID uuid.UUID, limit, offset int) ([]*models.EquipmentEvent, error)
+}
+
+
+// EquipmentAssignments — выдачи оборудования и связанные напоминания.
+type EquipmentAssignments interface {
+	GetOpenAssignment(ctx context.Context, equipmentID uuid.UUID) (*models.EquipmentAssignment, error)
+	// GetLastStoredPlace возвращает место последнего периода без держателя — «дом»
+	// единицы, куда её ставит возврат.
+	GetLastStoredPlace(ctx context.Context, equipmentID uuid.UUID) (*uuid.UUID, *uuid.UUID, error)
+	GetAssignmentHistory(ctx context.Context, realmID, equipmentID uuid.UUID) ([]*models.EquipmentAssignment, error)
+	// GetDueReturns возвращает открытые выдачи со сроком возврата не позже now:
+	// по ним cron шлёт напоминание тому, кто выдал.
+	GetDueReturns(ctx context.Context, now time.Time) ([]*models.EquipmentDueReturn, error)
+	// GetExpiringServiceLife возвращает единицы, у которых срок эксплуатации истекает
+	// не позже before (и ещё не списан). Используется планировщиком уведомлений/автозадач.
+	GetExpiringServiceLife(ctx context.Context, before time.Time) ([]*models.EquipmentServiceLifeExpiry, error)
+	// CanSendEquipmentReminder атомарно проверяет и фиксирует факт периодического
+	// напоминания по оборудованию (аналог CanSendReminder для заявок).
+	CanSendEquipmentReminder(ctx context.Context, equipmentID uuid.UUID, event string, minInterval time.Duration) (bool, error)
+	CreateAssignment(ctx context.Context, tx Tx, a *models.EquipmentAssignment) error
+	CloseAssignment(ctx context.Context, tx Tx, id uuid.UUID, at time.Time, comment string) error
+	// GetLastAssignmentForEquipment возвращает последнюю выдачу оборудования.
+	GetLastAssignmentForEquipment(ctx context.Context, equipmentID uuid.UUID) (*models.EquipmentAssignment, error)
+}
+
 
 // ===== Выдачи =====
 
@@ -243,4 +274,22 @@ func nullableJSON(v []byte) any {
 		return nil
 	}
 	return string(v)
+}
+
+// GetLastAssignmentForEquipment возвращает последнюю выдачу оборудования.
+// Строка собирается тем же assignmentSelectBase, что и остальные выдачи: иначе
+// набор колонок (и их алиасы) разъезжается с scanAssignment, а неполные имена
+// колонок в SELECT становятся неоднозначными из-за JOIN'ов справочников.
+func (r *EquipmentRepo) GetLastAssignmentForEquipment(ctx context.Context, equipmentID uuid.UUID) (*models.EquipmentAssignment, error) {
+	query := assignmentSelectBase() +
+		` WHERE a.equipment_id = $1 ORDER BY a.assigned_at DESC LIMIT 1`
+
+	a, err := scanAssignment(r.db.QueryRow(ctx, query, equipmentID))
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, MapError(fmt.Errorf("failed to query last assignment: %w", err))
+	}
+	return a, nil
 }

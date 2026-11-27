@@ -8,6 +8,18 @@ import (
 	"github.com/google/uuid"
 )
 
+// EquipmentCompositions — состав логических комплектов (kit_compositions).
+type EquipmentCompositions interface {
+	GetOpenComposition(ctx context.Context, kitID uuid.UUID) ([]*models.Equipment, error)
+	GetCompositionHistory(ctx context.Context, kitID uuid.UUID) ([]*models.KitComposition, error)
+	GetOpenByComponent(ctx context.Context, componentID uuid.UUID) (*models.KitComposition, error)
+	OpenComposition(ctx context.Context, tx Tx, c *models.KitComposition) error
+	CloseComposition(ctx context.Context, tx Tx, c *models.KitComposition) error
+	CloseOpenByComponent(ctx context.Context, tx Tx, componentID uuid.UUID, endedBy *uuid.UUID, reason string, actID *uuid.UUID) error
+	CloseOpenByKit(ctx context.Context, tx Tx, kitID uuid.UUID, endedBy *uuid.UUID, reason string, actID *uuid.UUID) error
+}
+
+
 // ===== Состав логического комплекта =====
 
 func (r *EquipmentRepo) GetOpenComposition(ctx context.Context, kitID uuid.UUID) ([]*models.Equipment, error) {

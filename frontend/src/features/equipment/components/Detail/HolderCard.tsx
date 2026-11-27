@@ -1,7 +1,7 @@
 import { useState, type FC, type ReactNode } from 'react'
 import { Box, Button, Stack, Typography } from '@mui/material'
 import dayjs from 'dayjs'
-import { PackageCheckIcon, PackageMinusIcon, UserRoundXIcon, WarehouseIcon } from 'lucide-mui'
+import { MapPinIcon, PackageCheckIcon, PackageMinusIcon, UserRoundXIcon, WarehouseIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
 import type { IFetchError } from '@/app/types/error'
@@ -33,12 +33,11 @@ export const HolderCard: FC<Props> = ({ unit }) => {
 	// «На складе» и зелёное «Доступно» — это про статус in_stock, а не про
 	// отсутствие держателя: в ремонте, дефектная и списанная единицы держателя
 	// тоже не имеют, но на складе не лежат и выдаче не подлежат. Пустой держатель
-	// вне склада — дыра в данных (в «эксплуатации» без держателя), и честнее
-	// показать её, чем прятать за «На складе». Сохранить такую запись форма
-	// теперь не может: бэкенд выводит пару in_stock/in_use из держателя.
+	// вне склада — дыра в данных, если единица не установлена на месте.
 	const inStock = unit.status === 'in_stock'
+	const placed = !hasHolder && (unit.status === 'installed' || (unit.status === 'in_use' && Boolean(unit.siteId || unit.locationId)))
 	const vacant = !hasHolder
-	const installed = Boolean(unit.parentId || unit.kitId)
+	const mountedInside = Boolean(unit.parentId || unit.kitId)
 	// Срок возврата — реквизит открытой выдачи, поэтому показываем его только при
 	// держателе. Просроченным считаем день, который уже прошёл (сравнение по дню):
 	// в день возврата напоминание только приходит, торопить рано.
@@ -50,8 +49,8 @@ export const HolderCard: FC<Props> = ({ unit }) => {
 		.join('')
 		.slice(0, 2)
 
-	// Отображение держателя (сотруг / на складе / не указан) вынесено в одну пару
-	// «иконка + подпись»: JSX не должен знать про ветвление, он рендерит готовое.
+	// Отображение держателя (сотрудник / на складе / установлено / не указан)
+	// вынесено в одну пару «иконка + подпись».
 	let holderIcon: ReactNode = <UserRoundXIcon sx={{ fontSize: 20 }} />
 	let holderLabel = 'Не указан'
 	if (hasHolder) {
@@ -60,6 +59,9 @@ export const HolderCard: FC<Props> = ({ unit }) => {
 	} else if (inStock) {
 		holderIcon = <WarehouseIcon sx={{ fontSize: 20 }} />
 		holderLabel = 'На складе'
+	} else if (placed) {
+		holderIcon = <MapPinIcon sx={{ fontSize: 20 }} />
+		holderLabel = 'Установлено на месте'
 	}
 
 	const handleUnassign = async () => {
@@ -191,7 +193,7 @@ export const HolderCard: FC<Props> = ({ unit }) => {
 								Доступно
 							</Box>
 						)}
-						{canWrite && !installed && (
+						{canWrite && !mountedInside && (
 							<Button
 								size='small'
 								disabled={isUnassigning}

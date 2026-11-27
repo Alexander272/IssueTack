@@ -42,7 +42,9 @@ const specsOf = (unit: IEquipment) => [
 		? []
 		: [
 				{ label: 'Дата покупки', value: fmtDate(unit.purchaseDate) },
+				{ label: 'Ввод в эксплуатацию', value: fmtDate(unit.commissionedAt) },
 				{ label: 'Гарантия до', value: fmtDate(unit.warrantyUntil) },
+				{ label: 'Срок эксплуатации до', value: fmtDate(unit.serviceLifeUntil) },
 			]),
 	...Object.entries(unit.specs ?? {}).map(([label, value]) => ({ label, value: String(value ?? '') || '—' })),
 ]

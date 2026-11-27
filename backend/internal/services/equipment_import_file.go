@@ -210,9 +210,11 @@ const (
 	importColHolder    = "holder"
 	importColSite      = "site"
 	importColLocation  = "location"
-	importColPurchase  = "purchase"
-	importColWarranty  = "warranty"
-	importColIssued    = "issued"
+	importColPurchase    = "purchase"
+	importColCommissioned = "commissioned"
+	importColWarranty    = "warranty"
+	importColServiceLife = "service_life"
+	importColIssued      = "issued"
 	importColNotes     = "notes"
 	importColStatus    = "status"
 )
@@ -266,9 +268,16 @@ var importHeaderAliases = map[string]string{
 	"дата покупки": importColPurchase, "дата приобретения": importColPurchase,
 	"дата закупки": importColPurchase, "дата поступления": importColPurchase,
 	"дата": importColPurchase, "purchase": importColPurchase, "purchase date": importColPurchase,
+	// ввод в эксплуатацию
+	"дата ввода в эксплуатацию": importColCommissioned, "ввод в эксплуатацию": importColCommissioned,
+	"commissioned": importColCommissioned, "commissioned at": importColCommissioned, "commissioned date": importColCommissioned,
 	"гарантия": importColWarranty, "гарантия до": importColWarranty,
 	"гарантийный срок": importColWarranty, "срок гарантии": importColWarranty,
 	"warranty": importColWarranty, "warranty until": importColWarranty,
+	// срок эксплуатации
+	"срок эксплуатации": importColServiceLife, "срок эксплуатации до": importColServiceLife,
+	"срок службы": importColServiceLife, "эксплуатация до": importColServiceLife,
+	"service life": importColServiceLife, "service life until": importColServiceLife,
 	// дата выдачи
 	"дата выдачи": importColIssued, "дата выдачи единицы": importColIssued,
 	"issued": importColIssued, "issued date": importColIssued,

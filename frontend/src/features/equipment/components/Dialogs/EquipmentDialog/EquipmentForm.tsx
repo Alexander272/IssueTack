@@ -1,0 +1,253 @@
+import type { FC } from 'react'
+import { Autocomplete, Box, Divider, TextField } from '@mui/material'
+import { DatePicker } from '@mui/x-date-pickers/DatePicker'
+import { ChevronDownIcon } from 'lucide-mui'
+import { Controller, useFormContext } from 'react-hook-form'
+import dayjs from 'dayjs'
+
+import type { IEquipmentDTO, IEquipmentType } from '../../../types/equipment'
+import type { ISpecPair } from '../UnitForm/specs'
+import { DateTextField } from '@/components/DatePicker/DatePicker'
+import { Field } from '../UnitForm/Field'
+import { inputProps } from '../UnitForm/consts'
+import { SpecsEditor } from '../UnitForm/SpecsEditor'
+import { PlaceSelect } from '../../PlaceSelect'
+import { DurationField } from './DurationField'
+import { SectionLabel } from './SectionLabel'
+
+type Props = {
+	types: IEquipmentType[]
+	shops: string[]
+	isEdit: boolean
+	specsPairs: ISpecPair[]
+	onSpecsChange: (pairs: ISpecPair[]) => void
+}
+
+const gridSx = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }
+
+export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onSpecsChange }) => {
+	const { control } = useFormContext<IEquipmentDTO>()
+
+	return (
+		<Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+			<Box sx={gridSx}>
+				<Field label='Тип оборудования' required>
+					<Controller
+						control={control}
+						name='typeId'
+						rules={{ required: 'Выберите тип' }}
+						render={({ field, fieldState }) => (
+							<Autocomplete
+								{...field}
+								options={types}
+								getOptionLabel={option => option.name}
+								getOptionKey={option => option.id}
+								value={types.find(type => type.id === field.value) ?? null}
+								onChange={(_e, value) => field.onChange(value?.id ?? '')}
+								renderInput={params => (
+									<TextField
+										{...params}
+										placeholder='— Выберите тип —'
+										error={Boolean(fieldState.error)}
+										helperText={fieldState.error?.message}
+									/>
+								)}
+							/>
+						)}
+					/>
+				</Field>
+
+				<Field label='Название' required>
+					<Controller
+						control={control}
+						name='name'
+						rules={{ required: 'Обязательное поле' }}
+						render={({ field, fieldState }) => (
+							<TextField
+								{...field}
+								{...inputProps}
+								placeholder='Например: Dell OptiPlex 7090'
+								error={Boolean(fieldState.error)}
+								helperText={fieldState.error?.message}
+							/>
+						)}
+					/>
+				</Field>
+
+				<Field label='Серийный номер'>
+					<Controller
+						control={control}
+						name='serialNumber'
+						render={({ field }) => <TextField {...field} {...inputProps} placeholder='CN-0XYZ-12345' />}
+					/>
+				</Field>
+
+				<Field label='Инвентарный номер'>
+					<Controller
+						control={control}
+						name='inventoryNumber'
+						render={({ field }) => (
+							<TextField {...field} {...inputProps} placeholder='Оставьте пустым для автогенерации' />
+						)}
+					/>
+				</Field>
+			</Box>
+
+			<Divider />
+
+			<Box>
+				<SectionLabel>Расположение</SectionLabel>
+				<Field label='Место' required={!isEdit}>
+					<Controller
+						control={control}
+						name='siteId'
+						rules={isEdit ? undefined : { required: 'Укажите площадку или локацию' }}
+						render={({ field: siteField, fieldState }) => (
+							<Controller
+								control={control}
+								name='locationId'
+								render={({ field: locationField }) => (
+									<PlaceSelect
+										hideLabel
+										value={{
+											siteId: siteField.value ?? null,
+											locationId: locationField.value ?? null,
+										}}
+										onChange={place => {
+											siteField.onChange(place.siteId)
+											locationField.onChange(place.locationId)
+										}}
+										error={Boolean(fieldState.error)}
+										helperText={fieldState.error?.message}
+									/>
+								)}
+							/>
+						)}
+					/>
+				</Field>
+			</Box>
+
+			<Divider />
+
+			<Box>
+				<SectionLabel>Дополнительно</SectionLabel>
+				<Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+					<Box sx={gridSx}>
+						<Field label='Магазин'>
+							<Controller
+								control={control}
+								name='shop'
+								render={({ field }) => (
+									<Autocomplete
+										freeSolo
+										options={shops}
+										value={field.value || ''}
+										onChange={(_e, value) => field.onChange(value ?? '')}
+										popupIcon={<ChevronDownIcon sx={{ fontSize: 18, color: 'text.secondary' }} />}
+										renderInput={params => (
+											<TextField
+												{...params}
+												{...inputProps}
+												placeholder='Выберите или укажите магазин'
+											/>
+										)}
+									/>
+								)}
+							/>
+						</Field>
+
+						<Field label='Номер заказа'>
+							<Controller
+								control={control}
+								name='orderNumber'
+								render={({ field }) => (
+									<TextField {...field} {...inputProps} placeholder='Номер заказа/накладной' />
+								)}
+							/>
+						</Field>
+					</Box>
+
+					<Box sx={gridSx}>
+						<Field label='Дата покупки'>
+							<Controller
+								control={control}
+								name='purchaseDate'
+								render={({ field }) => (
+									<DatePicker
+										value={field.value ? dayjs(field.value) : null}
+										onChange={date => field.onChange(date ? date.format('YYYY-MM-DD') : null)}
+										slots={{ textField: DateTextField }}
+										slotProps={{ textField: { fullWidth: true, size: 'small' } }}
+									/>
+								)}
+							/>
+						</Field>
+
+						<Field label='Ввод в эксплуатацию'>
+							<Controller
+								control={control}
+								name='commissionedAt'
+								render={({ field }) => (
+									<DatePicker
+										value={field.value ? dayjs(field.value) : null}
+										onChange={date => field.onChange(date ? date.format('YYYY-MM-DD') : null)}
+										slots={{ textField: DateTextField }}
+										slotProps={{ textField: { fullWidth: true, size: 'small' } }}
+									/>
+								)}
+							/>
+						</Field>
+
+						<DurationField
+							label='Гарантия'
+							valueName='warrantyDurationValue'
+							unitName='warrantyDurationUnit'
+							baseName='purchaseDate'
+							hint='Дата рассчитывается от даты покупки'
+							presets={[
+								{ label: '6 мес.', value: 6, unit: 'months' },
+								{ label: '1 год', value: 1, unit: 'years' },
+								{ label: '2 года', value: 2, unit: 'years' },
+								{ label: '3 года', value: 3, unit: 'years' },
+							]}
+						/>
+
+						<DurationField
+							label='Срок эксплуатации'
+							valueName='serviceLifeDurationValue'
+							unitName='serviceLifeDurationUnit'
+							baseName='commissionedAt'
+							hint='Дата рассчитывается от даты ввода в эксплуатацию'
+							presets={[
+								{ label: '3 года', value: 3, unit: 'years' },
+								{ label: '5 лет', value: 5, unit: 'years' },
+								{ label: '7 лет', value: 7, unit: 'years' },
+								{ label: '10 лет', value: 10, unit: 'years' },
+							]}
+						/>
+					</Box>
+
+					<Field label='Характеристики'>
+						<SpecsEditor pairs={specsPairs} onChange={onSpecsChange} />
+					</Field>
+
+					<Field label='Примечание'>
+						<Controller
+							control={control}
+							name='notes'
+							render={({ field }) => (
+								<TextField
+									{...field}
+									{...inputProps}
+									multiline
+									minRows={2}
+									placeholder='Состояние, комплектация, особенности...'
+								/>
+							)}
+						/>
+					</Field>
+				</Box>
+			</Box>
+		</Box>
+	)
+}

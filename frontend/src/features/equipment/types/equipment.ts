@@ -49,11 +49,12 @@ export interface IEquipmentShop {
 	createdAt: string
 }
 
-export type EquipmentStatus = 'in_stock' | 'in_use' | 'repair' | 'defective' | 'reserved' | 'written_off'
+export type EquipmentStatus = 'in_stock' | 'in_use' | 'installed' | 'repair' | 'defective' | 'reserved' | 'written_off'
 
 const EQUIPMENT_STATUS_MAP: Record<EquipmentStatus, { label: string; color: string }> = {
 	in_stock: { label: 'На складе', color: '#6b7280' },
 	in_use: { label: 'В эксплуатации', color: '#16a34a' },
+	installed: { label: 'Установлено', color: '#0d9488' },
 	repair: { label: 'В ремонте', color: '#ea580c' },
 	defective: { label: 'Дефектное', color: '#ca8a04' },
 	reserved: { label: 'Зарезервировано', color: '#2563eb' },
@@ -119,7 +120,13 @@ export interface IEquipment {
 	locationId: string | null
 	locationName: string
 	purchaseDate: string | null
+	commissionedAt: string | null
+	warrantyDurationValue: number
+	warrantyDurationUnit: 'years' | 'months'
 	warrantyUntil: string | null
+	serviceLifeDurationValue: number
+	serviceLifeDurationUnit: 'years' | 'months'
+	serviceLifeUntil: string | null
 	notes: string
 	// containerName — имя контейнера для подписи «внутри …» в плоском списке
 	// (физический родитель или логический комплект).
@@ -149,7 +156,13 @@ export interface IEquipmentDTO {
 	holderName?: string | null
 	locationId?: string | null
 	purchaseDate?: string | null
+	commissionedAt?: string | null
+	warrantyDurationValue?: number
+	warrantyDurationUnit?: 'years' | 'months'
 	warrantyUntil?: string | null
+	serviceLifeDurationValue?: number
+	serviceLifeDurationUnit?: 'years' | 'months'
+	serviceLifeUntil?: string | null
 	notes?: string
 	isKit?: boolean
 	kitId?: string | null
@@ -578,9 +591,8 @@ export interface IManualPeriodicTaskRunDTO {
 
 // ===== Автоматические задачи после операций с оборудованием =====
 
-// Операция, после которой срабатывают правила. Пока это выдача и возврат;
-// новые операции добавляются расширением перечисления на бэкенде.
-export type EquipmentOperation = 'assign' | 'unassign'
+// Операция/событие, после которого срабатывают правила.
+export type EquipmentOperation = 'assign' | 'unassign' | 'service_life_expiring'
 // Действие правила. Пока одно — создать заявку; CHECK в БД и enum на бэкенде
 // оставляют место для новых действий без миграции контракта.
 export type EquipmentOperationAction = 'create_ticket'
@@ -597,6 +609,7 @@ export interface IEquipmentOperationTask {
 	categoryId: string
 	groupId: string
 	priority: Priority
+	daysBefore: number
 	enabled: boolean
 	createdAt: string
 	updatedAt: string
@@ -615,5 +628,6 @@ export interface IEquipmentOperationTaskDTO {
 	categoryId: string
 	groupId: string
 	priority: Priority
+	daysBefore?: number
 	enabled: boolean
 }

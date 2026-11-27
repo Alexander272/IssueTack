@@ -1,6 +1,7 @@
 import { useState, type FC } from 'react'
 import { Box, Button, Chip, IconButton, Tooltip, Typography } from '@mui/material'
 import {
+	ClockIcon,
 	InfoIcon,
 	PencilIcon,
 	PlayIcon,
@@ -33,10 +34,12 @@ import { pluralize } from '@/utils/plural'
 const OPERATIONS: { value: EquipmentOperation; label: string; Icon: typeof TruckIcon }[] = [
 	{ value: 'assign', label: 'Выдача', Icon: TruckIcon },
 	{ value: 'unassign', label: 'Возврат', Icon: Undo2Icon },
+	{ value: 'service_life_expiring', label: 'Окончание срока эксплуатации', Icon: ClockIcon },
 ]
 
 // Секция настроек «Автоматические задачи»: правила, которые создают заявки после
-// выдачи и возврата оборудования. Площадка заявки всегда берётся из единицы.
+// выдачи/возврата и при приближении окончания срока эксплуатации. Площадка заявки
+// всегда берётся из единицы.
 export const OperationTasksSection: FC = () => {
 	const canWrite = useCheckPermissions({ anyOf: [PermRules.Equipment.Write] })
 	const realm = useAppSelector(getRealm)
@@ -67,6 +70,7 @@ export const OperationTasksSection: FC = () => {
 				categoryId: task.categoryId,
 				groupId: task.groupId,
 				priority: task.priority as Priority,
+				daysBefore: task.daysBefore,
 				enabled: !task.enabled,
 			}).unwrap()
 		} catch {
@@ -99,9 +103,9 @@ export const OperationTasksSection: FC = () => {
 				<Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, maxWidth: 640 }}>
 					<InfoIcon sx={{ fontSize: 16, color: '#6b7280', mt: 0.2 }} />
 					<Typography variant='caption' sx={{ color: '#6b7280', fontSize: '12px' }}>
-						Пока правил нет, после выдачи и возврата создаётся заявка по общим настройкам.
-						Как только появится хотя бы одно правило, используются только правила: можно
-						отключить все, чтобы заявки не создавались вообще.
+						Для выдачи/возврата: пока правил нет, создаётся заявка по общим настройкам;
+						как только появится хотя бы одно правило, используются только правила.
+						Для окончания срока эксплуатации заявки создаются только по правилам.
 					</Typography>
 				</Box>
 				{canWrite && (
@@ -146,7 +150,7 @@ export const OperationTasksSection: FC = () => {
 						Правил автоматических задач пока нет
 					</Typography>
 					<Typography variant='caption' sx={{ color: '#6b7280' }}>
-						Добавьте правило, чтобы настроить категорию и группу заявок после операций с оборудованием
+						Добавьте правило, чтобы автоматически создавать заявки после операций или перед окончанием срока эксплуатации
 					</Typography>
 				</Box>
 			) : (
@@ -243,6 +247,11 @@ export const OperationTasksSection: FC = () => {
 													<Typography variant='caption' sx={{ color: '#9ca3af' }}>
 														Приоритет: {PRIORITY_MAP[task.priority as Priority]?.label ?? task.priority}
 													</Typography>
+													{task.operation === 'service_life_expiring' && (
+														<Typography variant='caption' sx={{ color: '#9ca3af' }}>
+															За {task.daysBefore} дн. до окончания
+														</Typography>
+													)}
 												</Box>
 											</Box>
 

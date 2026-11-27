@@ -9,6 +9,13 @@ import (
 	"github.com/google/uuid"
 )
 
+// EquipmentShops — справочник магазинов (варианты и upsert нового значения).
+type EquipmentShops interface {
+	GetShops(ctx context.Context, req *models.GetEquipmentShopsDTO) ([]*models.EquipmentShop, error)
+	EnsureShop(ctx context.Context, tx Tx, realmID uuid.UUID, name string) error
+}
+
+
 // GetShops возвращает справочник магазинов реалма — варианты для поля «Магазин».
 func (r *EquipmentRepo) GetShops(ctx context.Context, req *models.GetEquipmentShopsDTO) ([]*models.EquipmentShop, error) {
 	query := fmt.Sprintf(`SELECT id, realm_id, name, created_at FROM %s

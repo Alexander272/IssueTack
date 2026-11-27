@@ -57,6 +57,7 @@ var Tables = struct {
 	EquipmentPeriodicTaskInstances string
 	EquipmentOperationTasks        string
 	ReminderLastSent               string
+	EquipmentReminderLastSent      string
 	TicketDueDateRequests          string
 	TicketNotifiers                string
 	TicketDuplicateNotifiers       string
@@ -106,6 +107,7 @@ var Tables = struct {
 	EquipmentPeriodicTaskInstances: "equipment_periodic_task_instances",
 	EquipmentOperationTasks:        "equipment_operation_tasks",
 	ReminderLastSent:               "reminder_last_sent",
+	EquipmentReminderLastSent:      "equipment_reminder_last_sent",
 	TicketDueDateRequests:          "ticket_due_date_requests",
 	TicketNotifiers:                "ticket_notifiers",
 	TicketDuplicateNotifiers:       "ticket_duplicate_notifiers",
