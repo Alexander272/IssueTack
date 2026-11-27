@@ -48,7 +48,7 @@ func (f *fakeSiteLocationsRepo) GetName(_ context.Context, siteID, locationID uu
 	return f.names[locationID], nil
 }
 
-func (f *fakeSiteLocationsRepo) GetBySite(_ context.Context, siteID uuid.UUID) ([]*models.SiteLocation, error) {
+func (f *fakeSiteLocationsRepo) GetBySite(_ context.Context, siteID uuid.UUID, _ bool) ([]*models.SiteLocation, error) {
 	data := []*models.SiteLocation{}
 	for id, site := range f.sites {
 		if site == siteID {

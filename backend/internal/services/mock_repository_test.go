@@ -759,6 +759,10 @@ func (m *MockSitesRepo) Update(ctx context.Context, dto *models.SiteDTO) error {
 	args := m.Called(ctx, dto)
 	return args.Error(0)
 }
+func (m *MockSitesRepo) Archive(ctx context.Context, dto *models.ArchiveSiteDTO) error {
+	args := m.Called(ctx, dto)
+	return args.Error(0)
+}
 func (m *MockSitesRepo) Delete(ctx context.Context, dto *models.DelSiteDTO) error {
 	args := m.Called(ctx, dto)
 	return args.Error(0)
@@ -782,6 +786,10 @@ func (m *MockSitesRepo) CreateLocation(ctx context.Context, dto *models.SiteLoca
 	return args.Error(0)
 }
 func (m *MockSitesRepo) UpdateLocation(ctx context.Context, dto *models.SiteLocationDTO) error {
+	args := m.Called(ctx, dto)
+	return args.Error(0)
+}
+func (m *MockSitesRepo) ArchiveLocation(ctx context.Context, dto *models.ArchiveSiteLocationDTO) error {
 	args := m.Called(ctx, dto)
 	return args.Error(0)
 }

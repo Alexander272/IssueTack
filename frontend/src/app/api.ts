@@ -101,8 +101,10 @@ export const API = {
 		base: '/sites' as const,
 		allLocations: '/sites/all-locations' as const,
 		byId: (id: string) => `/sites/${id}` as const,
+		archive: (id: string) => `/sites/${id}/archive` as const,
 		locations: (id: string) => `/sites/${id}/locations` as const,
 		locationById: (id: string, locationId: string) => `/sites/${id}/locations/${locationId}` as const,
+		locationArchive: (id: string, locationId: string) => `/sites/${id}/locations/${locationId}/archive` as const,
 	},
 	equipment: {
 		base: '/equipment' as const,

@@ -40,8 +40,10 @@ func Register(api *gin.RouterGroup, service services.Sites, middleware *middlewa
 		sites.Use(middleware.CheckPermissions(access.Reg.R(access.ResourceSite).Write()))
 		sites.POST("", handlers.create)
 		sites.PUT("/:id", handlers.update)
+		sites.PUT("/:id/archive", handlers.archiveSite)
 		sites.POST("/:id/locations", handlers.createLocation)
 		sites.PUT("/:id/locations/:locationId", handlers.updateLocation)
+		sites.PUT("/:id/locations/:locationId/archive", handlers.archiveLocation)
 
 		sites.Use(middleware.CheckPermissions(access.Reg.R(access.ResourceSite).Delete()))
 		sites.DELETE("/:id", handlers.delete)
@@ -123,6 +125,29 @@ func (h *Handler) update(c *gin.Context) {
 	c.JSON(http.StatusOK, response.IdResponse{Message: "Площадка обновлена"})
 }
 
+func (h *Handler) archiveSite(c *gin.Context) {
+	id, err := parseSiteID(c)
+	if err != nil {
+		response.SendError(c, err)
+		return
+	}
+	dto := &models.ArchiveSiteDTO{}
+	if err := c.BindJSON(dto); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	dto.ID = id
+	if err := h.service.Archive(c, dto); err != nil {
+		response.SendError(c, err, dto)
+		return
+	}
+	message := "Площадка архивирована"
+	if !dto.IsArchived {
+		message = "Площадка восстановлена"
+	}
+	c.JSON(http.StatusOK, response.IdResponse{Message: message})
+}
+
 func (h *Handler) delete(c *gin.Context) {
 	strId := c.Param("id")
 	id, err := uuid.Parse(strId)
@@ -195,6 +220,34 @@ func (h *Handler) updateLocation(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, response.IdResponse{Message: "Расположение обновлено"})
+}
+
+func (h *Handler) archiveLocation(c *gin.Context) {
+	siteID, err := parseSiteID(c)
+	if err != nil {
+		response.SendError(c, err)
+		return
+	}
+	locationID, err := parseLocationID(c)
+	if err != nil {
+		response.SendError(c, err)
+		return
+	}
+	dto := &models.ArchiveSiteLocationDTO{}
+	if err := c.BindJSON(dto); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	dto.ID, dto.SiteID = locationID, siteID
+	if err := h.service.ArchiveLocation(c, dto); err != nil {
+		response.SendError(c, err, dto)
+		return
+	}
+	message := "Расположение архивировано"
+	if !dto.IsArchived {
+		message = "Расположение восстановлено"
+	}
+	c.JSON(http.StatusOK, response.IdResponse{Message: message})
 }
 
 func (h *Handler) deleteLocation(c *gin.Context) {

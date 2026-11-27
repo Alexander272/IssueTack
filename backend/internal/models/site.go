@@ -7,11 +7,13 @@ import (
 )
 
 type Site struct {
-	ID        uuid.UUID `json:"id" db:"id"`
-	Name      string    `json:"name" db:"name"`
-	Address   string    `json:"address" db:"address"`
-	CreatedAt time.Time `json:"createdAt" db:"created_at"`
-	UpdatedAt time.Time `json:"updatedAt" db:"updated_at"`
+	ID             uuid.UUID `json:"id" db:"id"`
+	Name           string    `json:"name" db:"name"`
+	Address        string    `json:"address" db:"address"`
+	IsArchived     bool      `json:"isArchived" db:"is_archived"`
+	LocationsCount int       `json:"locationsCount" db:"locations_count"`
+	CreatedAt      time.Time `json:"createdAt" db:"created_at"`
+	UpdatedAt      time.Time `json:"updatedAt" db:"updated_at"`
 }
 
 type SiteShort struct {
@@ -37,13 +39,19 @@ type DelSiteDTO struct {
 	ID uuid.UUID `json:"id" db:"id"`
 }
 
+type ArchiveSiteDTO struct {
+	ID         uuid.UUID `json:"id"`
+	IsArchived bool      `json:"isArchived"`
+}
+
 // SiteLocation — расположение внутри площадки (комната, стеллаж, склад).
 type SiteLocation struct {
-	ID        uuid.UUID `json:"id" db:"id"`
-	SiteID    uuid.UUID `json:"siteId" db:"site_id"`
-	Name      string    `json:"name" db:"name"`
-	CreatedAt time.Time `json:"createdAt" db:"created_at"`
-	UpdatedAt time.Time `json:"updatedAt" db:"updated_at"`
+	ID         uuid.UUID `json:"id" db:"id"`
+	SiteID     uuid.UUID `json:"siteId" db:"site_id"`
+	Name       string    `json:"name" db:"name"`
+	IsArchived bool      `json:"isArchived" db:"is_archived"`
+	CreatedAt  time.Time `json:"createdAt" db:"created_at"`
+	UpdatedAt  time.Time `json:"updatedAt" db:"updated_at"`
 }
 
 type GetSiteLocationsDTO struct {
@@ -65,4 +73,10 @@ type SiteLocationDTO struct {
 type DelSiteLocationDTO struct {
 	ID     uuid.UUID `json:"id"`
 	SiteID uuid.UUID `json:"siteId"`
+}
+
+type ArchiveSiteLocationDTO struct {
+	ID         uuid.UUID `json:"id"`
+	SiteID     uuid.UUID `json:"siteId"`
+	IsArchived bool      `json:"isArchived"`
 }

@@ -38,6 +38,7 @@ export const SitesTable: FC<Props> = ({ sites, onView, onEdit }) => {
 					<TableRow sx={{ borderBottom: '1px solid #f3f4f6' }}>
 						<TableCell sx={thStyle}>Название</TableCell>
 						<TableCell sx={thStyle}>Адрес</TableCell>
+						<TableCell sx={thStyle}>Расположения</TableCell>
 						<TableCell sx={thStyle}>Создана</TableCell>
 						<TableCell sx={thStyle}>Обновлена</TableCell>
 						<TableCell align='right' sx={{ p: 0, width: 120 }}></TableCell>
@@ -51,6 +52,7 @@ export const SitesTable: FC<Props> = ({ sites, onView, onEdit }) => {
 							hover
 							sx={{
 								'&:hover': { bgcolor: '#fafafa' },
+								opacity: site.isArchived ? 0.72 : 1,
 							}}
 						>
 							<TableCell sx={{ py: 1.5, px: 4 }}>
@@ -60,8 +62,8 @@ export const SitesTable: FC<Props> = ({ sites, onView, onEdit }) => {
 											width: 36,
 											height: 36,
 											borderRadius: '8px',
-											bgcolor: '#dbeafe',
-											color: '#2563eb',
+											bgcolor: site.isArchived ? '#f3f4f6' : '#dbeafe',
+											color: site.isArchived ? '#6b7280' : '#2563eb',
 											display: 'flex',
 											alignItems: 'center',
 											justifyContent: 'center',
@@ -70,9 +72,14 @@ export const SitesTable: FC<Props> = ({ sites, onView, onEdit }) => {
 									>
 										<BuildingIcon sx={{ fontSize: 16 }} />
 									</Box>
-									<Typography sx={{ fontWeight: 600, color: '#111827', fontSize: '0.875rem' }}>
-										{site.name}
-									</Typography>
+									<Box sx={{ minWidth: 0 }}>
+										<Typography sx={{ fontWeight: 600, color: '#111827', fontSize: '0.875rem' }}>
+											{site.name}
+										</Typography>
+										{site.isArchived && (
+											<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af' }}>В архиве</Typography>
+										)}
+									</Box>
 								</Stack>
 							</TableCell>
 
@@ -89,6 +96,10 @@ export const SitesTable: FC<Props> = ({ sites, onView, onEdit }) => {
 								>
 									{site.address}
 								</Typography>
+							</TableCell>
+
+							<TableCell sx={{ py: 2, px: 4, color: '#111827', fontSize: '0.875rem' }}>
+								{site.locationsCount}
 							</TableCell>
 
 							<TableCell sx={{ py: 2, px: 3, color: '#6b7280', fontSize: '0.8125rem' }}>
@@ -125,7 +136,7 @@ export const SitesTable: FC<Props> = ({ sites, onView, onEdit }) => {
 					))}
 					{!sites.length ? (
 						<TableRow>
-							<TableCell colSpan={5} align='center' sx={{ py: 3, color: 'text.secondary' }}>
+							<TableCell colSpan={6} align='center' sx={{ py: 3, color: 'text.secondary' }}>
 								Площадки не найдены.
 							</TableCell>
 						</TableRow>

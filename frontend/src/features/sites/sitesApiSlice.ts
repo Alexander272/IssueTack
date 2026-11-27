@@ -119,6 +119,29 @@ const sitesApiSlice = apiSlice.injectEndpoints({
 			},
 		}),
 
+		archiveSiteLocation: builder.mutation<
+			{ message: string },
+			{ siteId: string; locationId: string; isArchived: boolean }
+		>({
+			query: ({ siteId, locationId, isArchived }) => ({
+				url: API.sites.locationArchive(siteId, locationId),
+				method: 'PUT',
+				body: { isArchived },
+			}),
+			invalidatesTags: (_result, _err, { siteId }) => [
+				{ type: 'SiteLocations', id: 'ALL' },
+				{ type: 'SiteLocations', id: siteId },
+			],
+			onQueryStarted: async (_arg, api) => {
+				try {
+					await api.queryFulfilled
+				} catch (error) {
+					const fetchError = (error as IBaseFetchError).error
+					toast.error(fetchError.data?.message, { autoClose: false })
+				}
+			},
+		}),
+
 		// Конфликт удаления (EQ025 — расположение ещё указано у оборудования,
 		// в выдачах или актах) приходит с текстом бэкенда: onQueryStarted показывает его
 		// тостом, а диалог подтверждения остаётся открытым.
@@ -175,6 +198,23 @@ const sitesApiSlice = apiSlice.injectEndpoints({
 			},
 		}),
 
+		archiveSite: builder.mutation<{ message: string }, { id: string; isArchived: boolean }>({
+			query: ({ id, isArchived }) => ({
+				url: API.sites.archive(id),
+				method: 'PUT',
+				body: { isArchived },
+			}),
+			invalidatesTags: [{ type: 'Sites', id: 'ALL' }],
+			onQueryStarted: async (_arg, api) => {
+				try {
+					await api.queryFulfilled
+				} catch (error) {
+					const fetchError = (error as IBaseFetchError).error
+					toast.error(fetchError.data?.message, { autoClose: false })
+				}
+			},
+		}),
+
 		deleteSite: builder.mutation<void, string>({
 			query: id => ({
 				url: API.sites.byId(id),
@@ -200,8 +240,10 @@ export const {
 	useGetSiteLocationsQuery,
 	useCreateSiteLocationMutation,
 	useUpdateSiteLocationMutation,
+	useArchiveSiteLocationMutation,
 	useDeleteSiteLocationMutation,
 	useCreateSiteMutation,
 	useUpdateSiteMutation,
+	useArchiveSiteMutation,
 	useDeleteSiteMutation,
 } = sitesApiSlice

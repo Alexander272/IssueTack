@@ -28,6 +28,7 @@ export const SiteCardList = ({ sites, onView, onEdit }: Props) => {
 						border: '1px solid #e5e7eb',
 						boxShadow: '0 1px 2px 0 rgba(0,0,0,0.05)',
 						overflow: 'hidden',
+						opacity: site.isArchived ? 0.72 : 1,
 					}}
 				>
 					<Box sx={{ p: 2 }}>
@@ -37,8 +38,8 @@ export const SiteCardList = ({ sites, onView, onEdit }: Props) => {
 									width: 44,
 									height: 44,
 									borderRadius: '10px',
-									bgcolor: '#dbeafe',
-									color: '#2563eb',
+									bgcolor: site.isArchived ? '#f3f4f6' : '#dbeafe',
+									color: site.isArchived ? '#6b7280' : '#2563eb',
 									display: 'flex',
 									alignItems: 'center',
 									justifyContent: 'center',
@@ -63,10 +64,17 @@ export const SiteCardList = ({ sites, onView, onEdit }: Props) => {
 								<Typography sx={{ fontSize: '0.8125rem', color: '#6b7280', mt: 0.25 }}>
 									{site.address}
 								</Typography>
+								{site.isArchived && (
+									<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af', mt: 0.25 }}>В архиве</Typography>
+								)}
 							</Box>
 						</Box>
 
 						<Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 2 }}>
+							<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+								<Typography sx={labelSx}>Расположения</Typography>
+								<Typography sx={valueSx}>{site.locationsCount}</Typography>
+							</Box>
 							<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
 								<Typography sx={labelSx}>Создана</Typography>
 								<Typography sx={valueSx}>

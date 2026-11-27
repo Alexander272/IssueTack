@@ -14,7 +14,7 @@ type Props = {
 export const SiteField: FC<Props> = ({ name, rules }) => {
 	const { control } = useFormContext()
 	const { data: sitesData } = useGetAllSitesQuery()
-	const sites = (sitesData?.data ?? []) as SiteOption[]
+	const sites = (sitesData?.data ?? []).filter(s => !s.isArchived) as SiteOption[]
 
 	return (
 		<Controller

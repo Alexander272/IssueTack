@@ -30,6 +30,8 @@ type Sites interface {
 	Create(ctx context.Context, dto *models.SiteDTO) error
 	// Update обновляет сайт.
 	Update(ctx context.Context, dto *models.SiteDTO) error
+	// Archive архивирует/восстанавливает площадку.
+	Archive(ctx context.Context, dto *models.ArchiveSiteDTO) error
 	// Delete удаляет сайт.
 	Delete(ctx context.Context, dto *models.DelSiteDTO) error
 
@@ -38,6 +40,7 @@ type Sites interface {
 	GetLocations(ctx context.Context, siteID uuid.UUID) ([]*models.SiteLocation, error)
 	CreateLocation(ctx context.Context, dto *models.SiteLocationDTO) error
 	UpdateLocation(ctx context.Context, dto *models.SiteLocationDTO) error
+	ArchiveLocation(ctx context.Context, dto *models.ArchiveSiteLocationDTO) error
 	DeleteLocation(ctx context.Context, dto *models.DelSiteLocationDTO) error
 }
 
@@ -75,6 +78,31 @@ func (s *SiteService) Update(ctx context.Context, dto *models.SiteDTO) error {
 	return nil
 }
 
+// Archive архивирует/восстанавливает площадку. При архивации проверяет, что к
+// площадке не привязаны активные заявки и оборудование (в т.ч. в её расположениях).
+func (s *SiteService) Archive(ctx context.Context, dto *models.ArchiveSiteDTO) error {
+	if dto.IsArchived {
+		hasActiveTickets, err := s.repo.HasActiveTickets(ctx, dto.ID)
+		if err != nil {
+			return fmt.Errorf("failed to check site active tickets. error: %w", err)
+		}
+		if hasActiveTickets {
+			return models.ErrSiteHasActiveTickets
+		}
+		hasEquipment, err := s.repo.HasEquipment(ctx, dto.ID)
+		if err != nil {
+			return fmt.Errorf("failed to check site equipment. error: %w", err)
+		}
+		if hasEquipment {
+			return models.ErrSiteHasEquipment
+		}
+	}
+	if err := s.repo.SetArchived(ctx, dto); err != nil {
+		return fmt.Errorf("failed to archive site. error: %w", err)
+	}
+	return nil
+}
+
 // Delete удаляет сайт.
 func (s *SiteService) Delete(ctx context.Context, dto *models.DelSiteDTO) error {
 	if err := s.repo.Delete(ctx, dto); err != nil {
@@ -93,9 +121,10 @@ func (s *SiteService) GetAllLocations(ctx context.Context) ([]*models.SiteLocati
 	return data, nil
 }
 
-// GetLocations возвращает расположения площадки — варианты для карточки площадки.
+// GetLocations возвращает расположения площадки, включая архивные — для карточки
+// площадки, где архивные можно восстановить.
 func (s *SiteService) GetLocations(ctx context.Context, siteID uuid.UUID) ([]*models.SiteLocation, error) {
-	data, err := s.locations.GetBySite(ctx, siteID)
+	data, err := s.locations.GetBySite(ctx, siteID, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get site locations. error: %w", err)
 	}
@@ -118,6 +147,25 @@ func (s *SiteService) CreateLocation(ctx context.Context, dto *models.SiteLocati
 func (s *SiteService) UpdateLocation(ctx context.Context, dto *models.SiteLocationDTO) error {
 	if err := s.locations.Update(ctx, dto); err != nil {
 		return fmt.Errorf("failed to update site location. error: %w", err)
+	}
+	return nil
+}
+
+// ArchiveLocation скрывает расположение из выбора в новых операциях. Архивировать
+// нельзя, пока в расположении находится оборудование; исторические ссылки в
+// выдачах и актах архивацию не блокируют. Восстановление всегда разрешено.
+func (s *SiteService) ArchiveLocation(ctx context.Context, dto *models.ArchiveSiteLocationDTO) error {
+	if dto.IsArchived {
+		hasEquipment, err := s.locations.HasEquipment(ctx, dto.ID)
+		if err != nil {
+			return fmt.Errorf("failed to check site location equipment. error: %w", err)
+		}
+		if hasEquipment {
+			return models.ErrSiteLocationHasEquipment
+		}
+	}
+	if err := s.locations.SetArchived(ctx, dto); err != nil {
+		return fmt.Errorf("failed to archive site location. error: %w", err)
 	}
 	return nil
 }

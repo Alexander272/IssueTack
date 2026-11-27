@@ -141,7 +141,7 @@ func (s *EquipmentImportService) loadRefs(ctx context.Context, realmID uuid.UUID
 	// десятки, а справочник меняется редко.
 	if s.locations != nil {
 		for _, site := range sites {
-			items, err := s.locations.GetBySite(ctx, site.ID)
+			items, err := s.locations.GetBySite(ctx, site.ID, false)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get site locations. error: %w", err)
 			}

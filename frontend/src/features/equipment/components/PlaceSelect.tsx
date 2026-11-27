@@ -91,7 +91,7 @@ export const PlaceSelect: FC<Props> = ({
 	const { data: sitesData, isLoading: sitesLoading } = useGetAllSitesQuery()
 	const { data: locationsData, isLoading: locationsLoading } = useGetAllSiteLocationsQuery()
 	const options = useMemo<PlaceOption[]>(() => {
-		const sites = sitesData?.data ?? []
+		const sites = (sitesData?.data ?? []).filter(site => !site.isArchived)
 		const locations = locationsData?.data ?? []
 		const bySite = new Map<string, typeof locations>()
 		for (const location of locations) {

@@ -16,7 +16,7 @@ import { toast } from 'react-toastify'
 
 import type { IFetchError } from '@/app/types/error'
 import type { ISiteDTO } from '../types/site'
-import { useCreateSiteMutation, useUpdateSiteMutation, useDeleteSiteMutation } from '../sitesApiSlice'
+import { useArchiveSiteMutation, useCreateSiteMutation, useUpdateSiteMutation } from '../sitesApiSlice'
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 import { SiteLocationsSection } from './SiteLocationsSection'
 
@@ -30,18 +30,18 @@ const fieldLabelSx = { fontWeight: 600, mb: 0.5, display: 'block' }
 
 export const SiteDialog: FC<Props> = ({ site, open, onClose }) => {
 	const isEdit = Boolean(site?.id)
-	const [deleteOpen, setDeleteOpen] = useState(false)
+	const [archiveOpen, setArchiveOpen] = useState(false)
 
 	const [create, { isLoading: isCreating }] = useCreateSiteMutation()
 	const [update, { isLoading: isUpdating }] = useUpdateSiteMutation()
-	const [remove, { isLoading: isDeleting }] = useDeleteSiteMutation()
+	const [archiveSite, { isLoading: isArchiving }] = useArchiveSiteMutation()
 
 	const { control, handleSubmit, formState } = useForm<ISiteDTO>({
 		values: site ?? { id: null, name: '', address: '' },
 		mode: 'onTouched',
 	})
 
-	const isLoading = isCreating || isUpdating || isDeleting
+	const isLoading = isCreating || isUpdating || isArchiving
 
 	const saveHandler = handleSubmit(async form => {
 		try {
@@ -59,16 +59,17 @@ export const SiteDialog: FC<Props> = ({ site, open, onClose }) => {
 		}
 	})
 
-	const handleDelete = async () => {
+	const handleArchive = async () => {
 		if (!site?.id) return
+		const nextArchived = !site.isArchived
 		try {
-			await remove(site.id).unwrap()
-			toast.success('Площадка удалена')
-			setDeleteOpen(false)
+			await archiveSite({ id: site.id, isArchived: nextArchived }).unwrap()
+			toast.success(nextArchived ? 'Площадка архивирована' : 'Площадка восстановлена')
+			setArchiveOpen(false)
 			onClose()
 		} catch (error) {
 			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при удалении', { autoClose: false })
+			toast.error(fetchError.data?.message || 'Ошибка при архивации', { autoClose: false })
 		}
 	}
 
@@ -159,16 +160,15 @@ export const SiteDialog: FC<Props> = ({ site, open, onClose }) => {
 							<Button
 								type='button'
 								variant='outlined'
-								color='error'
-								onClick={() => setDeleteOpen(true)}
-								disabled={isDeleting}
+								color={site?.isArchived ? 'primary' : 'error'}
+								onClick={() => setArchiveOpen(true)}
+								disabled={isArchiving}
 								sx={{
 									textTransform: 'none',
-									borderColor: '#fecaca',
-									'&:hover': { borderColor: '#fca5a5' },
+									...(site?.isArchived ? {} : { borderColor: '#fecaca', '&:hover': { borderColor: '#fca5a5' } }),
 								}}
 							>
-								Удалить
+								{site?.isArchived ? 'Восстановить' : 'В архив'}
 							</Button>
 						)}
 						<Box sx={{ display: 'flex', gap: 1 }}>
@@ -194,14 +194,19 @@ export const SiteDialog: FC<Props> = ({ site, open, onClose }) => {
 			</Dialog>
 
 			<ConfirmDialog
-				open={deleteOpen}
-				title='Удаление площадки'
-				message={`Вы уверены, что хотите удалить площадку «${site?.name}»?`}
-				confirmLabel='Удалить'
-				confirmColor='error'
-				onConfirm={handleDelete}
-				onCancel={() => setDeleteOpen(false)}
-				loading={isDeleting}
+				open={archiveOpen}
+				title={site?.isArchived ? 'Восстановление площадки' : 'Архивация площадки'}
+				message={
+					site?.isArchived
+						? `Восстановить площадку «${site?.name}»?`
+						: `Переместить площадку «${site?.name}» в архив? Если к ней привязаны активные заявки, оборудование или оборудование в её расположениях, архивация будет запрещена.`
+				}
+				confirmLabel={site?.isArchived ? 'Восстановить' : 'В архив'}
+				confirmColor={site?.isArchived ? 'primary' : 'error'}
+				onConfirm={handleArchive}
+				onCancel={() => setArchiveOpen(false)}
+				loading={isArchiving}
+				loadingLabel={site?.isArchived ? 'Восстановление...' : 'Архивация...'}
 			/>
 		</>
 	)

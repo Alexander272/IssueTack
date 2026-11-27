@@ -31,7 +31,7 @@ export const StatisticsFilters: FC<Props> = ({ value, onChange, onReset, isManag
 		[groupsData],
 	)
 	const siteOptions = useMemo<Option[]>(
-		() => (sitesData?.data ?? []).map(s => ({ id: s.id, label: s.name })),
+		() => (sitesData?.data ?? []).filter(s => !s.isArchived).map(s => ({ id: s.id, label: s.name })),
 		[sitesData],
 	)
 

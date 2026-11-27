@@ -107,6 +107,9 @@ var (
 	ErrEquipmentDefectDateInFuture    = NewDomainError(errors.New("defect date is in the future"), http.StatusBadRequest, "EQ023", "Дата обнаружения дефекта не может быть в будущем")
 	ErrEquipmentComponentNotAttached  = NewDomainError(errors.New("component is not attached"), http.StatusBadRequest, "EQ024", "Компонент не состоит в указанном составе")
 	ErrSiteLocationInUse              = NewDomainError(errors.New("site location is in use"), http.StatusConflict, "EQ025", "Нельзя удалить расположение, пока оно указано у оборудования, в выдачах или актах")
+	ErrSiteLocationHasEquipment       = NewDomainError(errors.New("site location has equipment"), http.StatusConflict, "EQ026", "Нельзя архивировать расположение, пока в нём находится оборудование")
+	ErrSiteHasActiveTickets           = NewDomainError(errors.New("site has active tickets"), http.StatusConflict, "ST001", "Нельзя архивировать площадку, пока к ней привязаны активные заявки")
+	ErrSiteHasEquipment               = NewDomainError(errors.New("site has equipment"), http.StatusConflict, "ST002", "Нельзя архивировать площадку, пока к ней или её расположениям привязано оборудование")
 	// 400 Bad Request
 	ErrInvalidInput          = NewDomainError(errors.New("invalid input data"), http.StatusBadRequest, "BR001", "Переданы некорректные данные")
 	ErrRelatedRecordNotFound = NewDomainError(errors.New("related record not found"), http.StatusBadRequest, "BR002", "Указанный связанный ресурс не существует")

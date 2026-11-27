@@ -21,10 +21,10 @@ func NewSiteLocationRepo(db *pgxpool.Pool) *SiteLocationRepo {
 }
 
 type SiteLocations interface {
-	// GetAll — плоский список всех расположений для общего селектора места:
+	// GetAll — плоский список активных расположений для общего селектора места:
 	// формы больше не тянут локации по одной на каждую площадку.
 	GetAll(ctx context.Context) ([]*models.SiteLocation, error)
-	GetBySite(ctx context.Context, siteID uuid.UUID) ([]*models.SiteLocation, error)
+	GetBySite(ctx context.Context, siteID uuid.UUID, includeArchived bool) ([]*models.SiteLocation, error)
 	GetByID(ctx context.Context, req *models.GetSiteLocationDTO) (*models.SiteLocation, error)
 	GetByName(ctx context.Context, siteID uuid.UUID, name string) (*models.SiteLocation, error)
 	// GetName резолвит подпись и одновременно проверяет, что расположение
@@ -32,18 +32,23 @@ type SiteLocations interface {
 	GetName(ctx context.Context, siteID, locationID uuid.UUID) (string, error)
 	Create(ctx context.Context, dto *models.SiteLocationDTO) error
 	Update(ctx context.Context, dto *models.SiteLocationDTO) error
+	SetArchived(ctx context.Context, dto *models.ArchiveSiteLocationDTO) error
 	Delete(ctx context.Context, dto *models.DelSiteLocationDTO) error
 	// HasReferences сообщает, что расположение указано у оборудования, в
 	// выдачах или актах: такое удаление запрещено сервисом.
 	HasReferences(ctx context.Context, id uuid.UUID) (bool, error)
+	// HasEquipment сообщает, что в расположении сейчас находится оборудование.
+	// Такое расположение нельзя архивировать.
+	HasEquipment(ctx context.Context, id uuid.UUID) (bool, error)
 }
 
 func (r *SiteLocationRepo) GetAll(ctx context.Context) ([]*models.SiteLocation, error) {
 	// Порядок по площадке и названию нужен фронту: Autocomplete группирует
 	// только соседние варианты с одинаковой группой, поэтому локации одной
-	// площадки должны идти подряд.
-	query := fmt.Sprintf(`SELECT sl.id, sl.site_id, sl.name, sl.created_at, sl.updated_at FROM %s sl
-		JOIN %s s ON s.id = sl.site_id ORDER BY s.name, sl.name`, Tables.SiteLocations, Tables.Sites)
+	// площадки должны идти подряд. Архивные расположения и расположения
+	// архивных площадок не участвуют в выборе места.
+	query := fmt.Sprintf(`SELECT sl.id, sl.site_id, sl.name, sl.is_archived, sl.created_at, sl.updated_at FROM %s sl
+		JOIN %s s ON s.id = sl.site_id WHERE NOT sl.is_archived AND NOT s.is_archived ORDER BY s.name, sl.name`, Tables.SiteLocations, Tables.Sites)
 
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
@@ -54,7 +59,7 @@ func (r *SiteLocationRepo) GetAll(ctx context.Context) ([]*models.SiteLocation, 
 	data := []*models.SiteLocation{}
 	for rows.Next() {
 		item := &models.SiteLocation{}
-		if err := rows.Scan(&item.ID, &item.SiteID, &item.Name, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.SiteID, &item.Name, &item.IsArchived, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, MapError(fmt.Errorf("scan row error: %w", err))
 		}
 		data = append(data, item)
@@ -65,9 +70,13 @@ func (r *SiteLocationRepo) GetAll(ctx context.Context) ([]*models.SiteLocation, 
 	return data, nil
 }
 
-func (r *SiteLocationRepo) GetBySite(ctx context.Context, siteID uuid.UUID) ([]*models.SiteLocation, error) {
-	query := fmt.Sprintf(`SELECT id, site_id, name, created_at, updated_at FROM %s
-		WHERE site_id = $1 ORDER BY name`, Tables.SiteLocations)
+func (r *SiteLocationRepo) GetBySite(ctx context.Context, siteID uuid.UUID, includeArchived bool) ([]*models.SiteLocation, error) {
+	archivedClause := ""
+	if !includeArchived {
+		archivedClause = " AND NOT is_archived"
+	}
+	query := fmt.Sprintf(`SELECT id, site_id, name, is_archived, created_at, updated_at FROM %s
+		WHERE site_id = $1%s ORDER BY name`, Tables.SiteLocations, archivedClause)
 
 	rows, err := r.db.Query(ctx, query, siteID)
 	if err != nil {
@@ -78,7 +87,7 @@ func (r *SiteLocationRepo) GetBySite(ctx context.Context, siteID uuid.UUID) ([]*
 	data := []*models.SiteLocation{}
 	for rows.Next() {
 		item := &models.SiteLocation{}
-		if err := rows.Scan(&item.ID, &item.SiteID, &item.Name, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.SiteID, &item.Name, &item.IsArchived, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, MapError(fmt.Errorf("scan row error: %w", err))
 		}
 		data = append(data, item)
@@ -90,12 +99,12 @@ func (r *SiteLocationRepo) GetBySite(ctx context.Context, siteID uuid.UUID) ([]*
 }
 
 func (r *SiteLocationRepo) GetByID(ctx context.Context, req *models.GetSiteLocationDTO) (*models.SiteLocation, error) {
-	query := fmt.Sprintf(`SELECT id, site_id, name, created_at, updated_at FROM %s
+	query := fmt.Sprintf(`SELECT id, site_id, name, is_archived, created_at, updated_at FROM %s
 		WHERE id = $1 AND site_id = $2`, Tables.SiteLocations)
 
 	item := &models.SiteLocation{}
 	err := r.db.QueryRow(ctx, query, req.ID, req.SiteID).Scan(
-		&item.ID, &item.SiteID, &item.Name, &item.CreatedAt, &item.UpdatedAt)
+		&item.ID, &item.SiteID, &item.Name, &item.IsArchived, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -103,12 +112,12 @@ func (r *SiteLocationRepo) GetByID(ctx context.Context, req *models.GetSiteLocat
 }
 
 func (r *SiteLocationRepo) GetByName(ctx context.Context, siteID uuid.UUID, name string) (*models.SiteLocation, error) {
-	query := fmt.Sprintf(`SELECT id, site_id, name, created_at, updated_at FROM %s
+	query := fmt.Sprintf(`SELECT id, site_id, name, is_archived, created_at, updated_at FROM %s
 		WHERE site_id = $1 AND name = $2`, Tables.SiteLocations)
 
 	item := &models.SiteLocation{}
 	err := r.db.QueryRow(ctx, query, siteID, strings.TrimSpace(name)).Scan(
-		&item.ID, &item.SiteID, &item.Name, &item.CreatedAt, &item.UpdatedAt)
+		&item.ID, &item.SiteID, &item.Name, &item.IsArchived, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -153,6 +162,18 @@ func (r *SiteLocationRepo) Update(ctx context.Context, dto *models.SiteLocationD
 	return nil
 }
 
+func (r *SiteLocationRepo) SetArchived(ctx context.Context, dto *models.ArchiveSiteLocationDTO) error {
+	query := fmt.Sprintf(`UPDATE %s SET is_archived = $3, updated_at = NOW() WHERE id = $1 AND site_id = $2`, Tables.SiteLocations)
+	res, err := r.db.Exec(ctx, query, dto.ID, dto.SiteID, dto.IsArchived)
+	if err != nil {
+		return MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	if res.RowsAffected() == 0 {
+		return models.ErrNotFound
+	}
+	return nil
+}
+
 func (r *SiteLocationRepo) Delete(ctx context.Context, dto *models.DelSiteLocationDTO) error {
 	query := fmt.Sprintf(`DELETE FROM %s WHERE id = $1 AND site_id = $2`, Tables.SiteLocations)
 	res, err := r.db.Exec(ctx, query, dto.ID, dto.SiteID)
@@ -171,6 +192,16 @@ func (r *SiteLocationRepo) HasReferences(ctx context.Context, id uuid.UUID) (boo
 		UNION ALL SELECT 1 FROM %s WHERE location_id = $1
 		UNION ALL SELECT 1 FROM %s WHERE location_id = $1
 	)`, Tables.Equipment, Tables.EquipmentAssignments, Tables.EquipmentActs)
+
+	var exists bool
+	if err := r.db.QueryRow(ctx, query, id).Scan(&exists); err != nil {
+		return false, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	return exists, nil
+}
+
+func (r *SiteLocationRepo) HasEquipment(ctx context.Context, id uuid.UUID) (bool, error) {
+	query := fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE location_id = $1)`, Tables.Equipment)
 
 	var exists bool
 	if err := r.db.QueryRow(ctx, query, id).Scan(&exists); err != nil {

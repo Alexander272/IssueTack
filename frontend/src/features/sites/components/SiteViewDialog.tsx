@@ -119,7 +119,7 @@ export const SiteViewDialog: FC<Props> = ({ site, onClose, onEdit }) => {
 					Закрыть
 				</Button>
 				<Button
-					onClick={() => onEdit({ id: site.id, name: site.name, address: site.address })}
+					onClick={() => onEdit({ id: site.id, name: site.name, address: site.address, isArchived: site.isArchived })}
 					variant='contained'
 					sx={{ textTransform: 'none', px: 3 }}
 				>

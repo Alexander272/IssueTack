@@ -29,7 +29,7 @@ export const SitesView: FC = () => {
 	}
 
 	const openEdit = (site: ISite) => {
-		setEditSite({ id: site.id, name: site.name, address: site.address })
+		setEditSite({ id: site.id, name: site.name, address: site.address, isArchived: site.isArchived })
 		setDialogOpen(true)
 	}
 

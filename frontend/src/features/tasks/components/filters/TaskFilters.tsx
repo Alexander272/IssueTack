@@ -33,7 +33,10 @@ export const TaskFilters: FC<TaskFiltersProps> = ({
 		{ skip: !canSeeEquipment },
 	)
 
-	const siteOptions = useMemo(() => (sitesData?.data ?? []).map(s => ({ id: s.id, label: s.name })), [sitesData])
+	const siteOptions = useMemo(
+		() => (sitesData?.data ?? []).filter(s => !s.isArchived).map(s => ({ id: s.id, label: s.name })),
+		[sitesData],
+	)
 
 	const equipmentList = useMemo(
 		() => (equipmentData?.data ?? []).map(e => ({ id: e.id, label: e.name })),
