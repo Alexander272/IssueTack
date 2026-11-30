@@ -77,6 +77,13 @@ export const EQUIPMENT_STATUS_OPTIONS = Object.entries(EQUIPMENT_STATUS_MAP)
 		label,
 	}))
 
+// В фильтре нужны все статусы, включая скрытые из форм: единицы в ремонте и
+// зарезервированные остаются в БД и в истории, их должно быть чем найти.
+export const EQUIPMENT_FILTER_STATUS_OPTIONS = Object.entries(EQUIPMENT_STATUS_MAP).map(([value, { label }]) => ({
+	value: value as EquipmentStatus,
+	label,
+}))
+
 // Статусы, которые выводятся из держателя, а не выбираются вручную: «в
 // эксплуатации» ставит выдача, «на складе» — возврат (бэкенд делает это в
 // Assign/Unassign и повторно в Create/Update). Поэтому их нет в селекте статуса
@@ -185,6 +192,14 @@ export interface IEquipmentFilter {
 	// includeWrittenOff — показывать списанное в общем списке. По умолчанию
 	// (или при явном статусе) списанные скрыты: это архив, а не рабочий список.
 	includeWrittenOff?: boolean
+	// Мультиселекты тулбара. statuses заменяет одиночный status и позволяет
+	// выбрать «Списано» наравне с другими статусами, не включая архив всегда.
+	typeIds?: string[]
+	statuses?: EquipmentStatus[]
+	holderIds?: string[]
+	// places — JSON-массив пар {siteId, locationId}: площадка целиком или
+	// конкретная локация. Backend разбирает его отдельно от query-структуры.
+	places?: string
 	// excludeKits — исключить комплекты из выборки. Заявки заводятся на
 	// конкретную единицу оборудования, а не на логический комплект.
 	excludeKits?: boolean
@@ -225,11 +240,16 @@ export interface IEquipmentTreeList {
 export interface IEquipmentTreeArgs {
 	parentId?: string
 	status?: EquipmentStatus
+	// statuses — мультивыбор статусов корней; дерево понимает его наравне с
+	// одиночным status. Остальные мультифильтры уводят список в flat-режим.
+	statuses?: EquipmentStatus[]
 	isKit?: boolean
 	// search — подстрочный поиск по реквизитам единицы (имя, серийный/инвентарный
 	// номер, магазин, номер заказа). В дереве сужает узлы уровня: на корнях — корни,
 	// у детей — состав узла.
 	search?: string
+	// includeWrittenOff — как в списке: списанные скрыты, пока флаг не выставлен.
+	includeWrittenOff?: boolean
 	limit?: number
 	offset?: number
 }

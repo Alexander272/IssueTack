@@ -6,11 +6,47 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestDuplicatesFilter фиксирует фильтр «только дубли» / «только не-дубли»:
 // дубли лежат в архиве рядом с обычными закрытыми заявками и без явного
 // conditions не отделяются.
+func TestInListOrEq(t *testing.T) {
+	first, second := uuid.New(), uuid.New()
+
+	t.Run("values win over single", func(t *testing.T) {
+		w := &whereBuilder{}
+		inListOrEq(w, "e.type_id", []uuid.UUID{first, second}, &first)
+		assert.Equal(t, []string{"e.type_id IN ($1,$2)"}, w.clauses)
+		assert.Equal(t, []any{first, second}, w.args)
+	})
+
+	t.Run("single fallback", func(t *testing.T) {
+		w := &whereBuilder{}
+		inListOrEq(w, "e.type_id", nil, &first)
+		assert.Equal(t, []string{"e.type_id = $1"}, w.clauses)
+		assert.Equal(t, []any{first}, w.args)
+	})
+}
+
+// TestAddEquipmentPlaces фиксирует OR-семантику мультиселекта места: площадка
+// целиком и локация внутри площадки — разные ветки, а не два независимых
+// условия (иначе выбор локации сузился бы до всей площадки наоборот).
+func TestAddEquipmentPlaces(t *testing.T) {
+	site, location := uuid.New(), uuid.New()
+
+	w := &whereBuilder{}
+	addEquipmentPlaces(w, []models.EquipmentPlaceFilter{
+		{SiteID: site},
+		{SiteID: site, LocationID: &location},
+	})
+
+	require.Len(t, w.clauses, 1)
+	assert.Equal(t, "(e.site_id = $1 OR (e.site_id = $2 AND e.location_id = $3))", w.clauses[0])
+	assert.Equal(t, []any{site, site, location}, w.args)
+}
+
 func TestDuplicatesFilter(t *testing.T) {
 	only, notOnly := true, false
 

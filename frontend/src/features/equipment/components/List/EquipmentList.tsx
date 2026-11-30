@@ -1,8 +1,7 @@
 import { type FC, useCallback, useMemo, useState } from 'react'
 import { Box, useMediaQuery, useTheme } from '@mui/material'
 
-import type { EquipmentStatus } from '../../types/equipment'
-import { isTreeMode, type EquipmentFilters, type TypeFilter } from '../Toolbar/types'
+import { createDefaultEquipmentFilters, isTreeMode, type EquipmentFilters, type TypeFilter } from '../Toolbar/types'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useGetAllEquipmentQuery, useGetEquipmentTreeQuery } from '../../equipmentApiSlice'
 import { Pagination } from '@/components/Pagination/Pagination'
@@ -15,14 +14,6 @@ import { bundleRoots, sortNodes, toggleInSet } from './rows'
 
 const PAGE_SIZE = 50
 
-const DEFAULT_FILTERS: EquipmentFilters = {
-	search: '',
-	typeFilter: 'all',
-	status: 'all',
-	siteId: null,
-	locationId: null,
-}
-
 // Тип фильтра → is_kit для запроса: не задан («all») — не фильтровать, единицы / комплекты — только свои.
 const IS_KIT_BY_TYPE: Record<TypeFilter, boolean | undefined> = { all: undefined, unit: false, kit: true }
 
@@ -31,37 +22,44 @@ type Props = {
 }
 
 // Контейнер списка оборудования. Дерево грузится лениво (корни — страницей, дети —
-// при раскрытии), тип сужает набор корней (единицы/комплекты), а поиск отдаёт плоский
-// серверный список. Так браузер не тянет весь справочник: на страницу приходит ровно
-// то, что показано.
+// при раскрытии), тип сужает набор корней (единицы/комплекты). Поиск и фильтры,
+// которые дерево не понимает, уводят в плоский серверный список. Так браузер не
+// тянет весь справочник: на страницу приходит ровно то, что показано.
 export const EquipmentList: FC<Props> = ({ onOpen }) => {
 	const theme = useTheme()
 	// Узкий экран — строки-таблицы заменяются карточками. Считаем один раз здесь и
 	// кладём в контекст: строки дерева получают раскладку без своих media query.
 	const mobile = useMediaQuery(theme.breakpoints.down('md'))
-	const [filters, setFilters] = useState<EquipmentFilters>(DEFAULT_FILTERS)
+	const [filters, setFilters] = useState<EquipmentFilters>(createDefaultEquipmentFilters)
 	const [page, setPage] = useState(0)
 	const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
-	const { search, typeFilter, status, siteId, locationId } = filters
+	const { search, typeFilter, statuses, typeIds, holderIds, places } = filters
 	const debouncedSearch = useDebounce(search, 300)
 	const query = debouncedSearch.trim()
-	const treeMode = isTreeMode(query, Boolean(siteId || locationId))
-	const statusFilter = status === 'all' ? undefined : (status as EquipmentStatus)
-	// Тип сужает корни дерева; в плоском списке (поиск) — обычный фильтр по is_kit.
+	const treeMode = isTreeMode(filters, query)
+	// Тип сужает корни дерева; в плоском списке — обычный фильтр по is_kit.
 	const isKit = IS_KIT_BY_TYPE[typeFilter]
+	const selectedStatuses = statuses.length > 0 ? statuses : undefined
 
 	const rootsQuery = useGetEquipmentTreeQuery(
-		{ status: statusFilter, isKit, search: query || undefined, limit: PAGE_SIZE, offset: page * PAGE_SIZE },
+		{
+			statuses: selectedStatuses,
+			isKit,
+			search: query || undefined,
+			limit: PAGE_SIZE,
+			offset: page * PAGE_SIZE,
+		},
 		{ skip: !treeMode },
 	)
 	const flatQuery = useGetAllEquipmentQuery(
 		{
 			search: query || undefined,
-			status: statusFilter,
+			statuses: selectedStatuses,
 			isKit,
-			siteId: siteId ?? undefined,
-			locationId: locationId ?? undefined,
+			typeIds: typeIds.length > 0 ? typeIds : undefined,
+			holderIds: holderIds.length > 0 ? holderIds : undefined,
+			places: places.length > 0 ? JSON.stringify(places) : undefined,
 			limit: PAGE_SIZE,
 			offset: page * PAGE_SIZE,
 		},
@@ -90,6 +88,12 @@ export const EquipmentList: FC<Props> = ({ onOpen }) => {
 	// Сброс страницы и раскрытых узлов при смене фильтров.
 	const handleFiltersChange = useCallback((updates: Partial<EquipmentFilters>) => {
 		setFilters(prev => ({ ...prev, ...updates }))
+		setPage(0)
+		setExpanded(new Set())
+	}, [])
+
+	const handleResetFilters = useCallback(() => {
+		setFilters(createDefaultEquipmentFilters())
 		setPage(0)
 		setExpanded(new Set())
 	}, [])
@@ -126,7 +130,12 @@ export const EquipmentList: FC<Props> = ({ onOpen }) => {
 
 	return (
 		<Box>
-			<EquipmentToolbar filters={filters} onFiltersChange={handleFiltersChange} onToggleAll={toggleAll} />
+			<EquipmentToolbar
+				filters={filters}
+				onFiltersChange={handleFiltersChange}
+				onReset={handleResetFilters}
+				onToggleAll={toggleAll}
+			/>
 
 			<EquipmentTreeContext.Provider value={treeState}>
 				<EquipmentTable isLoading={isLoading} total={total} empty={empty}>

@@ -1,8 +1,11 @@
 package equipment
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
@@ -91,4 +94,57 @@ func TestEquipmentFilter_BindUUIDParams(t *testing.T) {
 	assert.Equal(t, uuid.MustParse(siteUUID), *got.SiteID)
 	assert.Equal(t, uuid.MustParse(locationUUID), *got.LocationID)
 	assert.Equal(t, 50, got.Limit)
+}
+
+// TestEquipmentFilter_BindListParams фиксирует мультиселекты тулбара. RTK Query
+// сериализует массивы запятыми, поэтому у полей стоит collection_format:"csv";
+// Places приходит JSON-строкой и разбирается хендлером отдельно.
+func TestEquipmentFilter_BindListParams(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
+		require.NoError(t, v.RegisterValidation("enum", models.UniversalEnumValidator))
+	}
+
+	router := gin.New()
+	router.GET("/bind", func(c *gin.Context) {
+		filter, err := bindEquipmentFilter(c)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, filter)
+	})
+
+	const typeA = "4f5a6b7c-5555-4666-9777-888899990000"
+	const typeB = "5f6b7c8d-6666-4777-a888-999900001111"
+	const holder = "6f7c8d9e-7777-4888-b999-aaaa00112233"
+	const site = "7f8d9eaf-8888-4999-caaa-bbbb11223344"
+	const location = "8f9eafb0-9999-4aaa-bbbb-cccc22334455"
+
+	places := fmt.Sprintf(
+		`[{"siteId":"%s","locationId":null},{"siteId":"%s","locationId":"%s"}]`,
+		site, site, location,
+	)
+	query := url.Values{}
+	query.Set("typeIds", strings.Join([]string{typeA, typeB}, ","))
+	query.Set("statuses", "in_stock,written_off")
+	query.Set("holderIds", holder)
+	query.Set("places", places)
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/bind?"+query.Encode(), nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	var got models.EquipmentFilter
+	require.NoError(t, json.NewDecoder(w.Body).Decode(&got))
+	assert.Equal(t, []uuid.UUID{uuid.MustParse(typeA), uuid.MustParse(typeB)}, got.TypeIDs)
+	assert.Equal(t, []models.EquipmentStatus{models.EquipmentStatusInStock, models.EquipmentStatusWrittenOff}, got.Statuses)
+	assert.Equal(t, []uuid.UUID{uuid.MustParse(holder)}, got.HolderIDs)
+	require.Len(t, got.Places, 2)
+	assert.Equal(t, uuid.MustParse(site), got.Places[0].SiteID)
+	assert.Nil(t, got.Places[0].LocationID)
+	assert.Equal(t, uuid.MustParse(site), got.Places[1].SiteID)
+	require.NotNil(t, got.Places[1].LocationID)
+	assert.Equal(t, uuid.MustParse(location), *got.Places[1].LocationID)
 }

@@ -1,18 +1,43 @@
+import type { EquipmentStatus } from '../../types/equipment'
+
 // Фильтр по типу в тулбаре: всё / единицы / комплекты.
 export type TypeFilter = 'all' | 'unit' | 'kit'
+
+// Один выбранный адрес: площадка целиком (locationId === null) или локация
+// внутри площадки (оба поля). Плюральное поле нужно, чтобы выбрать сразу
+// несколько площадок/локаций — одиночный PlaceSelect для этого не годится.
+export type PlaceFilter = {
+	siteId: string
+	locationId: string | null
+}
 
 export type EquipmentFilters = {
 	search: string
 	typeFilter: TypeFilter
-	status: string
-	// Место: площадка целиком (siteId) или локация внутри неё (оба поля). Пустые
-	// значения означают «не фильтровать» — в запрос они не уходят.
-	siteId: string | null
-	locationId: string | null
+	statuses: EquipmentStatus[]
+	// Тип оборудования из справочника (не путать с typeFilter: единица/комплект).
+	typeIds: string[]
+	holderIds: string[]
+	places: PlaceFilter[]
 }
 
-// Режим-дерево доступен без поиска и без фильтра по месту: и поиск, и место дают
-// плоский серверный список, потому что нужная единица может быть на любом уровне
-// вложенности. Тип (единицы/комплекты) дерево не выключает — он сужает набор
-// корней (isKit у запроса дерева).
-export const isTreeMode = (query: string, hasPlace = false) => query.length === 0 && !hasPlace
+// Фабрика, а не константа: массивы не должны делиться между сбросом и текущим
+// состоянием (иначе случайный push в одном месте мутировал бы «дефолт»).
+export const createDefaultEquipmentFilters = (): EquipmentFilters => ({
+	search: '',
+	typeFilter: 'all',
+	statuses: [],
+	typeIds: [],
+	holderIds: [],
+	places: [],
+})
+
+// Дерево понимает только статусы/isKit/includeWrittenOff и поиск по реквизитам
+// уровня. Остальные фильтры могут найти совпадение на любой глубине, поэтому
+// уводят в плоский серверный список — как это раньше делали поиск и место.
+// query — уже дебаунсированный поиск из списка.
+export const isTreeMode = (filters: EquipmentFilters, query = filters.search) =>
+	query.trim().length === 0 &&
+	filters.typeIds.length === 0 &&
+	filters.holderIds.length === 0 &&
+	filters.places.length === 0

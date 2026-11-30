@@ -196,17 +196,17 @@ type Equipment struct {
 	ReturnDueAt *time.Time `json:"returnDueAt" db:"return_due_at"`
 	// LocationID — ссылка на расположение площадки; LocationName — подпись,
 	// резолвится SQL (как siteName), чтобы UI не тянул справочник.
-	LocationID    *uuid.UUID `json:"locationId" db:"location_id"`
-	LocationName  string     `json:"locationName" db:"location_name"`
-	PurchaseDate             *string `json:"purchaseDate" db:"purchase_date"`
-	CommissionedAt           *string `json:"commissionedAt" db:"commissioned_at"`
-	WarrantyDurationValue    int     `json:"warrantyDurationValue" db:"warranty_duration_value"`
-	WarrantyDurationUnit     string  `json:"warrantyDurationUnit" db:"warranty_duration_unit"`
-	WarrantyUntil            *string `json:"warrantyUntil" db:"warranty_until"`
-	ServiceLifeDurationValue int     `json:"serviceLifeDurationValue" db:"service_life_duration_value"`
-	ServiceLifeDurationUnit  string  `json:"serviceLifeDurationUnit" db:"service_life_duration_unit"`
-	ServiceLifeUntil         *string `json:"serviceLifeUntil" db:"service_life_until"`
-	Notes                    string  `json:"notes" db:"notes"`
+	LocationID               *uuid.UUID `json:"locationId" db:"location_id"`
+	LocationName             string     `json:"locationName" db:"location_name"`
+	PurchaseDate             *string    `json:"purchaseDate" db:"purchase_date"`
+	CommissionedAt           *string    `json:"commissionedAt" db:"commissioned_at"`
+	WarrantyDurationValue    int        `json:"warrantyDurationValue" db:"warranty_duration_value"`
+	WarrantyDurationUnit     string     `json:"warrantyDurationUnit" db:"warranty_duration_unit"`
+	WarrantyUntil            *string    `json:"warrantyUntil" db:"warranty_until"`
+	ServiceLifeDurationValue int        `json:"serviceLifeDurationValue" db:"service_life_duration_value"`
+	ServiceLifeDurationUnit  string     `json:"serviceLifeDurationUnit" db:"service_life_duration_unit"`
+	ServiceLifeUntil         *string    `json:"serviceLifeUntil" db:"service_life_until"`
+	Notes                    string     `json:"notes" db:"notes"`
 	// ContainerName — имя контейнера для подписи «внутри …» в плоском списке:
 	// физический родитель (parent_id) или логический комплект (kit_id).
 	ContainerName *string    `json:"containerName" db:"container_name"`
@@ -231,7 +231,18 @@ type EquipmentTreeNode struct {
 	ChildCount  int                  `json:"childCount"`
 }
 
-// EquipmentFilter — фильтры и пагинация списка единиц.
+// EquipmentPlaceFilter — один выбранный «адрес» в мультиселекте места: площадка
+// целиком (LocationID == nil) или локация внутри площадки (оба поля). В отличие
+// от пары SiteID/LocationID, такие элементы складываются по OR: выбрать можно
+// сразу несколько площадок и локаций, в том числе из разных площадок.
+type EquipmentPlaceFilter struct {
+	SiteID     uuid.UUID  `json:"siteId"`
+	LocationID *uuid.UUID `json:"locationId"`
+}
+
+// EquipmentFilter — фильтры и пагинация списка единиц. Одиночные поля (TypeID,
+// Status, SiteID/LocationID, HolderID) остаются для старых вызывающих сторон;
+// UI пользуется плюральными: статус/тип/держатель/место — мультиселекты.
 type EquipmentFilter struct {
 	RealmID uuid.UUID        `json:"realmId" db:"realm_id"`
 	TypeID  *uuid.UUID       `form:"typeId,parser=encoding.TextUnmarshaler" json:"typeId" db:"type_id"`
@@ -246,6 +257,15 @@ type EquipmentFilter struct {
 	Serial     *string    `form:"serial" json:"serial"`
 	Inventory  *string    `form:"inventory" json:"inventory"`
 	Search     *string    `form:"search" json:"search"`
+
+	// Плюральные аналоги полей выше. Приходят повторёнными query-параметрами
+	// (typeIds=…&typeIds=…); Places — JSON-массив пар, его хендлер разбирает
+	// отдельно (вложенные структуры Gin из query не связывает).
+	TypeIDs   []uuid.UUID            `form:"typeIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"typeIds"`
+	Statuses  []EquipmentStatus      `form:"statuses" collection_format:"csv" json:"statuses" binding:"omitempty,dive,enum"`
+	HolderIDs []uuid.UUID            `form:"holderIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"holderIds"`
+	Places    []EquipmentPlaceFilter `form:"-" json:"places"`
+
 	// IncludeWrittenOff: списанное по умолчанию не показывается в общем списке
 	// (это «архив»), а отдельный фильтр статуса возвращает его. Флаг, а не
 	// хардкод в репозитории: список должен уметь показать всё, если попросят.
@@ -267,6 +287,9 @@ type GetEquipmentTreeDTO struct {
 	RealmID  uuid.UUID        `json:"realmId" db:"realm_id" form:"-"`
 	ParentID *uuid.UUID       `form:"parentId,parser=encoding.TextUnmarshaler" json:"parentId" db:"parent_id"`
 	Status   *EquipmentStatus `form:"status" json:"status" binding:"omitempty,enum"`
+	// Statuses — мультивыбор статусов корней. Дерево понимает его наравне с
+	// одиночным Status; остальные мультифильтры уводят список в плоский режим.
+	Statuses []EquipmentStatus `form:"statuses" collection_format:"csv" json:"statuses" binding:"omitempty,dive,enum"`
 	// IsKit: nil — все корни, true — комплекты, false — единицы.
 	IsKit *bool `form:"isKit" json:"isKit" db:"is_kit"`
 	// IncludeWrittenOff — как в EquipmentFilter: списанное скрыто, пока флаг не
@@ -299,23 +322,23 @@ type GetEquipmentByIdDTO struct {
 // EquipmentDTO — создание/обновление единицы. Даты — строки «2006-01-02»,
 // в БД кладутся через ::date и читаются ::text.
 type EquipmentDTO struct {
-	ID              *uuid.UUID      `json:"id" db:"id"`
-	RealmID         uuid.UUID       `json:"realmId" db:"realm_id"`
-	TypeID          *uuid.UUID      `json:"typeId" db:"type_id"`
-	Name            string          `json:"name" db:"name" binding:"required"`
-	Vendor          string          `json:"vendor" db:"vendor"`
-	Model           string          `json:"model" db:"model"`
-	SerialNumber    *string         `json:"serialNumber" db:"serial_number"`
-	InventoryNumber *string         `json:"inventoryNumber" db:"inventory_number"`
-	Specs           json.RawMessage `json:"specs" db:"specs"`
-	Shop            *string         `json:"shop" db:"shop"`
-	OrderNumber     *string         `json:"orderNumber" db:"order_number"`
-	Status          EquipmentStatus `json:"status" db:"status" binding:"required,enum"`
-	ParentID        *uuid.UUID      `json:"parentId" db:"parent_id"`
-	SiteID          *uuid.UUID      `json:"siteId" db:"site_id"`
-	HolderUserID    *uuid.UUID      `json:"holderUserId" db:"holder_user_id"`
-	HolderName      *string         `json:"holderName" db:"holder_name"`
-	LocationID      *uuid.UUID      `json:"locationId" db:"location_id"`
+	ID                       *uuid.UUID      `json:"id" db:"id"`
+	RealmID                  uuid.UUID       `json:"realmId" db:"realm_id"`
+	TypeID                   *uuid.UUID      `json:"typeId" db:"type_id"`
+	Name                     string          `json:"name" db:"name" binding:"required"`
+	Vendor                   string          `json:"vendor" db:"vendor"`
+	Model                    string          `json:"model" db:"model"`
+	SerialNumber             *string         `json:"serialNumber" db:"serial_number"`
+	InventoryNumber          *string         `json:"inventoryNumber" db:"inventory_number"`
+	Specs                    json.RawMessage `json:"specs" db:"specs"`
+	Shop                     *string         `json:"shop" db:"shop"`
+	OrderNumber              *string         `json:"orderNumber" db:"order_number"`
+	Status                   EquipmentStatus `json:"status" db:"status" binding:"required,enum"`
+	ParentID                 *uuid.UUID      `json:"parentId" db:"parent_id"`
+	SiteID                   *uuid.UUID      `json:"siteId" db:"site_id"`
+	HolderUserID             *uuid.UUID      `json:"holderUserId" db:"holder_user_id"`
+	HolderName               *string         `json:"holderName" db:"holder_name"`
+	LocationID               *uuid.UUID      `json:"locationId" db:"location_id"`
 	PurchaseDate             *string         `json:"purchaseDate" db:"purchase_date"`
 	CommissionedAt           *string         `json:"commissionedAt" db:"commissioned_at"`
 	WarrantyDurationValue    int             `json:"warrantyDurationValue" db:"warranty_duration_value"`
@@ -325,9 +348,9 @@ type EquipmentDTO struct {
 	ServiceLifeDurationUnit  string          `json:"serviceLifeDurationUnit" db:"service_life_duration_unit"`
 	ServiceLifeUntil         *string         `json:"serviceLifeUntil" db:"service_life_until"`
 	Notes                    string          `json:"notes" db:"notes"`
-	IsKit           bool            `json:"isKit" db:"is_kit"`
-	KitID           *uuid.UUID      `json:"kitId" db:"kit_id"`
-	CreatedBy       *uuid.UUID      `json:"-" db:"created_by"`
+	IsKit                    bool            `json:"isKit" db:"is_kit"`
+	KitID                    *uuid.UUID      `json:"kitId" db:"kit_id"`
+	CreatedBy                *uuid.UUID      `json:"-" db:"created_by"`
 	// Actor — пользователь, выполняющий операцию. Нужен журналу: автор события
 	// «создано»/«перемещено». Из запроса не приходит — его проставляет обработчик.
 	Actor *Actor `json:"-"`
@@ -865,9 +888,9 @@ type ManualPeriodicTaskRunDTO struct {
 type EquipmentOperation string
 
 const (
-	EquipmentOperationAssign               EquipmentOperation = "assign"
-	EquipmentOperationUnassign             EquipmentOperation = "unassign"
-	EquipmentOperationServiceLifeExpiring  EquipmentOperation = "service_life_expiring"
+	EquipmentOperationAssign              EquipmentOperation = "assign"
+	EquipmentOperationUnassign            EquipmentOperation = "unassign"
+	EquipmentOperationServiceLifeExpiring EquipmentOperation = "service_life_expiring"
 )
 
 func (o EquipmentOperation) IsValid() bool {
@@ -899,10 +922,10 @@ type EquipmentOperationTask struct {
 	Priority    string                   `json:"priority" db:"priority"`
 	// DaysBefore — за сколько дней до события срабатывать (для time-based операций,
 	// например окончания срока эксплуатации). Для assign/unassign игнорируется.
-	DaysBefore  int                      `json:"daysBefore" db:"days_before"`
-	Enabled     bool                     `json:"enabled" db:"enabled"`
-	CreatedAt   time.Time                `json:"createdAt" db:"created_at"`
-	UpdatedAt   time.Time                `json:"updatedAt" db:"updated_at"`
+	DaysBefore int       `json:"daysBefore" db:"days_before"`
+	Enabled    bool      `json:"enabled" db:"enabled"`
+	CreatedAt  time.Time `json:"createdAt" db:"created_at"`
+	UpdatedAt  time.Time `json:"updatedAt" db:"updated_at"`
 	// Резолвленные подписи для списка.
 	CategoryName string `json:"categoryName" db:"category_name"`
 	GroupName    string `json:"groupName" db:"group_name"`

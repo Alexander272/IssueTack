@@ -18,8 +18,11 @@ import (
 // интерфейса не вызываются.
 type fakeEquipmentRepo struct {
 	repository.Equipment
-	eqType   *models.EquipmentType
-	parent   *models.Equipment
+	eqType *models.EquipmentType
+	parent *models.Equipment
+	// current — обновляемая единица. Без него GetByID отдаёт parent на любой id,
+	// и правка «себя» в тетах выглядит как правка родителя (в т.ч. по is_kit).
+	current  *models.Equipment
 	created  *models.EquipmentDTO
 	updated  *models.EquipmentDTO
 	events   []*models.EquipmentEvent
@@ -77,6 +80,9 @@ func (f *fakeEquipmentRepo) GetTypeByID(_ context.Context, _ *models.GetEquipmen
 // Статус по умолчанию — «на складе»: правка берёт сохранённый статус из этого
 // состояния, а не из тела запроса (см. TestEquipmentService_UpdateKeepsStatus).
 func (f *fakeEquipmentRepo) GetByID(_ context.Context, req *models.GetEquipmentByIdDTO) (*models.Equipment, error) {
+	if f.current != nil && f.current.ID == req.ID {
+		return f.current, nil
+	}
 	if f.parent == nil {
 		return &models.Equipment{
 			ID: req.ID, RealmID: req.RealmID, TypeKind: models.EquipmentTypeDevice,
@@ -303,6 +309,10 @@ func TestEquipmentService_ParentMustHost(t *testing.T) {
 			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
 
 			id := uuid.New()
+			repo.current = &models.Equipment{
+				ID: id, RealmID: realmID, TypeKind: models.EquipmentTypeComponent,
+				Status: models.EquipmentStatusInStock,
+			}
 			dto := &models.EquipmentDTO{
 				ID:       &id,
 				RealmID:  realmID,

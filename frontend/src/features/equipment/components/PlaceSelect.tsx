@@ -1,8 +1,9 @@
-import { useMemo, type FC } from 'react'
+import { type FC, type HTMLAttributes, type Key, type ReactNode } from 'react'
 import { Autocomplete, Box, TextField, Typography, type FilterOptionsState } from '@mui/material'
+import type { AutocompleteRenderInputParams } from '@mui/material/Autocomplete'
 
-import { useGetAllSiteLocationsQuery, useGetAllSitesQuery } from '@/features/sites/sitesApiSlice'
 import { CornerDownRightIcon } from 'lucide-mui'
+import { placeOptionLabel, usePlaceOptions, type PlaceOption } from './placeOptions'
 
 export type PlaceValue = {
 	// Выбор площадки целиком — siteId задан, locationId пуст. Выбор локации
@@ -12,21 +13,7 @@ export type PlaceValue = {
 	locationId: string | null
 }
 
-type PlaceOption =
-	| { kind: 'site'; key: string; siteId: string; siteName: string; isHidden: boolean }
-	| {
-			kind: 'location'
-			key: string
-			siteId: string
-			siteName: string
-			isHidden: boolean
-			locationId: string
-			locationName: string
-	  }
-
-type Props = {
-	value: PlaceValue
-	onChange: (value: PlaceValue) => void
+type CommonProps = {
 	label?: string
 	// Формы оборудования уже рисуют подпись над контролом через Field.
 	hideLabel?: boolean
@@ -36,10 +23,20 @@ type Props = {
 	disabled?: boolean
 }
 
-const byName = (a: string, b: string) => a.localeCompare(b, 'ru')
+type SingleProps = CommonProps & {
+	multiple?: false
+	value: PlaceValue
+	onChange: (value: PlaceValue) => void
+}
 
-const optionLabel = (option: PlaceOption) =>
-	option.kind === 'site' ? option.siteName : `${option.siteName} · ${option.locationName}`
+type MultipleProps = CommonProps & {
+	multiple: true
+	value: PlaceValue[]
+	onChange: (value: PlaceValue[]) => void
+	limitTags?: number
+}
+
+type Props = SingleProps | MultipleProps
 
 // Ищем и по площадке, и по расположению: «Склад» должен находить все локации
 // склада и саму площадку. Стандартный фильтр MUI смотрит лишь на getOptionLabel,
@@ -82,160 +79,155 @@ const filterOptions = (opts: PlaceOption[], state: FilterOptionsState<PlaceOptio
 	})
 }
 
+const optionToValue = (option: PlaceOption): PlaceValue =>
+	option.kind === 'site'
+		? { siteId: option.siteId, locationId: null }
+		: { siteId: option.siteId, locationId: option.locationId }
+
 // Один контрол вместо двух полей «Площадка» и «Расположение». Список заранее
 // сплющивается: площадка, сразу её локации, следующая площадка. Отдельного
 // пункта «Вся площадка» нет — строка площадки сама выглядит как заголовок
 // группы и выбирает площадку целиком обычным кликом по варианту.
-export const PlaceSelect: FC<Props> = ({
-	value,
-	onChange,
-	label = 'Место',
-	hideLabel = false,
-	placeholder = '— Выберите место —',
-	helperText,
-	error = false,
-	disabled = false,
-}) => {
-	const { data: sitesData, isLoading: sitesLoading } = useGetAllSitesQuery({ includeHidden: true })
-	const { data: locationsData, isLoading: locationsLoading } = useGetAllSiteLocationsQuery({ includeHidden: true })
-	const options = useMemo<PlaceOption[]>(() => {
-		const sites = (sitesData?.data ?? []).filter(site => !site.isArchived)
-		const locations = locationsData?.data ?? []
-		const bySite = new Map<string, typeof locations>()
-		for (const location of locations) {
-			const list = bySite.get(location.siteId) ?? []
-			list.push(location)
-			bySite.set(location.siteId, list)
-		}
+// multiple — тот же контрол для фильтров: несколько площадок/локаций одновременно.
+export const PlaceSelect: FC<Props> = props => {
+	const {
+		label = 'Место',
+		hideLabel = false,
+		placeholder = '— Выберите место —',
+		helperText,
+		error = false,
+		disabled = false,
+	} = props
+	const { options, isLoading } = usePlaceOptions()
 
-		const result: PlaceOption[] = []
-		for (const site of [...sites].sort((a, b) => byName(a.name, b.name))) {
-			result.push({
-				kind: 'site',
-				key: `site:${site.id}`,
-				siteId: site.id,
-				siteName: site.name,
-				isHidden: site.isHidden,
-			})
-			for (const location of (bySite.get(site.id) ?? []).sort((a, b) => byName(a.name, b.name))) {
-				result.push({
-					kind: 'location',
-					key: `location:${location.id}`,
-					siteId: site.id,
-					siteName: site.name,
-					isHidden: site.isHidden,
-					locationId: location.id,
-					locationName: location.name,
-				})
-			}
-		}
-		return result
-	}, [sitesData?.data, locationsData?.data])
-
-	const selected = useMemo(() => {
+	const toOption = (value: PlaceValue): PlaceOption | null => {
 		if (value.locationId) {
 			const location = options.find(o => o.kind === 'location' && o.locationId === value.locationId)
 			if (location) return location
 		}
 		if (value.siteId) return options.find(o => o.kind === 'site' && o.siteId === value.siteId) ?? null
 		return null
-	}, [options, value.locationId, value.siteId])
+	}
 
+	const renderOption = (
+		optionProps: HTMLAttributes<HTMLLIElement> & { key?: Key },
+		option: PlaceOption,
+	): ReactNode => {
+		const { key, ...rest } = optionProps
+
+		if (option.kind === 'site') {
+			return (
+				<Box
+					component='li'
+					key={key}
+					{...rest}
+					sx={{
+						'&.MuiAutocomplete-option': {
+							px: 2,
+							py: 1,
+							display: 'flex',
+							alignItems: 'center',
+							justifyContent: 'space-between',
+							gap: 1,
+							borderTop: '1px solid',
+							borderColor: 'divider',
+							'&:first-of-type': { borderTop: 'none' },
+						},
+					}}
+				>
+					<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+						<Typography
+							sx={{ fontSize: '0.875rem', fontWeight: 600, color: 'text.primary' }}
+							noWrap
+						>
+							{option.siteName}
+						</Typography>
+						{option.isHidden && (
+							<Typography
+								component='span'
+								sx={{ fontSize: '0.6875rem', color: 'text.disabled', flexShrink: 0 }}
+							>
+								только оборудование
+							</Typography>
+						)}
+					</Box>
+				</Box>
+			)
+		}
+
+		return (
+			<Box
+				component='li'
+				key={key}
+				{...rest}
+				sx={{
+					'&.MuiAutocomplete-option': {
+						pl: 4.5,
+						pr: 2,
+						py: 0.75,
+						display: 'flex',
+						alignItems: 'center',
+						gap: 1,
+					},
+				}}
+			>
+				<CornerDownRightIcon sx={{ fontSize: 14, color: 'text.disabled', flexShrink: 0 }} />
+				<Typography sx={{ fontSize: '0.875rem', color: 'text.secondary' }} noWrap>
+					{option.locationName}
+				</Typography>
+			</Box>
+		)
+	}
+
+	const renderInput = (params: AutocompleteRenderInputParams) => (
+		<TextField
+			{...params}
+			label={hideLabel ? undefined : label}
+			placeholder={placeholder}
+			error={error}
+			helperText={
+				helperText ??
+				(options.length === 0 && !isLoading ? 'Добавьте площадку в справочнике' : undefined)
+			}
+		/>
+	)
+
+	const common = {
+		fullWidth: true,
+		options,
+		filterOptions,
+		getOptionLabel: placeOptionLabel,
+		getOptionKey: (option: PlaceOption) => option.key,
+		isOptionEqualToValue: (option: PlaceOption, current: PlaceOption) => option.key === current.key,
+		disabled,
+		loading: isLoading,
+		noOptionsText: options.length ? 'Ничего не найдено' : 'Площадки не добавлены',
+		renderOption,
+		renderInput,
+	}
+
+	if (props.multiple) {
+		const selected = props.value.map(toOption).filter((option): option is PlaceOption => option !== null)
+		return (
+			<Autocomplete
+				{...common}
+				multiple
+				disableCloseOnSelect
+				limitTags={props.limitTags ?? 1}
+				value={selected}
+				onChange={(_event, values: PlaceOption[]) => props.onChange(values.map(optionToValue))}
+			/>
+		)
+	}
+
+	const selected = toOption(props.value)
 	return (
 		<Autocomplete
-			fullWidth
-			options={options}
-			filterOptions={filterOptions}
-			getOptionLabel={optionLabel}
-			getOptionKey={option => option.key}
-			isOptionEqualToValue={(option, current) => option.key === current.key}
+			{...common}
 			value={selected}
-			disabled={disabled}
-			loading={sitesLoading || locationsLoading}
-			noOptionsText={options.length ? 'Ничего не найдено' : 'Площадки не добавлены'}
-			onChange={(_event, option) => {
-				if (!option) onChange({ siteId: null, locationId: null })
-				else if (option.kind === 'site') onChange({ siteId: option.siteId, locationId: null })
-				else onChange({ siteId: option.siteId, locationId: option.locationId })
-			}}
-			renderOption={(props, option) => {
-				const { key, ...optionProps } = props
-
-				if (option.kind === 'site') {
-					return (
-						<Box
-							component='li'
-							key={key}
-							{...optionProps}
-							sx={{
-								'&.MuiAutocomplete-option': {
-									px: 2,
-									py: 1,
-									display: 'flex',
-									alignItems: 'center',
-									justifyContent: 'space-between',
-									gap: 1,
-									borderTop: '1px solid',
-									borderColor: 'divider',
-									'&:first-of-type': { borderTop: 'none' },
-								},
-							}}
-						>
-							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-								<Typography
-									sx={{ fontSize: '0.875rem', fontWeight: 600, color: 'text.primary' }}
-									noWrap
-								>
-									{option.siteName}
-								</Typography>
-								{option.isHidden && (
-									<Typography
-										component='span'
-										sx={{ fontSize: '0.6875rem', color: 'text.disabled', flexShrink: 0 }}
-									>
-										только оборудование
-									</Typography>
-								)}
-							</Box>
-						</Box>
-					)
-				}
-
-				return (
-					<Box
-						component='li'
-						key={key}
-						{...optionProps}
-						sx={{
-							'&.MuiAutocomplete-option': {
-								pl: 4.5,
-								pr: 2,
-								py: 0.75,
-								display: 'flex',
-								alignItems: 'center',
-								gap: 1,
-							},
-						}}
-					>
-						<CornerDownRightIcon sx={{ fontSize: 14, color: 'text.disabled', flexShrink: 0 }} />
-						<Typography sx={{ fontSize: '0.875rem', color: 'text.secondary' }} noWrap>
-							{option.locationName}
-						</Typography>
-					</Box>
-				)
-			}}
-			renderInput={params => (
-				<TextField
-					{...params}
-					label={hideLabel ? undefined : label}
-					placeholder={placeholder}
-					error={error}
-					helperText={
-						helperText ??
-						(options.length === 0 && !sitesLoading ? 'Добавьте площадку в справочнике' : undefined)
-					}
-				/>
-			)}
+			onChange={(_event, option: PlaceOption | null) =>
+				props.onChange(option ? optionToValue(option) : { siteId: null, locationId: null })
+			}
 		/>
 	)
 }

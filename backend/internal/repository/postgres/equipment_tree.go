@@ -43,11 +43,11 @@ func (r *EquipmentRepo) GetTree(ctx context.Context, dto *models.GetEquipmentTre
 	if dto.ParentID == nil {
 		// $1 — realmID (первый аргумент eq). Статус и IsKit сужают только корни:
 		// дети раскрытого узла показываются целиком (как было на клиенте).
-		eq(w, "e.status", dto.Status)
+		inListOrEq(w, "e.status", dto.Statuses, dto.Status)
 		eq(w, "e.is_kit", dto.IsKit)
-		// Списанное скрыто в общем дереве: архив показывается явным фильтром
-		// статуса или флагом includeWrittenOff (см. EquipmentFilter).
-		if dto.Status == nil && !dto.IncludeWrittenOff {
+		// Списанное скрыто в общем дереве: архив показывается явным выбором
+		// статуса (включая written_off в мультиселекте) или флагом includeWrittenOff.
+		if dto.Status == nil && len(dto.Statuses) == 0 && !dto.IncludeWrittenOff {
 			w.add("e.status <> 'written_off'")
 		}
 		w.add(`NOT EXISTS (SELECT 1 FROM ` + Tables.Equipment + ` p WHERE p.id = e.parent_id AND p.realm_id = $1)`)

@@ -1,6 +1,7 @@
 package equipment
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -52,14 +53,30 @@ func registerUnit(read, write, del *gin.RouterGroup, h *Handler) {
 	del.DELETE("/:id", h.delete)
 }
 
+// bindEquipmentFilter читает query списка оборудования. Places — вложенный
+// массив пар «площадка/локация», поэтому его разбираем отдельно: Gin не умеет
+// связывать сложные JSON-структуры из query-параметров.
+func bindEquipmentFilter(c *gin.Context) (*models.EquipmentFilter, error) {
+	filter := &models.EquipmentFilter{}
+	if err := c.ShouldBindQuery(filter); err != nil {
+		return nil, err
+	}
+	if raw := c.Query("places"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &filter.Places); err != nil {
+			return nil, fmt.Errorf("%w: places: %v", models.ErrInvalidInput, err)
+		}
+	}
+	return filter, nil
+}
+
 func (h *Handler) getAll(c *gin.Context) {
 	realmID, ok := utils.RequireRealmUUID(c)
 	if !ok {
 		return
 	}
 
-	filter := &models.EquipmentFilter{}
-	if err := c.ShouldBindQuery(filter); err != nil {
+	filter, err := bindEquipmentFilter(c)
+	if err != nil {
 		response.SendError(c, err)
 		return
 	}

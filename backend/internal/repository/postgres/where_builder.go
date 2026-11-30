@@ -248,6 +248,17 @@ func inList[T any](w *whereBuilder, column string, values []T) {
 	w.add(column + " IN (" + w.place(len(values)) + ")")
 }
 
+// inListOrEq отдаёт приоритет мультизначению: старое одиночное поле остаётся
+// рабочим для прежних вызывающих сторон, но как только приехал массив, именно
+// он задаёт фильтр (иначе два условия сузили бы выборку до пустого множества).
+func inListOrEq[T any](w *whereBuilder, column string, values []T, single *T) {
+	if len(values) > 0 {
+		inList(w, column, values)
+		return
+	}
+	eq(w, column, single)
+}
+
 // toAny конвертирует типизированный срез в срез пустых интерфейсов.
 func toAny[T any](vals []T) []any {
 	out := make([]any, len(vals))

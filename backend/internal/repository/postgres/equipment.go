@@ -170,15 +170,43 @@ func addEquipmentSearch(w *whereBuilder, search *string) {
 	w.idx += 6
 }
 
+// addEquipmentPlaces объединяет выбранные места через OR: «площадка целиком»
+// даёт условие только по site_id, «локация» — пару site_id + location_id. Так
+// мультиселект может содержать и площадки, и отдельные локации одновременно,
+// не превращая выбор локации в выбор всей площадки.
+func addEquipmentPlaces(w *whereBuilder, places []models.EquipmentPlaceFilter) {
+	if len(places) == 0 {
+		return
+	}
+	parts := make([]string, 0, len(places))
+	for _, place := range places {
+		if place.LocationID == nil {
+			w.idx++
+			parts = append(parts, fmt.Sprintf("e.site_id = $%d", w.idx))
+			w.args = append(w.args, place.SiteID)
+			continue
+		}
+		siteIdx, locationIdx := w.idx+1, w.idx+2
+		w.idx += 2
+		parts = append(parts, fmt.Sprintf("(e.site_id = $%d AND e.location_id = $%d)", siteIdx, locationIdx))
+		w.args = append(w.args, place.SiteID, *place.LocationID)
+	}
+	w.add("(" + strings.Join(parts, " OR ") + ")")
+}
+
 func (r *EquipmentRepo) Get(ctx context.Context, filter *models.EquipmentFilter) ([]*models.Equipment, int, error) {
 	w := &whereBuilder{}
 	eq(w, "e.realm_id", &filter.RealmID)
-	eq(w, "e.type_id", filter.TypeID)
-	eq(w, "e.status", filter.Status)
+	inListOrEq(w, "e.type_id", filter.TypeIDs, filter.TypeID)
+	inListOrEq(w, "e.status", filter.Statuses, filter.Status)
 	eq(w, "e.is_kit", filter.IsKit)
-	eq(w, "e.site_id", filter.SiteID)
-	eq(w, "e.location_id", filter.LocationID)
-	eq(w, "e.holder_user_id", filter.HolderID)
+	inListOrEq(w, "e.holder_user_id", filter.HolderIDs, filter.HolderID)
+	if len(filter.Places) > 0 {
+		addEquipmentPlaces(w, filter.Places)
+	} else {
+		eq(w, "e.site_id", filter.SiteID)
+		eq(w, "e.location_id", filter.LocationID)
+	}
 
 	// Комплекты — логическая группировка, не физическая единица. На них нельзя
 	// завести заявку, поэтому при подборе оборудования для заявки их исключаем.
@@ -188,10 +216,11 @@ func (r *EquipmentRepo) Get(ctx context.Context, filter *models.EquipmentFilter)
 		w.args = append(w.args, false)
 	}
 
-	// Списанное — «архив»: в общем списке его нет. Явный фильтр статуса (в т.ч.
-	// written_off) или флаг includeWrittenOff возвращают записи. Условие добавляем,
-	// только когда статус не задан: при явном статусе фильтр по нему уже есть.
-	if filter.Status == nil && !filter.IncludeWrittenOff {
+	// Списанное — «архив»: в общем списке его нет. Явный выбор статусов (в т.ч.
+	// written_off в мультиселекте) или флаг includeWrittenOff возвращают записи.
+	// Условие добавляем, только когда статус не задан: при явном фильтре IN/=
+	// списанные уже попадут в выборку ровно тогда, когда их выбрали.
+	if filter.Status == nil && len(filter.Statuses) == 0 && !filter.IncludeWrittenOff {
 		w.add("e.status <> 'written_off'")
 	}
 
