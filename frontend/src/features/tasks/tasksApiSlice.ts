@@ -81,6 +81,14 @@ const tasksApiSlice = apiSlice.injectEndpoints({
 				{ type: 'Tasks', id: 'LIST' },
 				{ type: 'Statistics', id: 'TICKETS' },
 			],
+			onQueryStarted: async (_arg, api) => {
+				try {
+					await api.queryFulfilled
+				} catch (error) {
+					const fetchError = (error as IBaseFetchError).error
+					toast.error(fetchError.data?.message, { autoClose: false })
+				}
+			},
 		}),
 
 		updateTask: builder.mutation<{ id: string; message: string }, Partial<ITaskDTO> & { id: string }>({

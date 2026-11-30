@@ -4,7 +4,6 @@ import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'react-toastify'
 import { SaveIcon } from 'lucide-mui'
 
-import type { IFetchError } from '@/app/types/error'
 import type { ITaskDTO } from '../../types/task'
 import type { FormValues, Props } from './types'
 import type { TaskFormSettings } from './taskFormMode'
@@ -219,9 +218,8 @@ export const TaskCreateForm = forwardRef<TaskCreateFormHandle, Props>(
 					setFiles([])
 					clearDraftStorage()
 					onSuccess?.()
-				} catch (error) {
-					const fetchError = error as IFetchError
-					toast.error(fetchError.data?.message || 'Ошибка при создании задачи', { autoClose: false })
+				} catch {
+					// Ошибку показывает apiSlice; форму не закрываем.
 				}
 			} finally {
 				setSubmitting(false)

@@ -16,7 +16,6 @@ import { Controller, useForm } from 'react-hook-form'
 import { XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import type { ISiteDTO } from '../types/site'
 import { useArchiveSiteMutation, useCreateSiteMutation, useUpdateSiteMutation } from '../sitesApiSlice'
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
@@ -55,9 +54,8 @@ export const SiteDialog: FC<Props> = ({ site, open, onClose }) => {
 				toast.success('Площадка создана')
 			}
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при сохранении', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	})
 
@@ -69,9 +67,8 @@ export const SiteDialog: FC<Props> = ({ site, open, onClose }) => {
 			toast.success(nextArchived ? 'Площадка архивирована' : 'Площадка восстановлена')
 			setArchiveOpen(false)
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при архивации', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог подтверждения не закрываем.
 		}
 	}
 

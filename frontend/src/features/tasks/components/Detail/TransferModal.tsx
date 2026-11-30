@@ -14,7 +14,6 @@ import {
 import { XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import type { ITask } from '../../types/task'
 import { useGetAllGroupsQuery } from '@/features/groups/groupsApiSlice'
 import { useTransferTaskMutation } from '../../tasksApiSlice'
@@ -52,9 +51,8 @@ export const TransferModal: FC<Props> = ({ open, onClose, task }) => {
 			await transferTask({ id: task.id, assigneeId }).unwrap()
 			toast.success('Заявка передана')
 			handleClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Не удалось передать заявку', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	}
 
