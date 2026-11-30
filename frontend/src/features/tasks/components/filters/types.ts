@@ -1,6 +1,15 @@
 import type { TicketStatus, Priority } from '../../types/task'
 import type { GroupByField } from '../../constants/taskMaps'
 
+// Обычный вариант фильтра — id/подпись. У оборудования есть ещё вторая строка
+// (место и номера) и строка для поиска по ним.
+export interface FilterOption {
+	id: string
+	label: string
+	details?: string
+	search?: string
+}
+
 export interface FilterValues {
 	sort: string
 	search: string

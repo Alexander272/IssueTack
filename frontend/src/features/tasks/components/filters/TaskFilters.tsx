@@ -2,8 +2,9 @@ import { useState, useMemo, type FC, useCallback } from 'react'
 import { useGetAllSitesQuery } from '@/features/sites/sitesApiSlice'
 import { useGetAvailableUsersQuery, useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
 import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
+import { equipmentOptionMeta } from '@/features/equipment/utils/equipmentOption'
 
-import type { FilterValues, TaskFiltersProps } from './types'
+import type { FilterOption, FilterValues, TaskFiltersProps } from './types'
 import { PermRules } from '@/features/access/constants/permissions'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { Toolbar } from './Toolbar'
@@ -38,8 +39,12 @@ export const TaskFilters: FC<TaskFiltersProps> = ({
 		[sitesData],
 	)
 
-	const equipmentList = useMemo(
-		() => (equipmentData?.data ?? []).map(e => ({ id: e.id, label: e.name })),
+	const equipmentList = useMemo<FilterOption[]>(
+		() =>
+			(equipmentData?.data ?? []).map(e => {
+				const { label, details, search } = equipmentOptionMeta(e)
+				return { id: e.id, label, details, search }
+			}),
 		[equipmentData],
 	)
 

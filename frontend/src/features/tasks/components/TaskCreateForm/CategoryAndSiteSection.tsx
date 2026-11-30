@@ -8,6 +8,11 @@ import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { PermRules } from '@/features/access/constants/permissions'
 import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
 import { EquipmentTypeIcon } from '@/features/equipment/components/EquipmentTypeIcon'
+import { EquipmentOptionRow } from '@/features/equipment/components/EquipmentOptionRow'
+import {
+	equipmentOptionMeta,
+	filterEquipmentUnits,
+} from '@/features/equipment/utils/equipmentOption'
 import { SectionCard } from './SectionCard'
 import { fieldLabelSx } from './styles'
 import { CategoryField, SiteField } from '@/components/FormFields'
@@ -108,15 +113,7 @@ export const CategoryAndSiteSection: FC<Props> = ({ number = 1 }) => {
 									value={equipment.find(e => e.id === field.value) ?? null}
 									onChange={(_, value) => field.onChange(value?.id ?? null)}
 									noOptionsText='Нет оборудования'
-									filterOptions={(options, params) => {
-										const q = params.inputValue.trim().toLowerCase()
-										if (!q) return options
-										return options.filter(
-											o =>
-												o.name.toLowerCase().includes(q) ||
-												(o.inventoryNumber ?? '').toLowerCase().includes(q),
-										)
-									}}
+									filterOptions={filterEquipmentUnits}
 									renderGroup={params => {
 										const index = equipmentGroupIndexes.get(params.group) ?? -1
 										const group = equipmentGroups[index]
@@ -171,27 +168,15 @@ export const CategoryAndSiteSection: FC<Props> = ({ number = 1 }) => {
 										)
 									}}
 									renderOption={(props, option) => {
-										const { key, ...rest } = props
+										const { key, ...optionProps } = props
+										const { label, details } = equipmentOptionMeta(option)
 										return (
-											<Box component='li' key={key} {...rest}>
-												<Typography sx={{ fontSize: '14px', fontWeight: 500, ml: 1 }}>
-													{option.name}
-													{(option.inventoryNumber || option.serialNumber) && (
-														<Typography
-															variant='caption'
-															sx={{
-																ml: 1,
-																color: '#9ca3af',
-																overflow: 'hidden',
-																textOverflow: 'ellipsis',
-																whiteSpace: 'nowrap',
-															}}
-														>
-															({option.inventoryNumber || option.serialNumber})
-														</Typography>
-													)}
-												</Typography>
-											</Box>
+											<EquipmentOptionRow
+												key={key}
+												optionProps={optionProps}
+												label={label}
+												details={details}
+											/>
 										)
 									}}
 									renderInput={params => (

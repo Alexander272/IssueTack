@@ -6,7 +6,9 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // .yarn/releases — сгенерированный бинарник yarn, не наш код: ESLint всё равно
+  // заходит туда из `eslint .` и ругается на его внутренний /* eslint-disable */.
+  globalIgnores(['dist', '.yarn']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

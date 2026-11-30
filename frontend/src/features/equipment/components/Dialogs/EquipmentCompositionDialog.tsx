@@ -22,6 +22,8 @@ import { toast } from 'react-toastify'
 import type { IFetchError } from '@/app/types/error'
 import type { IEquipment } from '../../types/equipment'
 import { canBePart } from '../../types/equipment'
+import { EquipmentOptionRow } from '../EquipmentOptionRow'
+import { equipmentOptionMeta, filterEquipmentUnits } from '../../utils/equipmentOption'
 import {
 	useAddEquipmentComponentsMutation,
 	useGetAllEquipmentQuery,
@@ -155,8 +157,21 @@ export const EquipmentCompositionDialog: FC<Props> = ({ open, onClose, unit }) =
 							options={candidates}
 							getOptionLabel={u => u.name}
 							getOptionKey={u => u.id}
+							filterOptions={filterEquipmentUnits}
 							value={selected}
 							onChange={(_e, value) => setSelected(value)}
+							renderOption={(props, unit) => {
+								const { key, ...optionProps } = props
+								const { label, details } = equipmentOptionMeta(unit)
+								return (
+									<EquipmentOptionRow
+										key={key}
+										optionProps={optionProps}
+										label={label}
+										details={details}
+									/>
+								)
+							}}
 							renderInput={params => (
 								<TextField {...params} size='small' placeholder='Добавить компонент' />
 							)}

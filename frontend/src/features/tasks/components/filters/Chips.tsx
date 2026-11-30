@@ -1,26 +1,21 @@
 import { useMemo, type FC } from 'react'
 import { Box } from '@mui/material'
 
-import type { FilterValues } from './types'
+import type { FilterOption, FilterValues } from './types'
 import type { Priority } from '../../types/task'
 import { useAppSelector } from '@/hooks/redux'
 import { STATUS_OPTIONS, PRIORITY_MAP } from '../../constants/taskMaps'
 import { getHasNoGroups } from '@/features/user/userSlice'
 import { FilterChip } from '@/components/FilterChip'
 
-interface Option {
-	id: string
-	label: string
-}
-
 interface Props {
 	filters: FilterValues
 	onChange: (patch: Partial<FilterValues>) => void
-	siteOptions: Option[]
-	ownerOptions: Option[]
-	assigneeOptions: Option[]
+	siteOptions: FilterOption[]
+	ownerOptions: FilterOption[]
+	assigneeOptions: FilterOption[]
 	equipmentLabel?: string
-	equipmentOptions?: Option[]
+	equipmentOptions?: FilterOption[]
 	isArchive?: boolean
 }
 

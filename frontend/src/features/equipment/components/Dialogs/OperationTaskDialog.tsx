@@ -12,7 +12,7 @@ import {
 	TextField,
 	Typography,
 } from '@mui/material'
-import { Controller, FormProvider, useForm } from 'react-hook-form'
+import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form'
 import { InfoIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
@@ -93,8 +93,10 @@ export const OperationTaskDialog: FC<Props> = ({ open, onClose, taskId }) => {
 				}
 			: { ...EMPTY_FORM, realmId: realm?.id ?? '' },
 	})
-	const { handleSubmit, formState, watch } = methods
-	const operation = watch('operation')
+	const { handleSubmit, formState } = methods
+	// useWatch подписывается на поле и остаётся мемоизируемым (в отличие от watch),
+	// поэтому React Compiler не пропускает мемоизацию компонента целиком.
+	const operation = useWatch({ control: methods.control, name: 'operation' })
 
 	const onSubmit = async (data: IEquipmentOperationTaskDTO) => {
 		const payload: IEquipmentOperationTaskDTO = {

@@ -16,7 +16,9 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker'
 import dayjs from 'dayjs'
 
 import type { TicketStatus, Priority } from '../../types/task'
-import type { FilterValues } from './types'
+import type { FilterOption, FilterValues } from './types'
+import { EquipmentOptionRow } from '@/features/equipment/components/EquipmentOptionRow'
+import { filterEquipmentOptions } from '@/features/equipment/utils/equipmentOption'
 import { PermRules } from '@/features/access/constants/permissions'
 import { STATUS_OPTIONS, PRIORITY_MAP } from '../../constants/taskMaps'
 import { useAppSelector } from '@/hooks/redux'
@@ -24,22 +26,17 @@ import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { getHasNoGroups } from '@/features/user/userSlice'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 
-interface Option {
-	id: string
-	label: string
-}
-
 interface Props {
 	open: boolean
 	anchorEl: HTMLElement | null
 	onClose: () => void
 	filters: FilterValues
 	onApply: (patch: Partial<FilterValues>) => void
-	siteOptions: Option[]
-	ownerOptions: Option[]
-	assigneeOptions: Option[]
+	siteOptions: FilterOption[]
+	ownerOptions: FilterOption[]
+	assigneeOptions: FilterOption[]
 	statusOptions: TicketStatus[]
-	equipmentOptions: Option[]
+	equipmentOptions: FilterOption[]
 	isArchive?: boolean
 }
 
@@ -197,6 +194,18 @@ export const Popover: FC<Props> = ({
 							onChange={(_, v) => update('equipmentId', v?.id)}
 							getOptionLabel={o => o.label}
 							getOptionKey={o => o.id}
+							filterOptions={filterEquipmentOptions}
+							renderOption={(props, option) => {
+								const { key, ...optionProps } = props
+								return (
+									<EquipmentOptionRow
+										key={key}
+										optionProps={optionProps}
+										label={option.label}
+										details={option.details}
+									/>
+								)
+							}}
 							renderInput={params => <TextField {...params} size='small' placeholder='Выберите...' />}
 							noOptionsText='Нет оборудования'
 						/>

@@ -1,0 +1,63 @@
+import type { FilterOptionsState } from '@mui/material'
+
+import type { IEquipment } from '../types/equipment'
+
+export type EquipmentRef = Pick<
+	IEquipment,
+	'name' | 'typeName' | 'siteName' | 'locationName' | 'inventoryNumber' | 'serialNumber'
+>
+
+export type EquipmentOptionMeta = {
+	label: string
+	// details — вторая строка варианта: где единица находится и её номера.
+	details: string
+	// search — всё, по чему ищут в селекте (в т.ч. серийный и место).
+	search: string
+}
+
+// Один источник подписи варианта во всех селектах оборудования: сам список
+// показывает и место, и номера, а в поле остаётся только название (иначе
+// выбранное значение не читается в узком контроле/чипе фильтра).
+export const equipmentOptionMeta = (unit: EquipmentRef): EquipmentOptionMeta => {
+	const place = [unit.siteName, unit.locationName].filter(Boolean).join(' · ')
+	const numbers = [
+		unit.inventoryNumber ? `Инв. №${unit.inventoryNumber}` : '',
+		unit.serialNumber ? `S/N ${unit.serialNumber}` : '',
+	]
+		.filter(Boolean)
+		.join(' · ')
+	const search = [
+		unit.name,
+		unit.typeName,
+		unit.inventoryNumber ?? '',
+		unit.serialNumber ?? '',
+		unit.siteName,
+		unit.locationName,
+	]
+		.join(' ')
+		.toLowerCase()
+
+	return { label: unit.name, details: [place, numbers].filter(Boolean).join(' · '), search }
+}
+
+// Стандартный фильтр MUI смотрит лишь на getOptionLabel (у нас — название),
+// поэтому ищем по отдельно собранной строке: серийный номер и место тоже
+// должны находить единицу.
+export const filterEquipmentOptions = <T extends { label: string; search?: string }>(
+	options: T[],
+	{ inputValue }: FilterOptionsState<T>,
+): T[] => {
+	const query = inputValue.trim().toLowerCase()
+	if (!query) return options
+	return options.filter(option => (option.search ?? option.label.toLowerCase()).includes(query))
+}
+
+// Вариант для селектов, работающих с самими единицами (без промежуточных DTO).
+export const filterEquipmentUnits = <T extends EquipmentRef>(
+	options: T[],
+	{ inputValue }: FilterOptionsState<T>,
+): T[] => {
+	const query = inputValue.trim().toLowerCase()
+	if (!query) return options
+	return options.filter(unit => equipmentOptionMeta(unit).search.includes(query))
+}

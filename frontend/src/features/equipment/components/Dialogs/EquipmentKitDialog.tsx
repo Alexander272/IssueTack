@@ -23,6 +23,8 @@ import type { IFetchError } from '@/app/types/error'
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 import type { IEquipment, IEquipmentDTO } from '../../types/equipment'
 import { canBePart } from '../../types/equipment'
+import { EquipmentOptionRow } from '../EquipmentOptionRow'
+import { equipmentOptionMeta, filterEquipmentUnits } from '../../utils/equipmentOption'
 import {
 	useCreateEquipmentMutation,
 	useDeleteEquipmentMutation,
@@ -517,11 +519,24 @@ export const EquipmentKitDialog: FC<Props> = ({ open, onClose, unit, onDeleted }
 																isOptionEqualToValue={(option, value) =>
 																	option.id === value.id
 																}
+																filterOptions={filterEquipmentUnits}
 																value={selectedUnit}
 																disabled={!row.typeId}
 																onChange={(_e, value) =>
 																	field.onChange(value?.id ?? '')
 																}
+																renderOption={(props, unit) => {
+																	const { key, ...optionProps } = props
+																	const { label, details } = equipmentOptionMeta(unit)
+																	return (
+																		<EquipmentOptionRow
+																			key={key}
+																			optionProps={optionProps}
+																			label={label}
+																			details={details}
+																		/>
+																	)
+																}}
 																renderInput={params => (
 																	<TextField
 																		{...params}
