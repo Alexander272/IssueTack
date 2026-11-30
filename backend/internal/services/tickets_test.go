@@ -44,6 +44,7 @@ func ticketServiceFixturesWithFavorites() (*MockTicketsRepo, *MockActivityLogSer
 		Categories:    new(MockCategoriesRepo),
 		Access:        NewTicketAccessService(mockRepo, mockGroups, mockPolicies),
 		Users:         mockUsers,
+		Sites:         new(MockSitesRepo),
 		Favorites:     favorites,
 	})
 	return mockRepo, mockLogs, mockSubtasks, mockAttachments, mockNotifications, mockGroups, mockPolicies, svc, favorites
@@ -3693,6 +3694,8 @@ func TestTicketService_Update_Supervisor_MultiField_Allowed(t *testing.T) {
 	// Резолв имени категории для снапшота журнала (хьюманизация лога).
 	svc.categories.(*MockCategoriesRepo).On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: newCategoryID, RealmID: realmID}).
 		Return(&models.Category{ID: newCategoryID, Name: "New Category"}, nil)
+	svc.sites.(*MockSitesRepo).On("GetByID", mock.Anything, &models.GetSiteByIdDTO{ID: newSiteID}).
+		Return(&models.Site{ID: newSiteID, Name: "New Site"}, nil)
 	mockRepo.On("Update", mock.Anything, nil, dto).Return(nil)
 	mockLogs.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
 	mockNotifications.On("TicketUpdated", mock.Anything, mock.AnythingOfType("*models.Ticket"), actorID, mock.Anything).Return(nil)
@@ -4037,6 +4040,7 @@ func TestTicketService_Create_WithNotifiers_Syncs(t *testing.T) {
 	notifierID := uuid.New()
 	categoryID := uuid.New()
 	groupID := uuid.New()
+	siteID := uuid.New()
 
 	assigneeID := uuid.New()
 	managerID := uuid.New()
@@ -4046,7 +4050,7 @@ func TestTicketService_Create_WithNotifiers_Syncs(t *testing.T) {
 		Status:      models.StatusOpen,
 		Priority:    models.PriorityMedium,
 		RealmID:     &realmID,
-		SiteID:      uuid.New(),
+		SiteID:      siteID,
 		CategoryID:  categoryID,
 		GroupID:     &groupID,
 		CreatorID:   actorID,
@@ -4065,6 +4069,7 @@ func TestTicketService_Create_WithNotifiers_Syncs(t *testing.T) {
 	mockGroups.On("GetManagedGroups", mock.Anything, actorID, (*uuid.UUID)(nil)).Return([]uuid.UUID{}, nil)
 	mockGroups.On("GetByID", mock.Anything, &models.GetGroupDTO{ID: groupID, RealmID: &realmID}).Return(&models.Group{ID: groupID}, nil)
 	mockCategories.On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: categoryID, RealmID: realmID}).Return(&models.Category{ID: categoryID}, nil)
+	svc.sites.(*MockSitesRepo).On("GetByID", mock.Anything, &models.GetSiteByIdDTO{ID: siteID}).Return(&models.Site{ID: siteID}, nil)
 	mockUsers.On("GetByID", mock.Anything, notifierID).Return(&models.UserData{ID: notifierID, IsActive: true, Realms: []*models.UserRealm{activeRealmMembership(realmID)}}, nil)
 	createdID := uuid.New()
 	mockRepo.On("Create", mock.Anything, nil, mock.Anything).Return(nil).Run(func(args mock.Arguments) {

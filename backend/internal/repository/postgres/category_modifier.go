@@ -138,7 +138,7 @@ func (r *CategoryModifierRepo) GetByID(ctx context.Context, req *models.GetCateg
 
 func (r *CategoryModifierRepo) Create(ctx context.Context, dto *models.CategoryModifierDTO) error {
 	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, category_id, name, description, keywords, default_due_days, priority, is_active, sort_order)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE((SELECT MAX(sort_order) + 1 FROM %s WHERE category_id = $3), 1))`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE((SELECT MAX(sort_order) + 1 FROM %s WHERE category_id = $3), 1))`,
 		Tables.CategoryModifiers, Tables.CategoryModifiers,
 	)
 	id := uuid.New()
