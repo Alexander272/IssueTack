@@ -125,7 +125,9 @@ export const FilterPopover: FC<Props> = ({ anchorEl, filters, onChange, onReset,
 						limitTags={1}
 						disableCloseOnSelect
 						options={EQUIPMENT_FILTER_STATUS_OPTIONS}
-						value={EQUIPMENT_FILTER_STATUS_OPTIONS.filter(option => filters.statuses.includes(option.value))}
+						value={EQUIPMENT_FILTER_STATUS_OPTIONS.filter(option =>
+							filters.statuses.includes(option.value),
+						)}
 						getOptionLabel={option => option.label}
 						isOptionEqualToValue={(option, current) => option.value === current.value}
 						onChange={(_e, options) => onChange({ statuses: options.map(option => option.value) })}
@@ -146,7 +148,7 @@ export const FilterPopover: FC<Props> = ({ anchorEl, filters, onChange, onReset,
 				</Box>
 
 				<Box sx={SECTION_BOX_SX}>
-					<Typography sx={SECTION_TITLE_SX}>Держатель</Typography>
+					<Typography sx={SECTION_TITLE_SX}>Закреплено за</Typography>
 					<SelectWithFilter
 						placeholder='Выберите...'
 						values={selectedHolders}

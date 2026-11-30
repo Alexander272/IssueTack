@@ -3,11 +3,12 @@ import { Box, Dialog, DialogContent, Tab, Tabs, useMediaQuery, useTheme } from '
 
 import { Loader } from '@/components/Fallback/Loader'
 import { useGetEquipmentQuery } from '../../equipmentApiSlice'
-import { HistoryTimeline } from './HistoryTimeline'
+import { HistoryTimeline } from './History/HistoryTimeline'
 import { ItemActs } from './ItemActs'
 import { DetailHeader } from './DetailHeader'
 import { OverviewTab } from './OverviewTab'
 import { PeriodicTasksTab } from './PeriodicTasksTab'
+import { StockTab } from './StockTab'
 
 type Props = {
 	open: boolean
@@ -73,6 +74,9 @@ export const DetailModal: FC<Props> = ({ open, unitId, onClose, onOpenUnit }) =>
 							<Tab label='Периодические задачи' sx={{ textTransform: 'none', minHeight: 40 }} />
 							<Tab label='История' sx={{ textTransform: 'none', minHeight: 40 }} />
 							<Tab label='Акты' sx={{ textTransform: 'none', minHeight: 40 }} />
+							{unit.quantityTracked && (
+								<Tab label='Движения' sx={{ textTransform: 'none', minHeight: 40 }} />
+							)}
 						</Tabs>
 					</Box>
 
@@ -89,6 +93,7 @@ export const DetailModal: FC<Props> = ({ open, unitId, onClose, onOpenUnit }) =>
 						{tab === 1 && <PeriodicTasksTab unit={unit} />}
 						{tab === 2 && <HistoryTimeline unit={unit} />}
 						{tab === 3 && <ItemActs unit={unit} />}
+						{tab === 4 && unit.quantityTracked && <StockTab unit={unit} />}
 					</DialogContent>
 				</>
 			)}

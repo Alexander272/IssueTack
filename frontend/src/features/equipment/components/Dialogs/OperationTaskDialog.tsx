@@ -16,7 +16,6 @@ import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form'
 import { InfoIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import type {
 	EquipmentOperation,
 	IEquipmentOperationTaskDTO,
@@ -115,9 +114,8 @@ export const OperationTaskDialog: FC<Props> = ({ open, onClose, taskId }) => {
 				toast.success('Правило создано')
 			}
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при сохранении', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	}
 

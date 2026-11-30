@@ -18,6 +18,26 @@ export const EQUIPMENT_TYPE_KIND_OPTIONS = (Object.keys(EQUIPMENT_TYPE_KIND_LABE
 // (parent_id): комплектующее или расходник.
 export const canBePart = (kind?: EquipmentTypeKind) => kind === 'component' || kind === 'consumable'
 
+// canTrackQuantity — количественный учёт доступен только расходникам и
+// периферии: у устройств и комплектующих есть серийный номер и держатель.
+export const canTrackQuantity = (kind?: EquipmentTypeKind) => kind === 'consumable' || kind === 'periphery'
+
+// EquipmentUnit — единица измерения позиции, задаётся на типе. API отдаёт
+// фиксированный список; quantity всегда строка с тремя знаками («12.500»).
+export type EquipmentUnit = 'piece' | 'meter' | 'kg' | 'set'
+
+export const EQUIPMENT_UNIT_LABELS: Record<EquipmentUnit, string> = {
+	piece: 'шт.',
+	meter: 'м',
+	kg: 'кг',
+	set: 'компл.',
+}
+
+export const EQUIPMENT_UNIT_OPTIONS = (Object.keys(EQUIPMENT_UNIT_LABELS) as EquipmentUnit[]).map(value => ({
+	value,
+	label: EQUIPMENT_UNIT_LABELS[value],
+}))
+
 export interface IEquipmentType {
 	id: string
 	realmId: string
@@ -25,6 +45,10 @@ export interface IEquipmentType {
 	kind: EquipmentTypeKind
 	// icon — ключ из реестра typeIcons; '' = «Авто» (подбор по названию типа).
 	icon: string
+	// quantityTracked — позиции этого типа учитываются количеством, а не
+	// штучными карточками: одинаковые позиции сливаются, выдача недоступна.
+	quantityTracked: boolean
+	unit: EquipmentUnit
 	sortOrder: number
 	createdAt: string
 	updatedAt: string
@@ -36,6 +60,8 @@ export interface IEquipmentTypeDTO {
 	name: string
 	kind: EquipmentTypeKind
 	icon: string
+	quantityTracked?: boolean
+	unit?: EquipmentUnit
 	sortOrder: number
 }
 
@@ -49,7 +75,14 @@ export interface IEquipmentShop {
 	createdAt: string
 }
 
-export type EquipmentStatus = 'in_stock' | 'in_use' | 'repair' | 'defective' | 'reserved' | 'written_off'
+export type EquipmentStatus =
+	| 'in_stock'
+	| 'in_use'
+	| 'repair'
+	| 'defective'
+	| 'reserved'
+	| 'written_off'
+	| 'out_of_stock'
 
 const EQUIPMENT_STATUS_MAP: Record<EquipmentStatus, { label: string; color: string }> = {
 	in_stock: { label: 'На складе', color: '#6b7280' },
@@ -58,17 +91,19 @@ const EQUIPMENT_STATUS_MAP: Record<EquipmentStatus, { label: string; color: stri
 	defective: { label: 'Дефектное', color: '#ca8a04' },
 	reserved: { label: 'Зарезервировано', color: '#2563eb' },
 	written_off: { label: 'Списано', color: '#dc2626' },
+	// Нулевой остаток — не списание: позицию можно пополнить приходом.
+	out_of_stock: { label: 'Закончился', color: '#ca8a04' },
 }
 
 export const getEquipmentStatus = (status: EquipmentStatus) =>
 	EQUIPMENT_STATUS_MAP[status] ?? { label: status, color: '#6b7280' }
 
-// Статусы, скрытые из селектов до появления своего функционала: «в ремонте» и
-// «зарезервировано» пока нечем управлять (нет ни ремонтных работ, ни брони), а
-// ручная установка из формы только путала бы. Из мапы и из типа они не убраны:
-// значение остаётся в БД и в истории, а карточка/лента показывают его как раньше
-// (иначе уже отправленные в ремонт единицы отобразились бы сырым кодом).
-export const EQUIPMENT_STATUS_HIDDEN: EquipmentStatus[] = ['repair', 'reserved']
+// Статусы, скрытые из селектов: «в ремонте» и «зарезервировано» пока нечем
+// управлять (нет ни ремонтных работ, ни брони); «закончился» ставит бэкенд при
+// нулевом остатке. Из мапы и из типа они не убраны: значение остаётся в БД и в
+// истории, а карточка/лента показывают его как раньше (иначе уже отправленные в
+// ремонт единицы отобразились бы сырым кодом).
+export const EQUIPMENT_STATUS_HIDDEN: EquipmentStatus[] = ['repair', 'reserved', 'out_of_stock']
 
 export const EQUIPMENT_STATUS_OPTIONS = Object.entries(EQUIPMENT_STATUS_MAP)
 	.filter(([value]) => !EQUIPMENT_STATUS_HIDDEN.includes(value as EquipmentStatus))
@@ -134,6 +169,12 @@ export interface IEquipment {
 	serviceLifeDurationUnit: 'years' | 'months'
 	serviceLifeUntil: string | null
 	notes: string
+	// quantityTracked — позиция ведётся количеством: quantity — остаток строкой
+	// с тремя знаками, unit — единица измерения из справочника типа. Такие
+	// позиции не выдаются и не списываются как физические единицы.
+	quantityTracked: boolean
+	quantity: string
+	unit: EquipmentUnit
 	// containerName — имя контейнера для подписи «внутри …» в плоском списке
 	// (физический родитель или логический комплект).
 	containerName: string | null
@@ -170,6 +211,9 @@ export interface IEquipmentDTO {
 	serviceLifeDurationUnit?: 'years' | 'months'
 	serviceLifeUntil?: string | null
 	notes?: string
+	// quantity — только для создания количественной позиции; при правке карточки
+	// остаток меняется действиями прихода/списания, а не полем формы.
+	quantity?: string
 	isKit?: boolean
 	kitId?: string | null
 	// components — стартовый состав комплекта, принимается только при создании
@@ -213,7 +257,8 @@ export interface IEquipmentList {
 }
 
 // IEquipmentStats — счётчики шапки страницы: единицы, комплекты и
-// комплектующие/расходники на складе.
+// комплектующие/расходники на складе. Количественные позиции считаются по
+// остатку (целые единицы), обычные карточки — по одной за карточку.
 export interface IEquipmentStats {
 	units: number
 	kits: number
@@ -289,6 +334,9 @@ export type EquipmentEventType =
 	| 'repaired'
 	| 'written_off'
 	| 'defective'
+	| 'stock_received'
+	| 'stock_written_off'
+	| 'stock_adjusted'
 
 const EQUIPMENT_EVENT_LABELS: Record<EquipmentEventType, string> = {
 	created: 'Создано',
@@ -303,6 +351,9 @@ const EQUIPMENT_EVENT_LABELS: Record<EquipmentEventType, string> = {
 	repaired: 'Ремонт',
 	written_off: 'Списание',
 	defective: 'Обнаружен дефект',
+	stock_received: 'Приход',
+	stock_written_off: 'Списание количества',
+	stock_adjusted: 'Корректировка остатка',
 }
 
 export const getEquipmentEventLabel = (type: EquipmentEventType) => EQUIPMENT_EVENT_LABELS[type] ?? type
@@ -385,6 +436,63 @@ export interface IAddDefectDTO {
 
 export interface IWriteOffEquipmentDTO {
 	comment?: string
+}
+
+// ===== Количественный учёт =====
+
+// Количество всегда строка с тремя знаками («12.500»): сервер хранит тысячные
+// целым числом, чтобы не потерять точность на дробных расходниках.
+export interface ICreateQuantityEquipmentDTO {
+	typeId: string
+	name: string
+	vendor?: string
+	model?: string
+	specs?: Record<string, string>
+	shop?: string | null
+	orderNumber?: string | null
+	siteId?: string | null
+	locationId?: string | null
+	quantity: string
+	notes?: string
+}
+
+export interface IQuantityCreateResult {
+	equipment: IEquipment
+	// merged=true — новая карточка не создана, количество добавлено к
+	// существующей; остальные поля новой формы проигнорированы сервером.
+	merged: boolean
+}
+
+export interface IAddQuantityDTO {
+	quantity: string
+	reason?: string
+}
+
+export interface IWriteOffQuantityDTO {
+	quantity: string
+	// Причина обязательна: она заменяет проверку начальника области, которая
+	// есть у физического списания дефектной единицы.
+	reason: string
+}
+
+export interface IEquipmentStockMovement {
+	id: string
+	equipmentId: string
+	// adjustment — установка остатка импортом (инвентаризация), не списание.
+	movementType: 'income' | 'write_off' | 'adjustment'
+	quantity: string
+	quantityAfter: string
+	reason: string
+	createdBy: string | null
+	userName: string
+	createdAt: string
+}
+
+export interface IEquipmentStock {
+	equipmentId: string
+	quantity: string
+	unit: EquipmentUnit
+	movements: IEquipmentStockMovement[]
 }
 
 export interface ICompositionOpDTO {
@@ -491,6 +599,10 @@ export interface IEquipmentKitTemplateDTO {
 
 // ===== Импорт из файла =====
 
+// Режим количества: 'income' прибавляет значение колонки к остатку, 'set'
+// перезаписывает остаток (инвентаризация). По умолчанию — 'set'.
+export type EquipmentImportQuantityMode = 'income' | 'set'
+
 // IEquipmentImportRow — результат импорта одной строки файла. status: created —
 // единица создана, failed — строка не прошла, причина в error.
 export interface IEquipmentImportRow {
@@ -509,6 +621,10 @@ export interface IEquipmentImportRow {
 	// holderFound — получатель найден среди пользователей; false — записан
 	// свободным значением.
 	holderFound: boolean
+	// quantityBefore/After — остаток количественной позиции до и после строки
+	// импорта. Пустые у обычных единиц: у них нет остатка.
+	quantityBefore?: string
+	quantityAfter?: string
 }
 
 // IEquipmentImportResult — итог импорта: счётчики и отчёт по строкам.

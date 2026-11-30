@@ -4,7 +4,6 @@ import dayjs from 'dayjs'
 import { MapPinIcon, PackageCheckIcon, PackageMinusIcon, UserRoundXIcon, WarehouseIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import { PermRules } from '@/features/access/constants/permissions'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import type { IEquipment } from '../../types/equipment'
@@ -18,10 +17,11 @@ type Props = {
 	unit: IEquipment
 }
 
-// Блок «Закреплено за»: сотрудник (или «На складе») и площадка, а справа — выдача и
-// возврат. Права и диалог выдачи нужны только здесь, поэтому карточка берёт их
-// сама. Установленную единицу отдельно не выдают: она уже внутри устройства или
-// комплекта.
+// Блок про держателя и место: сотрудник («Закреплено за»), место («Установлено в»)
+// или склад («На складе»), а справа — выдача и возврат. Подпись зависит от того,
+// есть ли держатель: «Закреплено за: На складе» читалось бы нелепо. Права и
+// диалог выдачи нужны только здесь, поэтому карточка берёт их сама. Установленную
+// единицу отдельно не выдают: она уже внутри устройства или комплекта.
 export const HolderCard: FC<Props> = ({ unit }) => {
 	const canWrite = useCheckPermissions({ anyOf: [PermRules.Equipment.Write] })
 	const [assignOpen, setAssignOpen] = useState(false)
@@ -30,12 +30,13 @@ export const HolderCard: FC<Props> = ({ unit }) => {
 	const accent = equipmentAccent(unit)
 	const holder = unit.holderFullName || unit.holderName || ''
 	const hasHolder = Boolean(unit.holderUserId || unit.holderName)
+	const place = [unit.siteName, unit.locationName].filter(Boolean).join(' · ')
 	// «На складе» и зелёное «Доступно» — это про статус in_stock, а не про
 	// отсутствие держателя: в ремонте, дефектная и списанная единицы держателя
 	// тоже не имеют, но на складе не лежат и выдаче не подлежат. Пустой держатель
 	// вне склада — дыра в данных, если единица не размещена на месте.
 	const inStock = unit.status === 'in_stock'
-	const placed = !hasHolder && unit.status === 'in_use' && Boolean(unit.siteId || unit.locationId)
+	const placed = !hasHolder && unit.status === 'in_use' && Boolean(place)
 	const vacant = !hasHolder
 	const mountedInside = Boolean(unit.parentId || unit.kitId)
 	// Срок возврата — реквизит открытой выдачи, поэтому показываем его только при
@@ -49,19 +50,25 @@ export const HolderCard: FC<Props> = ({ unit }) => {
 		.join('')
 		.slice(0, 2)
 
-	// Отображение держателя (сотрудник / на складе / установлено / не указан)
-	// вынесено в одну пару «иконка + подпись».
+	// Заголовок, иконка и основная подпись — одна пара «иконка + подпись» на все
+	// состояния. Есть держатель — «Закреплено за» и ФИО; нет, но единица стоит на
+	// площадке — «Установлено в» и место; на складе — «На складе» и место. Без
+	// держателя и места остаётся честное «Место / —», а не «Закреплено за: —».
 	let holderIcon: ReactNode = <UserRoundXIcon sx={{ fontSize: 20 }} />
-	let holderLabel = 'Не указан'
+	let holderTitle = 'Место'
+	let holderLabel = place || '—'
+	let showPlaceLine = false
 	if (hasHolder) {
 		holderIcon = initials
+		holderTitle = 'Закреплено за'
 		holderLabel = holder
-	} else if (inStock) {
-		holderIcon = <WarehouseIcon sx={{ fontSize: 20 }} />
-		holderLabel = 'На складе'
+		showPlaceLine = true
 	} else if (placed) {
 		holderIcon = <MapPinIcon sx={{ fontSize: 20 }} />
-		holderLabel = 'Установлено на месте'
+		holderTitle = 'Установлено в'
+	} else if (inStock) {
+		holderIcon = <WarehouseIcon sx={{ fontSize: 20 }} />
+		holderTitle = 'На складе'
 	}
 
 	const handleUnassign = async () => {
@@ -71,9 +78,8 @@ export const HolderCard: FC<Props> = ({ unit }) => {
 			// примечании строки истории и в акте как мусор.
 			await unassign({ id: unit.id, body: {} }).unwrap()
 			toast.success('Оборудование возвращено')
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message, { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; состояние карточки не меняем.
 		}
 	}
 
@@ -120,13 +126,16 @@ export const HolderCard: FC<Props> = ({ unit }) => {
 							{holderIcon}
 					</Box>
 					<Box sx={{ minWidth: 0 }}>
-						<Typography sx={sectionLabelSx}>Закреплено за</Typography>
+						<Typography sx={sectionLabelSx}>{holderTitle}</Typography>
 						<Typography sx={{ fontSize: 14, fontWeight: 600, color: '#0f172a' }} noWrap>
 							{holderLabel}
 						</Typography>
-						<Typography sx={{ fontSize: 12, color: '#64748b' }} noWrap>
-							{unit.siteName || unit.locationName || '—'}
-						</Typography>
+						{/* Место дублировать не нужно: без держателя оно уже в основной подписи. */}
+						{showPlaceLine && (
+							<Typography sx={{ fontSize: 12, color: '#64748b' }} noWrap>
+								{place || '—'}
+							</Typography>
+						)}
 						{returnDueAt && (
 							<Typography
 								sx={{ fontSize: 12, color: returnOverdue ? 'error.main' : '#64748b' }}

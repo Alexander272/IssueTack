@@ -88,7 +88,7 @@ export const Header: FC<Props> = ({ onCreate, onImport }) => {
 						<Typography variant='body2' sx={{ color: '#6b7280' }}>
 							{stats.units} {pluralize(stats.units, ['единица', 'единицы', 'единиц'])} · {stats.kits}{' '}
 							{pluralize(stats.kits, ['комплект', 'комплекта', 'комплектов'])} · {stats.stockParts}{' '}
-							{pluralize(stats.stockParts, ['компонент', 'компонента', 'компонентов'])} на складе
+							{pluralize(stats.stockParts, ['позиция', 'позиции', 'позиций'])} на складе
 						</Typography>
 					)}
 				</Box>

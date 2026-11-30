@@ -3,7 +3,6 @@ import { Box, Button, Typography, useMediaQuery, useTheme } from '@mui/material'
 import { LayersIcon, PlusIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import type { IEquipmentKitTemplate } from '../../types/equipment'
 import { useDeleteEquipmentTemplateMutation, useGetAllEquipmentTemplatesQuery } from '../../equipmentApiSlice'
 import { EquipmentTemplateDialog } from '../Dialogs'
@@ -48,9 +47,8 @@ export const EquipmentTemplatesSection: FC = () => {
 			await remove(deleteTarget.id).unwrap()
 			toast.success('Шаблон удалён')
 			setDeleteTarget(null)
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при удалении', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог подтверждения не закрываем.
 		}
 	}
 

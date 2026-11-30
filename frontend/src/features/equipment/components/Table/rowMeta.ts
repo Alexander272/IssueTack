@@ -36,7 +36,9 @@ export const equipmentRowMeta = (node: EquipmentRowNode): EquipmentRowMeta => {
 	const location = node.locationName || node.siteName || ''
 	const isInstalled = Boolean(node.parentId)
 
-	const parts = [`Инв. №${node.inventoryNumber ?? '—'}`]
+	// У количественной позиции нет инвентарного номера: «Инв. №—» в подписи
+	// только сбивает с толку, остаток показан отдельным чипом.
+	const parts = node.quantityTracked ? [] : [`Инв. №${node.inventoryNumber ?? '—'}`]
 	if (isInstalled) parts.push(`внутри ${node.containerName ?? 'родителя'}`)
 	else if (childCount) parts.push(`${childCount} ${pluralize(childCount, ['компонент', 'компонента', 'компонентов'])}`)
 	else if (node.status === 'in_stock' && location) parts.push(location)

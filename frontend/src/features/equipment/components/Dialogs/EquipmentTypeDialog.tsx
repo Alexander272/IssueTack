@@ -3,10 +3,12 @@ import type { Dispatch, SetStateAction } from 'react'
 import {
 	Box,
 	Button,
+	Checkbox,
 	Dialog,
 	DialogActions,
 	DialogContent,
 	DialogTitle,
+	FormControlLabel,
 	FormHelperText,
 	IconButton,
 	MenuItem,
@@ -20,9 +22,12 @@ import { Controller, useForm, useWatch } from 'react-hook-form'
 import { XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import type { IEquipmentType, IEquipmentTypeDTO } from '../../types/equipment'
-import { EQUIPMENT_TYPE_KIND_OPTIONS } from '../../types/equipment'
+import {
+	EQUIPMENT_TYPE_KIND_OPTIONS,
+	EQUIPMENT_UNIT_OPTIONS,
+	canTrackQuantity,
+} from '../../types/equipment'
 import { TYPE_ICONS, TYPE_ICON_KEYS, resolveTypeIcon, type TypeIconKey } from '../../typeIcons'
 import {
 	useCreateEquipmentTypeMutation,
@@ -58,14 +63,26 @@ export const EquipmentTypeDialog: FC<Props> = ({ open, onClose, type, setType })
 					name: type.name,
 					kind: type.kind,
 					icon: type.icon,
+					quantityTracked: type.quantityTracked,
+					unit: type.unit || 'piece',
 					sortOrder: type.sortOrder,
 				}
-			: { id: undefined, name: '', kind: 'device', icon: '', sortOrder: 0 },
+			: {
+					id: undefined,
+					name: '',
+					kind: 'device',
+					icon: '',
+					quantityTracked: false,
+					unit: 'piece',
+					sortOrder: 0,
+				},
 		mode: 'onTouched',
 	})
 	// Название нужно для плитки «Авто»: она показывает иконку, которая будет
 	// подобрана по текущему названию.
 	const typeName = useWatch({ control, name: 'name' })
+	const kind = useWatch({ control, name: 'kind' })
+	const quantityAllowed = canTrackQuantity(kind)
 
 	const isLoading = isCreating || isUpdating || isDeleting
 
@@ -75,6 +92,9 @@ export const EquipmentTypeDialog: FC<Props> = ({ open, onClose, type, setType })
 			name: form.name,
 			kind: form.kind,
 			icon: form.icon,
+			// Количественный учёт доступен только расходникам и периферии.
+			quantityTracked: quantityAllowed ? Boolean(form.quantityTracked) : false,
+			unit: form.unit || 'piece',
 			sortOrder: form.sortOrder ?? 0,
 		}
 		try {
@@ -86,9 +106,8 @@ export const EquipmentTypeDialog: FC<Props> = ({ open, onClose, type, setType })
 				toast.success('Тип создан')
 			}
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при сохранении', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	})
 
@@ -100,9 +119,8 @@ export const EquipmentTypeDialog: FC<Props> = ({ open, onClose, type, setType })
 			setDeleteOpen(false)
 			setType?.(null)
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при удалении', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог подтверждения не закрываем.
 		}
 	}
 
@@ -196,6 +214,54 @@ export const EquipmentTypeDialog: FC<Props> = ({ open, onClose, type, setType })
 									периферию — нет
 								</FormHelperText>
 							</Box>
+							{quantityAllowed && (
+								<Box>
+									<FormControlLabel
+										control={
+											<Controller
+												control={control}
+												name='quantityTracked'
+												render={({ field }) => (
+													<Checkbox
+														checked={Boolean(field.value)}
+														onChange={event => field.onChange(event.target.checked)}
+													/>
+												)}
+											/>
+										}
+										label={
+											<Typography variant='body2'>
+												Количественный учёт (без выдачи, позиции сливаются)
+											</Typography>
+										}
+										sx={{ mx: 0 }}
+									/>
+									<Controller
+										control={control}
+										name='unit'
+										render={({ field }) => (
+											<TextField
+												select
+												fullWidth
+												size='small'
+												label='Единица измерения'
+												value={field.value || 'piece'}
+												onChange={field.onChange}
+											>
+												{EQUIPMENT_UNIT_OPTIONS.map(option => (
+													<MenuItem key={option.value} value={option.value}>
+														{option.label}
+													</MenuItem>
+												))}
+											</TextField>
+										)}
+									/>
+									<FormHelperText sx={{ mt: 0.5 }}>
+										Режим можно сменить только у типа без позиций в учёте
+									</FormHelperText>
+								</Box>
+							)}
+
 							<Box>
 								<Typography
 									variant='caption'

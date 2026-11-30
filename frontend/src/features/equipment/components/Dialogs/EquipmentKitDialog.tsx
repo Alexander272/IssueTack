@@ -19,7 +19,6 @@ import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { LayersIcon, PackageOpenIcon, PlusIcon, SparklesIcon, Trash2Icon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 import type { IEquipment, IEquipmentDTO } from '../../types/equipment'
 import { canBePart } from '../../types/equipment'
@@ -178,9 +177,8 @@ export const EquipmentKitDialog: FC<Props> = ({ open, onClose, unit, onDeleted }
 				await update(payload).unwrap()
 				toast.success('Комплект обновлён')
 				onClose()
-			} catch (error) {
-				const fetchError = error as IFetchError
-				toast.error(fetchError.data?.message || 'Ошибка при обновлении', { autoClose: false })
+			} catch {
+				// Ошибку показывает apiSlice; диалог остаётся открытым.
 			}
 			return
 		}
@@ -200,9 +198,8 @@ export const EquipmentKitDialog: FC<Props> = ({ open, onClose, unit, onDeleted }
 			await create(payload).unwrap()
 			toast.success('Комплект создан')
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при создании', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	})
 
@@ -214,9 +211,8 @@ export const EquipmentKitDialog: FC<Props> = ({ open, onClose, unit, onDeleted }
 			setDeleteOpen(false)
 			onClose()
 			onDeleted?.()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при удалении', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог подтверждения не закрываем.
 		}
 	}
 

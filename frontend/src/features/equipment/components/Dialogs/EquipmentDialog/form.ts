@@ -41,6 +41,7 @@ export const toEquipmentFormDefaults = (unit?: IEquipment | null): IEquipmentDTO
 	serviceLifeDurationUnit: unit?.serviceLifeDurationUnit ?? 'years',
 	serviceLifeUntil: unit?.serviceLifeUntil ?? '',
 	notes: unit?.notes ?? '',
+	quantity: unit?.quantity ?? '',
 	isKit: unit?.isKit ?? false,
 })
 

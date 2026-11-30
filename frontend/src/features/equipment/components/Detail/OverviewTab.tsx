@@ -3,7 +3,7 @@ import { Box, Button, Stack, Typography } from '@mui/material'
 import { PackageIcon, PlusIcon, PrinterIcon } from 'lucide-mui'
 
 import type { IEquipment } from '../../types/equipment'
-import { canBePart } from '../../types/equipment'
+import { EQUIPMENT_UNIT_LABELS, canBePart } from '../../types/equipment'
 import {
 	useGetEquipmentChildrenQuery,
 	useGetEquipmentCompositionQuery,
@@ -30,15 +30,21 @@ const fmtDate = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDat
 const specsOf = (unit: IEquipment) => [
 	{ label: 'Производитель', value: unit.vendor || '—' },
 	{ label: 'Модель', value: unit.model || '—' },
-	{ label: 'Серийный номер', value: unit.serialNumber ?? '—', mono: true },
-	{ label: 'Инвентарный номер', value: unit.inventoryNumber ?? '—', mono: true },
+	// У количественной позиции нет ни серийного, ни инвентарного номера: она
+	// не физическая единица и не выдаётся в пользование.
+	...(unit.quantityTracked
+		? []
+		: [
+				{ label: 'Серийный номер', value: unit.serialNumber ?? '—', mono: true },
+				{ label: 'Инвентарный номер', value: unit.inventoryNumber ?? '—', mono: true },
+			]),
 	{
 		label: 'Место',
 		value: [unit.siteName, unit.locationName].filter(Boolean).join(' · ') || '—',
 	},
 	{ label: 'Магазин', value: unit.shop || '—' },
 	{ label: 'Номер заказа', value: unit.orderNumber ?? '—', mono: true },
-	...(unit.isKit
+	...(unit.isKit || unit.quantityTracked
 		? []
 		: [
 				{ label: 'Дата покупки', value: fmtDate(unit.purchaseDate) },
@@ -54,7 +60,7 @@ type Props = {
 	onOpenUnit: (id: string) => void
 }
 
-// Вкладка «Обзор»: карточки «Закреплено за», характеристик, состава и заявок. Состав и
+// Вкладка «Обзор»: карточки держателя/места, характеристик, состава и заявок. Состав и
 // его диалоги вкладка держит сама — это её собственный контекст, контейнеру
 // модалки он не нужен.
 export const OverviewTab: FC<Props> = ({ unit, onOpenUnit }) => {
@@ -86,7 +92,22 @@ export const OverviewTab: FC<Props> = ({ unit, onOpenUnit }) => {
 	return (
 		<>
 			<Stack spacing={2}>
-				{installed && host ? (
+				{unit.quantityTracked ? (
+					<DetailCard title='Остаток' divided>
+						<Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
+							<Typography sx={{ fontSize: 28, fontWeight: 700, color: '#0f172a' }}>
+								{unit.quantity}
+							</Typography>
+							<Typography sx={{ fontSize: 14, color: '#64748b' }}>
+								{EQUIPMENT_UNIT_LABELS[unit.unit]}
+							</Typography>
+						</Box>
+						<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+							Позиция учитывается количеством: приход и списание — в меню «Действия», журнал — на
+							вкладке «Движения».
+						</Typography>
+					</DetailCard>
+				) : installed && host ? (
 					<DetailCard title={holderTitle}>
 						<MemberCard unit={host} onOpen={onOpenUnit} />
 					</DetailCard>

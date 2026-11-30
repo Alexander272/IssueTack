@@ -22,7 +22,6 @@ import { InfoIcon, UserPlusIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 import dayjs from 'dayjs'
 
-import type { IFetchError } from '@/app/types/error'
 import type { IAssignEquipmentDTO, IEquipment } from '../../types/equipment'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
 import { useAssignEquipmentMutation } from '../../equipmentApiSlice'
@@ -139,9 +138,8 @@ export const EquipmentAssignDialog: FC<Props> = ({ open, onClose, unit }) => {
 			await assign({ id: unit.id, body: payload }).unwrap()
 			toast.success('Оборудование выдано')
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при выдаче', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	})
 

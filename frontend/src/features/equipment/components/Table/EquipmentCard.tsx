@@ -6,6 +6,7 @@ import { equipmentAccent } from '../../utils/typeKind'
 import { useEquipmentTree } from '../treeState'
 import { EquipmentTypeIcon } from '../EquipmentTypeIcon'
 import { EquipmentStatusBadge } from '../EquipmentStatusBadge'
+import { QuantityChip } from './QuantityChip'
 import { equipmentRowMeta, equipmentRowKind, type EquipmentRowKind, type EquipmentRowNode } from './rowMeta'
 import { nestedListSx } from './nestedList'
 
@@ -188,6 +189,7 @@ export const EquipmentCard: FC<Props> = ({ node, depth = 0, embedded = false, ch
 							</Box>
 						)}
 						<EquipmentStatusBadge status={node.status} />
+						<QuantityChip node={node} />
 						{holder && (
 							<Box
 								component='span'

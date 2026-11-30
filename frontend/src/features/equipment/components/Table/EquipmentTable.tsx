@@ -99,7 +99,7 @@ export const EquipmentTable: FC<Props> = ({ isLoading, total, empty, children })
 							<TableCell sx={{ color: 'text.secondary', fontSize: '0.875rem', width: 170 }}>Тип</TableCell>
 							<TableCell sx={{ color: 'text.secondary', fontSize: '0.875rem', width: 200 }}>Закреплено за</TableCell>
 							<TableCell sx={{ color: 'text.secondary', fontSize: '0.875rem', width: 180 }}>
-								Серийный номер
+								Серийный номер / Кол-во
 							</TableCell>
 							<TableCell sx={{ color: 'text.secondary', fontSize: '0.875rem', width: 150 }}>Статус</TableCell>
 							<TableCell sx={{ width: 44 }} />

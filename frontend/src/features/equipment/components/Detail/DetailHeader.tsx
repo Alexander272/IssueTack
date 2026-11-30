@@ -1,14 +1,21 @@
 import { useState, type FC } from 'react'
 import { Box, Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Stack, Typography } from '@mui/material'
-import { AlertTriangleIcon, MoreVerticalIcon, PencilIcon, WrenchIcon, XIcon } from 'lucide-mui'
+import {
+	AlertTriangleIcon,
+	MoreVerticalIcon,
+	PackageMinusIcon,
+	PencilIcon,
+	PlusIcon,
+	WrenchIcon,
+	XIcon,
+} from 'lucide-mui'
 import { useSelector } from 'react-redux'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import type { IEquipment } from '../../types/equipment'
-import { HOLDER_DERIVED_STATUSES, getEquipmentStatus } from '../../types/equipment'
+import { EQUIPMENT_UNIT_LABELS, HOLDER_DERIVED_STATUSES, getEquipmentStatus } from '../../types/equipment'
 import { equipmentAccent } from '../../utils/typeKind'
-import { EquipmentDefectDialog, EquipmentDialog, EquipmentKitDialog } from '../Dialogs'
+import { EquipmentDefectDialog, EquipmentDialog, EquipmentKitDialog, EquipmentStockDialog } from '../Dialogs'
 import { EquipmentTypeIcon } from '../EquipmentTypeIcon'
 import { useWriteOffEquipmentMutation } from '../../equipmentApiSlice'
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
@@ -23,7 +30,7 @@ type Props = {
 
 // Шапка модалки единицы: иконка типа и название со статусом, меню действий
 // (редактировать, добавить дефект, списать) и кнопка закрытия. Выдача и возврат
-// живут в блоке «Закреплено за» на вкладке «Обзор» — там видно, у кого единица
+// живут в блоке держателя/места на вкладке «Обзор» — там видно, у кого единица
 // сейчас, — а удаление переехало в форму редактирования, рядом с сохранением.
 // Диалоги открываются здесь же, рядом с меню, поэтому наружу уходят только
 // единица и закрытие модалки — мостиков-колбэков в контейнер нет. Прав на запись
@@ -39,18 +46,23 @@ export const DetailHeader: FC<Props> = ({ unit, onClose }) => {
 	const [editOpen, setEditOpen] = useState(false)
 	const [defectOpen, setDefectOpen] = useState(false)
 	const [writeOffOpen, setWriteOffOpen] = useState(false)
+	const [stockMode, setStockMode] = useState<null | 'add' | 'writeOff'>(null)
 	const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null)
 
 	// Дефект заводят только на активной единице и не на комплекте: у комплекта нет
 	// своего состояния, а у уже дефектной/списанной/в ремонте дефект уже есть —
 	// вторая запись «что сломалось» только запутала бы историю.
-	const canAddDefect = !unit.isKit && (unit.status === 'in_stock' || unit.status === 'in_use')
-	// Списывать можно только дефектную и только начальнику области.
-	const canWriteOff = isRealmAdmin && unit.status === 'defective'
+	const isQuantity = Boolean(unit.quantityTracked)
+	const canAddDefect = !isQuantity && !unit.isKit && (unit.status === 'in_stock' || unit.status === 'in_use')
+	// Списывать физическую единицу можно только дефектную и только начальнику
+	// области. У количественной позиции списание другое: оно доступно любому
+	// пользователю с правом equipment:write и требует обязательной причины.
+	const canWriteOff = !isQuantity && isRealmAdmin && unit.status === 'defective'
+	const unitLabel = EQUIPMENT_UNIT_LABELS[unit.unit]
 
 	const accent = equipmentAccent(unit)
 	// Чипы в шапке — про исключение, а не пересказ карточки: «на складе»/«в
-	// эксплуатации» видно в блоке «Закреплено за» ниже, а ремонт, дефект, резерв и
+	// эксплуатации» видно в блоке держателя/места ниже, а ремонт, дефект, резерв и
 	// списание больше нигде в карточке не видны — их оставляем.
 	const status = HOLDER_DERIVED_STATUSES.includes(unit.status) ? null : getEquipmentStatus(unit.status)
 
@@ -59,9 +71,8 @@ export const DetailHeader: FC<Props> = ({ unit, onClose }) => {
 			await writeOff({ id: unit.id, body: {} }).unwrap()
 			toast.success('Оборудование списано')
 			setWriteOffOpen(false)
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при списании', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог подтверждения не закрываем.
 		}
 	}
 
@@ -104,6 +115,9 @@ export const DetailHeader: FC<Props> = ({ unit, onClose }) => {
 							{unit.name}
 						</Typography>
 						{status && <StatusChip label={status.label} color={status.color} />}
+						{isQuantity && (
+							<StatusChip label={`Остаток: ${unit.quantity} ${unitLabel}`} color='#2563eb' />
+						)}
 						{unit.isKit && <StatusChip label='Комплект' color={accent} />}
 					</Stack>
 					{/* Тип, инвентарный и серийный номера на телефоне скрыты: строка
@@ -159,6 +173,32 @@ export const DetailHeader: FC<Props> = ({ unit, onClose }) => {
 								</ListItemIcon>
 								<ListItemText>Редактировать</ListItemText>
 							</MenuItem>
+							{isQuantity && (
+								<>
+									<MenuItem
+										onClick={() => {
+											closeMenu()
+											setStockMode('add')
+										}}
+									>
+										<ListItemIcon>
+											<PlusIcon sx={{ fontSize: 18, color: 'success.main' }} />
+										</ListItemIcon>
+										<ListItemText>Добавить количество</ListItemText>
+									</MenuItem>
+									<MenuItem
+										onClick={() => {
+											closeMenu()
+											setStockMode('writeOff')
+										}}
+									>
+										<ListItemIcon>
+											<PackageMinusIcon sx={{ fontSize: 18, color: 'error.main' }} />
+										</ListItemIcon>
+										<ListItemText>Списать количество</ListItemText>
+									</MenuItem>
+								</>
+							)}
 							{canAddDefect && (
 								<MenuItem
 									onClick={() => {
@@ -211,6 +251,12 @@ export const DetailHeader: FC<Props> = ({ unit, onClose }) => {
 			{/* Условный рендер дефекта: форма монтируется заново при каждом
 			    открытии, чтобы не показывать описание предыдущей единицы. */}
 			{defectOpen && <EquipmentDefectDialog open onClose={() => setDefectOpen(false)} unit={unit} />}
+
+			{/* Диалог прихода/списания остатка монтируется заново: у каждой операции
+			    свои поля и обязательность причины. */}
+			{stockMode && (
+				<EquipmentStockDialog open mode={stockMode} unit={unit} onClose={() => setStockMode(null)} />
+			)}
 
 			<ConfirmDialog
 				open={writeOffOpen}

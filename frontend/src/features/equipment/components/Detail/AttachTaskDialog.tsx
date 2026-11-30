@@ -18,7 +18,6 @@ import {
 import { LinkIcon, SearchIcon, XIcon, FolderOpenIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import { Loader } from '@/components/Fallback/Loader'
 import { TaskStatusBadge } from '@/features/tasks/components/TaskStatusBadge'
 import { useGetTasksQuery, useUpdateTaskMutation } from '@/features/tasks/tasksApiSlice'
@@ -98,9 +97,8 @@ if (unit.isKit) {
 			await updateTask({ id: taskId, equipmentId: unit.id }).unwrap()
 			toast.success('Заявка привязана к оборудованию')
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Не удалось привязать заявку', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		} finally {
 			setAttachingId(null)
 		}

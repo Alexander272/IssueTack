@@ -19,7 +19,10 @@ export const sortByInventory = (nodes: IEquipmentTreeNode[]) =>
 // Складские единицы без детей группируются в «партию» по типу/названию/модели —
 // как групповые строки на странице заявок. Узел, у которого есть дети, не
 // группируется: он раскрывается как дерево.
-const isGroupable = (n: IEquipmentTreeNode) => !n.isKit && n.status === 'in_stock' && !n.hasChildren
+// Количественные позиции уже слиты сервером по ключу (тип + название + place),
+// поэтому «партия» из них что-то да смешала бы разные площадки в одну строку.
+const isGroupable = (n: IEquipmentTreeNode) =>
+	!n.isKit && !n.quantityTracked && n.status === 'in_stock' && !n.hasChildren
 const groupKeyOf = (n: IEquipmentTreeNode) => `${n.typeKind}|${n.name}|${n.model}|${n.typeName}`
 
 // Строка корневого уровня: одиночный узел либо «партия» одинаковых складских единиц.

@@ -11,7 +11,9 @@ import {
 	FormControlLabel,
 	Checkbox,
 	IconButton,
+	MenuItem,
 	Stack,
+	TextField,
 	Typography,
 	useMediaQuery,
 	useTheme,
@@ -19,7 +21,11 @@ import {
 import { AlertTriangleIcon, CheckIcon, FileUpIcon, InfoIcon, UploadIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IEquipmentImportResult, IEquipmentImportRow } from '../../types/equipment'
+import type {
+	EquipmentImportQuantityMode,
+	IEquipmentImportResult,
+	IEquipmentImportRow,
+} from '../../types/equipment'
 import { useImportEquipmentMutation, useLazyGetEquipmentImportTemplateQuery } from '../../equipmentApiSlice'
 
 type Props = {
@@ -46,6 +52,9 @@ export const EquipmentImportDialog: FC<Props> = ({ open, onClose }) => {
 	// Показывать все строки или только отказы: отказы — то, что нужно чинить,
 	// но иногда нужно убедиться, что созданные строки прочитались правильно.
 	const [showAll, setShowAll] = useState(false)
+	// Режим количества по умолчанию «установить остаток»: так повторная загрузка
+	// того же файла не удваивает количество (инвентаризация, а не приход).
+	const [quantityMode, setQuantityMode] = useState<EquipmentImportQuantityMode>('set')
 	const inputRef = useRef<HTMLInputElement>(null)
 
 	const [importEquipment, { isLoading }] = useImportEquipmentMutation()
@@ -70,7 +79,7 @@ export const EquipmentImportDialog: FC<Props> = ({ open, onClose }) => {
 	const submitHandler = async () => {
 		if (!file) return
 		try {
-			const response = await importEquipment(file).unwrap()
+			const response = await importEquipment({ file, mode: quantityMode }).unwrap()
 			setResult(response.data)
 			if (response.data.failed === 0) {
 				toast.success(`Импортировано единиц: ${response.data.created}`)
@@ -152,6 +161,23 @@ export const EquipmentImportDialog: FC<Props> = ({ open, onClose }) => {
 							</Button>
 						</Stack>
 					</Alert>
+
+					{/* Количество в файле — либо приход, либо инвентаризация. По
+					    умолчанию второй режим: повторная загрузка файла не должна
+					    удваивать остатки количественных позиций. */}
+					<TextField
+						select
+						fullWidth
+						size='small'
+						label='Количество'
+						value={quantityMode}
+						onChange={event => setQuantityMode(event.target.value as EquipmentImportQuantityMode)}
+						disabled={Boolean(result)}
+						helperText='Одинаковые позиции внутри файла складываются'
+					>
+						<MenuItem value='set'>Установить остаток</MenuItem>
+						<MenuItem value='income'>Приход</MenuItem>
+					</TextField>
 
 					{!result && (
 						<Box
@@ -301,7 +327,9 @@ export const EquipmentImportDialog: FC<Props> = ({ open, onClose }) => {
 			>
 				<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: 'text.secondary' }}>
 					<InfoIcon sx={{ fontSize: 16 }} />
-					<Typography variant='body2'>Уже заведённые единицы не изменяются</Typography>
+					<Typography variant='body2'>
+						Обычные единицы не изменяются; количественные позиции сливаются по названию и месту
+					</Typography>
 				</Box>
 
 				<Box sx={{ display: 'flex', gap: 1, width: { xs: '100%', sm: 'auto' } }}>
@@ -342,6 +370,12 @@ export const EquipmentImportDialog: FC<Props> = ({ open, onClose }) => {
 // «Склад №5» не найдена»), дублировать её своими формулировками не нужно.
 const ImportRow: FC<{ row: IEquipmentImportRow }> = ({ row }) => {
 	const created = row.status === 'created'
+	// У количественной позиции отчёт показывает остаток «было → стало»; note
+	// сервера дублирует те же значения, поэтому в этом случае его не печатаем.
+	const stockChange =
+		row.quantityBefore !== undefined && row.quantityAfter !== undefined
+			? `Остаток: ${row.quantityBefore} → ${row.quantityAfter}`
+			: ''
 	return (
 		<Box
 			sx={{
@@ -373,7 +407,8 @@ const ImportRow: FC<{ row: IEquipmentImportRow }> = ({ row }) => {
 									? `Получатель: ${row.holder}`
 									: `Получатель (свободно): ${row.holder}`
 								: '',
-							row.note,
+							stockChange,
+							stockChange ? '' : row.note,
 						]
 							.filter(Boolean)
 							.join(' · ')}

@@ -7,6 +7,7 @@ import { useEquipmentTree } from '../treeState'
 import { EquipmentTypeIcon } from '../EquipmentTypeIcon'
 import { EquipmentStatusBadge } from '../EquipmentStatusBadge'
 import { EquipmentCard } from './EquipmentCard'
+import { QuantityChip } from './QuantityChip'
 import { equipmentRowMeta, equipmentRowKind, type EquipmentRowKind, type EquipmentRowNode } from './rowMeta'
 
 type Props = {
@@ -218,16 +219,20 @@ export const EquipmentRow: FC<Props> = ({ node, depth = 0 }) => {
 			</TableCell>
 
 			<TableCell>
-				<Typography
-					sx={{
-						fontFamily: 'monospace',
-						fontSize: '0.75rem',
-						color: node.serialNumber ? '#4b5563' : '#9ca3af',
-					}}
-					noWrap
-				>
-					{node.serialNumber ?? '—'}
-				</Typography>
+				{node.quantityTracked ? (
+					<QuantityChip node={node} />
+				) : (
+					<Typography
+						sx={{
+							fontFamily: 'monospace',
+							fontSize: '0.75rem',
+							color: node.serialNumber ? '#4b5563' : '#9ca3af',
+						}}
+						noWrap
+					>
+						{node.serialNumber ?? '—'}
+					</Typography>
+				)}
 			</TableCell>
 
 			<TableCell>

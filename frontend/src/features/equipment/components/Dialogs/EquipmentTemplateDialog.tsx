@@ -18,7 +18,6 @@ import { Controller, useFieldArray, useForm } from 'react-hook-form'
 import { PlusIcon, Trash2Icon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import type { IEquipmentKitTemplate, IEquipmentKitTemplateDTO } from '../../types/equipment'
 import { canBePart } from '../../types/equipment'
 import {
@@ -97,9 +96,8 @@ export const EquipmentTemplateDialog: FC<Props> = ({ open, onClose, template }) 
 				toast.success('Шаблон создан')
 			}
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при сохранении', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	})
 

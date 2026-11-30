@@ -16,7 +16,6 @@ import { FormProvider, useForm, Controller, useWatch } from 'react-hook-form'
 import { RotateCwIcon, TriangleAlertIcon, InfoIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import type { IEquipmentTypePeriodicTaskDTO, IEquipmentType } from '../../types/equipment'
 import type { Priority } from '@/features/tasks/types/task'
 import { PRIORITY_MAP } from '@/features/tasks/constants/taskMaps'
@@ -141,9 +140,8 @@ export const PeriodicTaskDialog: FC<Props> = ({ open, onClose, templateId }) => 
 				toast.success('Шаблон создан')
 			}
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при сохранении', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	}
 

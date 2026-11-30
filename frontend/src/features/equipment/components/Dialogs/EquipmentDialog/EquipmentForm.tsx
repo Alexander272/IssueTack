@@ -1,11 +1,11 @@
 import type { FC } from 'react'
-import { Autocomplete, Box, Divider, TextField } from '@mui/material'
+import { Autocomplete, Box, Divider, FormHelperText, TextField } from '@mui/material'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
 import { ChevronDownIcon } from 'lucide-mui'
-import { Controller, useFormContext } from 'react-hook-form'
+import { Controller, useFormContext, useWatch } from 'react-hook-form'
 import dayjs from 'dayjs'
 
-import type { IEquipmentDTO, IEquipmentType } from '../../../types/equipment'
+import { EQUIPMENT_UNIT_LABELS, type IEquipmentDTO, type IEquipmentType } from '../../../types/equipment'
 import type { ISpecPair } from '../UnitForm/specs'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { Field } from '../UnitForm/Field'
@@ -27,6 +27,12 @@ const gridSx = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr
 
 export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onSpecsChange }) => {
 	const { control } = useFormContext<IEquipmentDTO>()
+	const typeId = useWatch({ control, name: 'typeId' })
+	const selectedType = types.find(type => type.id === typeId)
+	// Количественный тип создаётся отдельным эндпоинтом: у такой позиции нет
+	// серийного номера и держателя, а остаток меняется приходом/списанием.
+	const isQuantity = Boolean(selectedType?.quantityTracked)
+	const unitLabel = selectedType?.unit ? EQUIPMENT_UNIT_LABELS[selectedType.unit] : ''
 
 	return (
 		<Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -39,6 +45,9 @@ export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onS
 						render={({ field, fieldState }) => (
 							<Autocomplete
 								{...field}
+								// Тип количественной позиции менять нельзя: сервер не даёт
+								// перевести её в штучную единицу и наоборот.
+								disabled={isEdit && isQuantity}
 								options={types}
 								getOptionLabel={option => option.name}
 								getOptionKey={option => option.id}
@@ -74,23 +83,62 @@ export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onS
 					/>
 				</Field>
 
-				<Field label='Серийный номер'>
-					<Controller
-						control={control}
-						name='serialNumber'
-						render={({ field }) => <TextField {...field} {...inputProps} placeholder='CN-0XYZ-12345' />}
-					/>
-				</Field>
+				{isQuantity ? (
+					<Field label={`Количество${unitLabel ? `, ${unitLabel}` : ''}`} required={!isEdit}>
+						<Controller
+							control={control}
+							name='quantity'
+							rules={
+								isEdit
+									? undefined
+									: {
+											required: 'Укажите количество',
+											validate: value => {
+												const raw = (value ?? '').replace(',', '.')
+												return /^\d+(\.\d{1,3})?$/.test(raw) && Number(raw) > 0
+													? true
+													: 'Положительное число, не более 3 знаков после точки'
+											},
+										}
+							}
+							render={({ field, fieldState }) => (
+								<TextField
+									{...field}
+									{...inputProps}
+									disabled={isEdit}
+									placeholder='12.500'
+									error={Boolean(fieldState.error)}
+									helperText={
+										fieldState.error?.message ??
+										(isEdit
+											? 'Остаток меняется действиями «Добавить/Списать количество»'
+											: 'Достаточность проверяется при списании')
+									}
+								/>
+							)}
+						/>
+					</Field>
+				) : (
+					<>
+						<Field label='Серийный номер'>
+							<Controller
+								control={control}
+								name='serialNumber'
+								render={({ field }) => <TextField {...field} {...inputProps} placeholder='CN-0XYZ-12345' />}
+							/>
+						</Field>
 
-				<Field label='Инвентарный номер'>
-					<Controller
-						control={control}
-						name='inventoryNumber'
-						render={({ field }) => (
-							<TextField {...field} {...inputProps} placeholder='Оставьте пустым для автогенерации' />
-						)}
-					/>
-				</Field>
+						<Field label='Инвентарный номер'>
+							<Controller
+								control={control}
+								name='inventoryNumber'
+								render={({ field }) => (
+									<TextField {...field} {...inputProps} placeholder='Оставьте пустым для автогенерации' />
+								)}
+							/>
+						</Field>
+					</>
+				)}
 			</Box>
 
 			<Divider />
@@ -167,7 +215,15 @@ export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onS
 						</Field>
 					</Box>
 
-					<Box sx={gridSx}>
+					{isQuantity && !isEdit && (
+						<FormHelperText sx={{ mx: 0, color: '#6b7280' }}>
+							Одинаковые позиции (тип, название, вендор, модель, место) объединяются: количество
+							прибавится к существующей карточке, остальные поля новой формы будут проигнорированы.
+						</FormHelperText>
+					)}
+
+					{!isQuantity && (
+						<Box sx={gridSx}>
 						<Field label='Дата покупки'>
 							<Controller
 								control={control}
@@ -225,7 +281,8 @@ export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onS
 								{ label: '10 лет', value: 10, unit: 'years' },
 							]}
 						/>
-					</Box>
+						</Box>
+					)}
 
 					<Field label='Характеристики'>
 						<SpecsEditor pairs={specsPairs} onChange={onSpecsChange} />

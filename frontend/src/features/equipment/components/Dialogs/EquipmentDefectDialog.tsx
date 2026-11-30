@@ -19,7 +19,6 @@ import { AlertTriangleIcon, InfoIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 import dayjs from 'dayjs'
 
-import type { IFetchError } from '@/app/types/error'
 import type { IAddDefectDTO, IEquipment } from '../../types/equipment'
 import { inputProps } from './UnitForm/consts'
 import { useAddEquipmentDefectMutation } from '../../equipmentApiSlice'
@@ -81,9 +80,8 @@ export const EquipmentDefectDialog: FC<Props> = ({ open, onClose, unit }) => {
 			await addDefect({ id: unit.id, body: payload }).unwrap()
 			toast.success('Дефект зафиксирован')
 			onClose()
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при фиксации дефекта', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	})
 

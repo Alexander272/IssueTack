@@ -19,7 +19,6 @@ import {
 import { PlusIcon, Trash2Icon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
-import type { IFetchError } from '@/app/types/error'
 import type { IEquipment } from '../../types/equipment'
 import { canBePart } from '../../types/equipment'
 import { EquipmentOptionRow } from '../EquipmentOptionRow'
@@ -66,9 +65,8 @@ export const EquipmentCompositionDialog: FC<Props> = ({ open, onClose, unit }) =
 			toast.success('Компонент добавлен')
 			setSelected(null)
 			setReason('')
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при добавлении', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	}
 
@@ -76,9 +74,8 @@ export const EquipmentCompositionDialog: FC<Props> = ({ open, onClose, unit }) =
 		try {
 			await remove({ id: unit.id, body: { components: [{ componentId }], reason } }).unwrap()
 			toast.success('Компонент исключён')
-		} catch (error) {
-			const fetchError = error as IFetchError
-			toast.error(fetchError.data?.message || 'Ошибка при исключении', { autoClose: false })
+		} catch {
+			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
 	}
 
