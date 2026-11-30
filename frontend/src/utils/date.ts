@@ -33,6 +33,15 @@ export const getDate = (date: string) => {
 	return dayjs(date).format('DD.MM.YYYY')
 }
 
+// Подпись дня для таймлайнов: «Сегодня» / «Вчера» / «D MMMM YYYY».
+// Принимает и ISO-строку, и начало суток в миллисекундах (ключ группировки).
+export const getDayLabel = (date: string | number): string => {
+	const d = dayjs(date)
+	if (d.isSame(dayjs(), 'day')) return 'Сегодня'
+	if (d.isSame(dayjs().subtract(1, 'day'), 'day')) return 'Вчера'
+	return d.locale('ru').format('D MMMM YYYY')
+}
+
 export const getDueDateTone = (dueDate: string | null): DueDateTone => {
 	if (!dueDate) return null
 

@@ -3,18 +3,11 @@ import { Box, Typography } from '@mui/material'
 
 import { useAppSelector } from '@/hooks/redux'
 import { getHasNoGroups } from '@/features/user/userSlice'
+import { getDayLabel } from '@/utils/date'
 
 import type { IActivityLog } from '../../types/activity'
 import { GROUPLESS_HIDDEN_FIELDS } from './activityMeta'
 import { TimelineEntry } from './TimelineEntry'
-
-const dayLabel = (day: string): string => {
-	const d = dayjs(day)
-	const diff = d.startOf('day').diff(dayjs().startOf('day'), 'day')
-	if (diff === 0) return 'Сегодня'
-	if (diff === -1) return 'Вчера'
-	return d.format('D MMMM YYYY')
-}
 
 const visibleChanges = (log: IActivityLog, hasNoGroups: boolean): { tag: string; oldValue: string; newValue?: string }[] => {
 	if (log.action === 'created') return []
@@ -70,7 +63,7 @@ export const ActivityTimeline = ({ logs }: { logs: IActivityLog[] }) => {
 							borderBottom: '1px solid #e5e7eb',
 						}}
 					>
-						{dayLabel(group.day)}
+						{getDayLabel(group.day)}
 					</Typography>
 					{group.items.map((log, index) => (
 						<TimelineEntry key={log.id} log={log} hasNoGroups={hasNoGroups} isLast={index === group.items.length - 1} />
