@@ -475,8 +475,12 @@ func TestEquipmentRepo_RowMapping(t *testing.T) {
 	assert.Equal(t, "Тестов Тест", created.HolderFullName)
 	assert.Equal(t, "{}", string(created.Specs))
 
-	// Единица без площадки и держателя: пустые строки, а не NULL.
+	// Единица без площадки: подпись площадки — пустая строка, а не NULL.
+	// CHECK требует площадку или держателя, поэтому держим свободного
+	// держателя; newEquipmentDTO по умолчанию подставляет площадку фикстуры.
 	plain := newEquipmentDTO(f, &f.kitType, "Модуль")
+	plain.SiteID, plain.LocationID = nil, nil
+	plain.HolderName = eqString("Вне площадки")
 	createdPlain, err := repo.Create(ctx, nil, plain)
 	require.NoError(t, err)
 	assert.Equal(t, "RAM", createdPlain.TypeName)
@@ -496,4 +500,53 @@ func TestEquipmentRepo_RowMapping(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, items, 3)
 	assert.Equal(t, 3, total)
+}
+
+// TestEquipmentRepo_GetStatsQuantity закрепляет счётчик шапки на реальном SQL:
+// количественные позиции считаются по остатку (а не по одной карточке), дробные
+// тысячные не округляются вверх, а количественная периферия попадает в запас.
+func TestEquipmentRepo_GetStatsQuantity(t *testing.T) {
+	pool := itPool(t)
+	f := newEqFixture(t, pool)
+	ctx := context.Background()
+
+	consumableTypeID, peripheryTypeID := uuid.New(), uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO equipment_types (id, realm_id, name, kind, quantity_tracked, unit)
+		VALUES ($1, $2, 'Бумага', 'consumable', true, 'piece'),
+		       ($3, $2, 'Кабель', 'periphery', true, 'meter')`,
+		consumableTypeID, f.realmID, peripheryTypeID)
+	require.NoError(t, err)
+
+	repo := NewEquipmentRepo(pool, NewTransactionRepo(pool))
+	upsert := func(typeID uuid.UUID, name string, quantity int64) {
+		status := models.EquipmentStatusInStock
+		if quantity == 0 {
+			status = models.EquipmentStatusOutOfStock
+		}
+		// vendor/model намеренно пустые: NOT NULL-колонки не должны
+		// превращаться в NULL при вставке количественной позиции.
+		_, _, err := repo.UpsertQuantity(ctx, nil, &models.EquipmentDTO{
+			RealmID: f.realmID, TypeID: &typeID, Name: name,
+			SiteID: &f.siteID, Status: status,
+		}, quantity, false)
+		require.NoError(t, err)
+	}
+	upsert(consumableTypeID, "Бумага А4", 12_500)
+	upsert(peripheryTypeID, "Кабель USB", 2_700)
+	upsert(consumableTypeID, "Тонер", 0) // «Закончился» — в запасе не участвует, но в выборке есть
+
+	// Обычная карточка комплектующего по-прежнему даёт одну единицу запаса.
+	_, err = repo.Create(ctx, nil, newEquipmentDTO(f, &f.kitType, "Модуль памяти"))
+	require.NoError(t, err)
+
+	var emptyStatus models.EquipmentStatus
+	err = pool.QueryRow(ctx, `SELECT status FROM equipment WHERE realm_id = $1 AND name = 'Тонер'`, f.realmID).Scan(&emptyStatus)
+	require.NoError(t, err)
+	assert.Equal(t, models.EquipmentStatusOutOfStock, emptyStatus)
+
+	stats, err := repo.GetStats(ctx, f.realmID)
+	require.NoError(t, err)
+	assert.Equal(t, 4, stats.Units, "три количественные позиции и одна обычная")
+	assert.Equal(t, 0, stats.Kits)
+	assert.Equal(t, 16, stats.StockParts, "1 карточка + floor((12500+2700)/1000) = 16")
 }

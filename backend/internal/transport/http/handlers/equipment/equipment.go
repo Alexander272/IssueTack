@@ -51,6 +51,7 @@ func registerUnit(read, write, del *gin.RouterGroup, h *Handler) {
 	write.PUT("/:id", h.update)
 
 	del.DELETE("/:id", h.delete)
+	registerStock(read, write, h)
 }
 
 // bindEquipmentFilter читает query списка оборудования. Places — вложенный

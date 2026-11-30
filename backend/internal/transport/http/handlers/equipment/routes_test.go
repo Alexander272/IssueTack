@@ -40,6 +40,7 @@ func baseRoutes() map[string]bool {
 			"GET /equipment/:id/children",
 			"GET /equipment/:id/assignments",
 			"GET /equipment/:id/events",
+			"GET /equipment/:id/stock",
 			"GET /equipment/:id/composition",
 			"GET /equipment/:id/composition/history",
 			"GET /equipment/tree",
@@ -57,6 +58,9 @@ func baseRoutes() map[string]bool {
 		},
 		[]string{
 			"POST /equipment",
+			"POST /equipment/quantity",
+			"POST /equipment/:id/stock/add",
+			"POST /equipment/:id/stock/write-off",
 			"PUT /equipment/:id",
 			"POST /equipment/:id/assign",
 			"POST /equipment/:id/unassign",

@@ -48,6 +48,7 @@ var Tables = struct {
 	Equipment                      string
 	EquipmentAssignments           string
 	EquipmentEvents                string
+	EquipmentStockMovements        string
 	EquipmentActs                  string
 	KitCompositions                string
 	EquipmentKitTemplates          string
@@ -98,6 +99,7 @@ var Tables = struct {
 	Equipment:                      "equipment",
 	EquipmentAssignments:           "equipment_assignments",
 	EquipmentEvents:                "equipment_events",
+	EquipmentStockMovements:        "equipment_stock_movements",
 	EquipmentActs:                  "equipment_acts",
 	KitCompositions:                "kit_compositions",
 	EquipmentKitTemplates:          "equipment_kit_templates",

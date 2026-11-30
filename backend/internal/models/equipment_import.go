@@ -23,6 +23,18 @@ type EquipmentImportDTO struct {
 	FileName string
 	File     io.Reader
 	Actor    *Actor
+	// QuantityMode — режим количественного импорта: "income" (приход,
+	// количество складывается) или "set" (установить остаток). По умолчанию
+	// «установить остаток»: повторная загрузка инвентаризации не удваивает
+	// количество.
+	QuantityMode string `json:"quantityMode" form:"quantityMode"`
+}
+
+// StockImportItem — одна строка количественного импорта после агрегации
+// одинаковых позиций внутри файла.
+type StockImportItem struct {
+	Equipment *EquipmentDTO
+	Quantity  string
 }
 
 // EquipmentImportResult — итог импорта: сколько единиц создано, сколько строк
@@ -62,4 +74,8 @@ type EquipmentImportRowResult struct {
 	// HolderFound — нашёлся ли получатель среди пользователей реалма. false
 	// означает свободное значение (holder_name).
 	HolderFound bool `json:"holderFound"`
+	// QuantityBefore/QuantityAfter — остаток до и после импорта количественной
+	// позиции. Пустые у обычных единиц: у них нет остатка.
+	QuantityBefore string `json:"quantityBefore,omitempty"`
+	QuantityAfter  string `json:"quantityAfter,omitempty"`
 }

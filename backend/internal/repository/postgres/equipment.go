@@ -2,12 +2,14 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -60,6 +62,7 @@ type Equipment interface {
 	EquipmentUnits
 	EquipmentAssignments
 	EquipmentEvents
+	EquipmentStock
 	EquipmentCompositions
 	EquipmentKitTemplates
 	EquipmentActs
@@ -81,6 +84,9 @@ func equipmentSelectBase() string {
 			COALESCE(et.name, '') AS type_name,
 			COALESCE(et.kind::text, '') AS type_kind,
 			COALESCE(et.icon, '') AS type_icon,
+			COALESCE(e.quantity_tracked, false) AS quantity_tracked,
+			COALESCE(e.quantity_milli, 0) AS quantity_milli,
+			COALESCE(et.unit::text, 'piece') AS unit,
 			e.name, e.vendor, e.model,
 			e.serial_number, e.inventory_number, e.specs, e.shop, e.order_number, e.status,
 			e.parent_id, e.site_id, COALESCE(s.name, '') AS site_name,
@@ -130,6 +136,10 @@ func scanEquipmentRow(row pgx.CollectableRow) (*models.Equipment, int, error) {
 	item := scanned.Equipment
 	if len(item.Specs) == 0 {
 		item.Specs = []byte("{}")
+	}
+	item.Quantity = models.FormatQuantity(item.QuantityMilli)
+	if item.Unit == "" {
+		item.Unit = models.EquipmentUnitPiece
 	}
 	return &item, scanned.TotalCount, nil
 }
@@ -303,12 +313,22 @@ func (r *EquipmentRepo) getByID(ctx context.Context, tx Tx, req *models.GetEquip
 }
 
 // GetStats возвращает счётчики единиц реалма (всего не-комплектов, комплектов и
-// комплектующих/расходников на складе) для подписи в шапке страницы.
+// комплектующих/расходников на складе) для подписи в шапке страницы. Обычные
+// карточки считаются по одной, количественные — по целым единицам остатка;
+// дробная часть тысячных в счётчик не попадает.
 func (r *EquipmentRepo) GetStats(ctx context.Context, realmID uuid.UUID) (*models.EquipmentStats, error) {
 	query := fmt.Sprintf(`SELECT
 			COUNT(*) FILTER (WHERE NOT e.is_kit)::int,
 			COUNT(*) FILTER (WHERE e.is_kit)::int,
-			COUNT(*) FILTER (WHERE NOT e.is_kit AND e.status = 'in_stock' AND et.kind IN ('component', 'consumable'))::int
+			(
+				COUNT(*) FILTER (WHERE NOT e.is_kit AND NOT e.quantity_tracked AND e.status = 'in_stock' AND et.kind IN ('component', 'consumable'))
+				+ COALESCE(FLOOR(SUM(e.quantity_milli) FILTER (
+					WHERE NOT e.is_kit AND e.quantity_tracked
+					  AND e.status IN ('in_stock', 'out_of_stock')
+					  -- количественная периферия — тот же складской запас, что и расходники
+					  AND et.kind IN ('consumable', 'periphery')
+				) / 1000), 0)::bigint
+			)::int
 		FROM %s e
 		LEFT JOIN %s et ON et.id = e.type_id
 		WHERE e.realm_id = $1`, Tables.Equipment, Tables.EquipmentTypes)
@@ -381,6 +401,13 @@ func (r *EquipmentRepo) Update(ctx context.Context, tx Tx, dto *models.Equipment
 		dto.HolderUserID, dto.HolderName, dto.LocationID, dto.PurchaseDate, dto.WarrantyUntil,
 		dto.Notes, dto.RealmID)
 	if err != nil {
+		// Предварительная проверка merge_key в сервисе не защищает от гонки двух
+		// правок: вторую останавливает partial unique index. Отдаём доменную
+		// ошибку, а не сырой 23505.
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "uq_equipment_quantity_merge" {
+			return nil, models.ErrEquipmentQuantityDuplicate
+		}
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
 	if tag := res.RowsAffected(); tag == 0 {

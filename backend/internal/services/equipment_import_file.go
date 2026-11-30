@@ -217,6 +217,7 @@ const (
 	importColIssued      = "issued"
 	importColNotes     = "notes"
 	importColStatus    = "status"
+	importColQuantity  = "quantity"
 )
 
 // importHeaderAliases — синонимы заголовков колонок. Ключи нормализованы
@@ -287,6 +288,9 @@ var importHeaderAliases = map[string]string{
 	"description": importColNotes,
 	// статус
 	"статус": importColStatus, "status": importColStatus, "состояние": importColStatus,
+
+	"количество": importColQuantity, "кол-во": importColQuantity, "кол во": importColQuantity,
+	"quantity": importColQuantity, "amount": importColQuantity,
 }
 
 // importIgnoredHeaders — колонки, которые не превращаются в характеристики:

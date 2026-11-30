@@ -42,6 +42,7 @@ var importTemplateHeaders = []string{
 	"Гарантия до",
 	"Примечания",
 	"Статус",
+	"Количество",
 }
 
 // importTemplateExample — пример строки: показывает формат даты и то, что
@@ -94,10 +95,11 @@ func (h *Handler) importEquipment(c *gin.Context) {
 	defer file.Close()
 
 	result, err := h.importer.Import(c, &models.EquipmentImportDTO{
-		RealmID:  realmID,
-		FileName: header.Filename,
-		File:     file,
-		Actor:    actor,
+		RealmID:      realmID,
+		FileName:     header.Filename,
+		File:         file,
+		Actor:        actor,
+		QuantityMode: c.PostForm("quantityMode"),
 	})
 	if err != nil {
 		response.SendError(c, err)

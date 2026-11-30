@@ -47,6 +47,15 @@ func (s *EquipmentImportService) SetLocations(locations repository.SiteLocations
 
 // Import читает файл и создаёт единицы оборудования.
 func (s *EquipmentImportService) Import(ctx context.Context, dto *models.EquipmentImportDTO) (*models.EquipmentImportResult, error) {
+	mode := QuantityModeSet
+	switch dto.QuantityMode {
+	case "":
+	case string(QuantityModeIncome):
+		mode = QuantityModeIncome
+	case string(QuantityModeSet):
+	default:
+		return nil, fmt.Errorf("%w: неизвестный режим импорта количества", models.ErrInvalidInput)
+	}
 	table, err := readImportTable(dto.File, dto.FileName)
 	if err != nil {
 		return nil, err
@@ -70,11 +79,24 @@ func (s *EquipmentImportService) Import(ctx context.Context, dto *models.Equipme
 	}
 
 	result := &models.EquipmentImportResult{Rows: []*models.EquipmentImportRowResult{}}
+	// Строки одного товара внутри файла складываются до вставки: импорт
+	// количественной позиции — одна операция на товар, а не на строку.
+	quantities := aggregateImportQuantities(columns, table, refs, mode)
+	processed := map[string]bool{}
 	for i, row := range table.rows {
 		if isEmptyImportRow(row) {
 			continue
 		}
-		rowResult := s.importRow(ctx, dto, columns, table, row, i, refs)
+		key := importRowKey(columns, row, refs)
+		if _, isQuantity := quantities[key]; isQuantity {
+			if processed[key] {
+				// Повтор строки с тем же ключом: количество уже учтено в первом вызове.
+				continue
+			}
+			processed[key] = true
+		}
+
+		rowResult := s.importRow(ctx, dto, columns, table, row, i, refs, quantities[key])
 		result.Total++
 		if rowResult.Status == models.EquipmentImportRowCreated {
 			result.Created++
@@ -84,6 +106,61 @@ func (s *EquipmentImportService) Import(ctx context.Context, dto *models.Equipme
 		result.Rows = append(result.Rows, rowResult)
 	}
 	return result, nil
+}
+
+// aggregateImportQuantities суммирует количество по ключу товара внутри файла.
+// Ключ — те же поля, что и в merge_key БД: тип, наименование, вендор, модель,
+// площадка и локация (нормализованные). Невалидная строка остаётся в файле и
+// разберётся обычным importRow — она назначит отказ по строке.
+func aggregateImportQuantities(columns *importColumns, table *importTable, refs *importRefs, mode QuantityMode) map[string]string {
+	result := map[string]string{}
+	sums := map[string]int64{}
+	for _, row := range table.rows {
+		if isEmptyImportRow(row) {
+			continue
+		}
+		eqType, ok := refs.types[normalizeImportText(columns.cell(row, importColType))]
+		if !ok || !eqType.QuantityTracked {
+			continue
+		}
+		value, err := models.ParseQuantity(columns.cell(row, importColQuantity))
+		if err != nil || value < 0 || (value == 0 && mode == QuantityModeIncome) {
+			continue
+		}
+		key := importRowKey(columns, row, refs)
+		sums[key] += value
+		result[key] = models.FormatQuantity(sums[key])
+	}
+	return result
+}
+
+// importRowKey — ключ товара в рамках файла. Used both for aggregation and for
+// skipping repeated rows; unknown type/site falls back to raw text so a bad row
+// is still reported by importRow.
+func importRowKey(columns *importColumns, row []string, refs *importRefs) string {
+	typeKey := normalizeImportText(columns.cell(row, importColType))
+	if eqType, ok := refs.types[typeKey]; ok {
+		typeKey = eqType.ID.String()
+	}
+	siteKey := normalizeImportText(columns.cell(row, importColSite))
+	if site, ok := refs.sites[siteKey]; ok {
+		siteKey = site.ID.String()
+	}
+	locationKey := normalizeImportText(columns.cell(row, importColLocation))
+	if siteID, ok := refs.sites[normalizeImportText(columns.cell(row, importColSite))]; ok {
+		if location, ok := refs.locations[siteID.ID][locationKey]; ok {
+			locationKey = location.ID.String()
+		}
+	}
+	// Текстовые поля нормализуются так же, как сервис нормализует их перед
+	// записью, а затем — как сгенерированная колонка БД (lower+btrim). Иначе
+	// NBSP/tab из Excel разведут дубли по разным карточкам.
+	return strings.Join([]string{
+		typeKey, normKey(normalizeEquipmentText(columns.cell(row, importColName))),
+		normKey(normalizeEquipmentText(columns.cell(row, importColVendor))),
+		normKey(normalizeEquipmentText(columns.cell(row, importColModel))),
+		siteKey, locationKey,
+	}, mergeKeySeparator)
 }
 
 // importRefs — справочники реалма, разрешённые один раз на весь файл: иначе на
@@ -180,6 +257,7 @@ func (s *EquipmentImportService) importRow(
 	row []string,
 	rowIndex int,
 	refs *importRefs,
+	quantity string,
 ) *models.EquipmentImportRowResult {
 	result := &models.EquipmentImportRowResult{
 		Row:    rowIndex + 2, // +1 — заголовок, +1 — нумерация с единицы
@@ -294,6 +372,49 @@ func (s *EquipmentImportService) importRow(
 			return result
 		}
 		locationID = &location.ID
+	}
+
+	// Количественные позиции не выдаются: держатель из файла игнорируется,
+	// а обязателен остаток. Режим прихода/установки остатка выбирает пользователь
+	// в диалоге импорта; по умолчанию повтор файла не удваивает количество.
+	if eqType.QuantityTracked {
+		if siteID == nil && locationID == nil {
+			result.Error = "не указана площадка или локация — количественную позицию негде учесть"
+			return result
+		}
+		mode := QuantityModeSet
+		if dto.QuantityMode == string(QuantityModeIncome) {
+			mode = QuantityModeIncome
+		}
+		if quantity == "" {
+			quantity = columns.cell(row, importColQuantity)
+		}
+		if _, err := parseQuantity(quantity, mode == QuantityModeSet); err != nil {
+			result.Error = "не указано корректное количество"
+			return result
+		}
+		createDTO := &models.EquipmentDTO{
+			RealmID: dto.RealmID, TypeID: &eqType.ID, Name: result.Name,
+			Vendor: columns.cell(row, importColVendor), Model: columns.cell(row, importColModel),
+			SiteID: siteID, LocationID: locationID, Status: models.EquipmentStatusInStock,
+			PurchaseDate: purchaseDate, CommissionedAt: commissionedAt,
+			WarrantyUntil: warrantyUntil, Notes: columns.cell(row, importColNotes),
+			Specs: columns.specs(row), Actor: dto.Actor,
+		}
+		if dto.Actor != nil && dto.Actor.ID != uuid.Nil {
+			createDTO.CreatedBy = &dto.Actor.ID
+		}
+		created, err := s.equipment.ApplyQuantity(ctx, createDTO, quantity, mode)
+		if err != nil {
+			result.Error = importErrorMessage(err)
+			return result
+		}
+		result.Status = models.EquipmentImportRowCreated
+		result.EquipmentID = &created.Equipment.ID
+		result.QuantityBefore = created.QuantityBefore
+		result.QuantityAfter = created.Equipment.Quantity
+		result.Note = "количество: " + created.QuantityBefore + " → " + created.Equipment.Quantity + " " + string(created.Equipment.Unit)
+		return result
 	}
 
 	createDTO := &models.CreateEquipmentDTO{}

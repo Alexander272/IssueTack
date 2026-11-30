@@ -22,6 +22,9 @@ func (s *EquipmentService) Assign(ctx context.Context, dto *models.AssignEquipme
 	if err != nil {
 		return fmt.Errorf("failed to get equipment. error: %w", err)
 	}
+	if err := ensureNotQuantity(root); err != nil {
+		return err
+	}
 	if root.Status == models.EquipmentStatusWrittenOff {
 		return models.ErrEquipmentNotAssignable
 	}
@@ -199,6 +202,9 @@ func (s *EquipmentService) Unassign(ctx context.Context, dto *models.UnassignEqu
 	if err != nil {
 		return fmt.Errorf("failed to get equipment. error: %w", err)
 	}
+	if err := ensureNotQuantity(root); err != nil {
+		return err
+	}
 	if root.Status == models.EquipmentStatusWrittenOff {
 		return models.ErrEquipmentNotAssignable
 	}
@@ -332,7 +338,7 @@ func (s *EquipmentService) resolveAssignmentLabels(ctx context.Context, userID, 
 // фиксирует факт ввода в эксплуатацию и даёт историю/возврат через обычный flow.
 // Если открытая выдача уже есть или условий нет — ничего не делает.
 func (s *EquipmentService) createCommissioningPlacementIfNeeded(ctx context.Context, tx repository.Tx, eq *models.Equipment, actor *models.Actor) error {
-	if eq == nil || eq.CommissionedAt == nil || *eq.CommissionedAt == "" {
+	if eq == nil || eq.QuantityTracked || eq.CommissionedAt == nil || *eq.CommissionedAt == "" {
 		return nil
 	}
 	if eq.HolderUserID != nil || (eq.HolderName != nil && *eq.HolderName != "") {
@@ -410,6 +416,9 @@ func (s *EquipmentService) ChangeStatus(ctx context.Context, dto *models.ChangeS
 	if err != nil {
 		return nil, fmt.Errorf("failed to get equipment. error: %w", err)
 	}
+	if err := ensureNotQuantity(root); err != nil {
+		return nil, err
+	}
 	if root.Status == models.EquipmentStatusWrittenOff {
 		return nil, models.ErrEquipmentWrittenOff
 	}
@@ -449,6 +458,9 @@ func (s *EquipmentService) AddDefect(ctx context.Context, dto *models.AddDefectD
 	root, err := s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: dto.ID, RealmID: dto.RealmID})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get equipment. error: %w", err)
+	}
+	if err := ensureNotQuantity(root); err != nil {
+		return nil, err
 	}
 
 	if root.IsKit {
@@ -498,6 +510,9 @@ func (s *EquipmentService) WriteOff(ctx context.Context, dto *models.WriteOffEqu
 	root, err := s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: dto.ID, RealmID: dto.RealmID})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get equipment. error: %w", err)
+	}
+	if err := ensureNotQuantity(root); err != nil {
+		return nil, err
 	}
 	if root.Status != models.EquipmentStatusDefective {
 		return nil, models.ErrEquipmentWriteOffNotDefective

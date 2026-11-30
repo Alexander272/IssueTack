@@ -27,16 +27,74 @@ func (s *EquipmentService) GetTypeByID(ctx context.Context, req *models.GetEquip
 
 // CreateType создаёт тип оборудования.
 func (s *EquipmentService) CreateType(ctx context.Context, dto *models.EquipmentTypeDTO) error {
-	if err := s.repo.CreateType(ctx, dto); err != nil {
+	eqType := *dto
+	if err := validateQuantityType(&eqType); err != nil {
+		return err
+	}
+	if eqType.Unit == "" {
+		eqType.Unit = models.EquipmentUnitPiece
+	}
+	if err := s.repo.CreateType(ctx, &eqType); err != nil {
 		return fmt.Errorf("failed to create equipment type. error: %w", err)
 	}
 	return nil
 }
 
-// UpdateType обновляет тип оборудования.
+// UpdateType обновляет тип оборудования. Режим количественного учёта можно
+// включить только до появления единиц и выключить, пока нет ни одной позиции
+// этого типа: иначе денормализованный equipment.quantity_tracked разойдётся
+// со справочником.
 func (s *EquipmentService) UpdateType(ctx context.Context, dto *models.EquipmentTypeDTO) error {
-	if err := s.repo.UpdateType(ctx, dto); err != nil {
+	if dto.ID == nil {
+		return models.ErrInvalidInput
+	}
+	eqType := *dto
+	if err := validateQuantityType(&eqType); err != nil {
+		return err
+	}
+	previous, err := s.repo.GetTypeByID(ctx, &models.GetEquipmentTypeByIdDTO{ID: *dto.ID, RealmID: dto.RealmID})
+	if err != nil {
+		return fmt.Errorf("failed to get equipment type. error: %w", err)
+	}
+	// Пустое поле единицы измерения в форме правки означает «оставить как было»,
+	// а не «сбросить на штуки».
+	if eqType.Unit == "" {
+		eqType.Unit = previous.Unit
+		if eqType.Unit == "" {
+			eqType.Unit = models.EquipmentUnitPiece
+		}
+	}
+	modeChanged := previous.QuantityTracked != eqType.QuantityTracked
+	unitChanged := previous.Unit != eqType.Unit
+	if modeChanged || unitChanged {
+		count, err := s.repo.CountByType(ctx, dto.RealmID, *dto.ID)
+		if err != nil {
+			return fmt.Errorf("failed to count equipment by type. error: %w", err)
+		}
+		if count > 0 {
+			// Смена единицы у существующих остатков молча изменила бы их смысл:
+			// 1.500 м превратилось бы в 1.500 кг без пересчёта.
+			if modeChanged {
+				return models.ErrEquipmentQuantityModeChange
+			}
+			return models.ErrEquipmentUnitChange
+		}
+	}
+	if err := s.repo.UpdateType(ctx, &eqType); err != nil {
 		return fmt.Errorf("failed to update equipment type. error: %w", err)
+	}
+	return nil
+}
+
+func validateQuantityType(dto *models.EquipmentTypeDTO) error {
+	if dto.Unit != "" && !dto.Unit.IsValid() {
+		return models.ErrInvalidInput
+	}
+	if !dto.QuantityTracked {
+		return nil
+	}
+	if dto.Kind != models.EquipmentTypeConsumable && dto.Kind != models.EquipmentTypePeriphery {
+		return models.ErrInvalidInput
 	}
 	return nil
 }

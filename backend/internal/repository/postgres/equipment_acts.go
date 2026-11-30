@@ -20,13 +20,12 @@ type EquipmentActs interface {
 	NextActSeq(ctx context.Context, tx Tx, realmID uuid.UUID) (int, error)
 }
 
-
 // ===== Акты =====
 
 // actColumns — колонки акта для SELECT и порядок сканирования. Список один на
 // список и карточку: два литерала разъезжались бы при каждой новой колонке.
 const actColumns = `id, realm_id, number, status, kit_equipment_id, recipient_user_id, recipient_name, site_id,
-	location_id, location_name, issued_by, issued_at, content, comment, signed_file_name, signed_file_path, signed_mime_type,
+	location_id, COALESCE(location_name, '') AS location_name, issued_by, issued_at, content, comment, signed_file_name, signed_file_path, signed_mime_type,
 	signed_file_size, signed_at, signed_by, created_at`
 
 func scanAct(row rowScanner) (*models.EquipmentAct, error) {

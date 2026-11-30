@@ -3,6 +3,8 @@ package models
 import (
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/goccy/go-json"
@@ -19,13 +21,36 @@ const (
 	EquipmentStatusDefective  EquipmentStatus = "defective"
 	EquipmentStatusReserved   EquipmentStatus = "reserved"
 	EquipmentStatusWrittenOff EquipmentStatus = "written_off"
+	// EquipmentStatusOutOfStock — количественная позиция закончилась (остаток
+	// нулевой). Отличается от written_off: позицию можно пополнить приходом.
+	EquipmentStatusOutOfStock EquipmentStatus = "out_of_stock"
 )
 
 // IsValid проверяет, что статус принадлежит перечислению (для enum-валидатора).
 func (s EquipmentStatus) IsValid() bool {
 	switch s {
 	case EquipmentStatusInStock, EquipmentStatusInUse,
-		EquipmentStatusRepair, EquipmentStatusDefective, EquipmentStatusReserved, EquipmentStatusWrittenOff:
+		EquipmentStatusRepair, EquipmentStatusDefective, EquipmentStatusReserved,
+		EquipmentStatusWrittenOff, EquipmentStatusOutOfStock:
+		return true
+	}
+	return false
+}
+
+// EquipmentUnit — единица измерения количественной позиции. Задаётся на типе
+// оборудования, чтобы подпись «12,500 м» не зависела от каждой карточки.
+type EquipmentUnit string
+
+const (
+	EquipmentUnitPiece EquipmentUnit = "piece"
+	EquipmentUnitMeter EquipmentUnit = "meter"
+	EquipmentUnitKg    EquipmentUnit = "kg"
+	EquipmentUnitSet   EquipmentUnit = "set"
+)
+
+func (u EquipmentUnit) IsValid() bool {
+	switch u {
+	case EquipmentUnitPiece, EquipmentUnitMeter, EquipmentUnitKg, EquipmentUnitSet:
 		return true
 	}
 	return false
@@ -77,6 +102,12 @@ const (
 	// потому что дефект — это факт с данными (что сломалось и когда), а не просто
 	// смена состояния: лента истории печатает по нему описание дефекта.
 	EquipmentEventDefective EquipmentEventType = "defective"
+
+	//EquipmentEventStockReceived/WrittenOff/Adjusted — приход, расход и
+	// установка остатка импортом (отдельное событие, чтобы не засорять списания).
+	EquipmentEventStockReceived   EquipmentEventType = "stock_received"
+	EquipmentEventStockWrittenOff EquipmentEventType = "stock_written_off"
+	EquipmentEventStockAdjusted   EquipmentEventType = "stock_adjusted"
 )
 
 // IsValid проверяет, что тип события принадлежит перечислению (для enum-валидатора).
@@ -85,7 +116,8 @@ func (e EquipmentEventType) IsValid() bool {
 	case EquipmentEventCreated, EquipmentEventUpdated, EquipmentEventAssigned, EquipmentEventUnassigned,
 		EquipmentEventMoved, EquipmentEventStatusChanged, EquipmentEventComponentAdded,
 		EquipmentEventComponentRemoved, EquipmentEventComponentReplaced, EquipmentEventRepaired,
-		EquipmentEventWrittenOff, EquipmentEventDefective:
+		EquipmentEventWrittenOff, EquipmentEventDefective,
+		EquipmentEventStockReceived, EquipmentEventStockWrittenOff, EquipmentEventStockAdjusted:
 		return true
 	}
 	return false
@@ -113,6 +145,62 @@ func InventoryNumber(series EquipmentInventorySeries, seq int) string {
 	return fmt.Sprintf("%06d", seq)
 }
 
+// ParseQuantity принимает десятичную строку с тремя знаками и возвращает
+// количество в тысячных. float64 здесь не участвует: сложение остатков не
+// должно накапливать погрешность.
+func ParseQuantity(value string) (int64, error) {
+	s := strings.TrimSpace(value)
+	if s == "" {
+		return 0, fmt.Errorf("quantity is empty")
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) > 2 {
+		return 0, fmt.Errorf("invalid quantity: %q", value)
+	}
+	integer := parts[0]
+	if integer == "" {
+		integer = "0"
+	}
+	for _, r := range integer {
+		if r < '0' || r > '9' {
+			return 0, fmt.Errorf("invalid quantity: %q", value)
+		}
+	}
+	frac := ""
+	if len(parts) == 2 {
+		frac = parts[1]
+		if len(frac) > 3 {
+			return 0, fmt.Errorf("invalid quantity: %q", value)
+		}
+		for _, r := range frac {
+			if r < '0' || r > '9' {
+				return 0, fmt.Errorf("invalid quantity: %q", value)
+			}
+		}
+	}
+	for len(frac) < 3 {
+		frac += "0"
+	}
+	result, err := strconv.ParseInt(integer, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid quantity: %q", value)
+	}
+	fraction, err := strconv.ParseInt(frac, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid quantity: %q", value)
+	}
+	return result*1000 + fraction, nil
+}
+
+// FormatQuantity — обратное преобразование для JSON-контракта.
+func FormatQuantity(milli int64) string {
+	sign := ""
+	if milli < 0 {
+		sign, milli = "-", -milli
+	}
+	return fmt.Sprintf("%s%d.%03d", sign, milli/1000, milli%1000)
+}
+
 // EquipmentType — тип оборудования (справочник реалма): ноутбук, RAM, монитор и т.д.
 type EquipmentType struct {
 	ID      uuid.UUID         `json:"id" db:"id"`
@@ -121,10 +209,14 @@ type EquipmentType struct {
 	Kind    EquipmentTypeKind `json:"kind" db:"kind"`
 	// Icon — ключ иконки из закрытого набора фронтового реестра; пустая
 	// строка = «Авто» (фронт подбирает иконку по названию типа).
-	Icon      string    `json:"icon" db:"icon"`
-	SortOrder int       `json:"sortOrder" db:"sort_order"`
-	CreatedAt time.Time `json:"createdAt" db:"created_at"`
-	UpdatedAt time.Time `json:"updatedAt" db:"updated_at"`
+	Icon string `json:"icon" db:"icon"`
+	// QuantityTracked — тип ведётся в количественном учёте: одинаковые позиции
+	// сливаются, выдача и дефекты недоступны.
+	QuantityTracked bool          `json:"quantityTracked" db:"quantity_tracked"`
+	Unit            EquipmentUnit `json:"unit" db:"unit"`
+	SortOrder       int           `json:"sortOrder" db:"sort_order"`
+	CreatedAt       time.Time     `json:"createdAt" db:"created_at"`
+	UpdatedAt       time.Time     `json:"updatedAt" db:"updated_at"`
 }
 
 type GetEquipmentTypesDTO struct {
@@ -143,8 +235,10 @@ type EquipmentTypeDTO struct {
 	Kind    EquipmentTypeKind `json:"kind" db:"kind" binding:"required,enum"`
 	// Icon пустой допустим (= «Авто»): набор ключей живёт во фронтовом
 	// реестре, бэкенд его не валидирует.
-	Icon      string `json:"icon" db:"icon"`
-	SortOrder int    `json:"sortOrder" db:"sort_order"`
+	Icon            string        `json:"icon" db:"icon"`
+	QuantityTracked bool          `json:"quantityTracked" db:"quantity_tracked"`
+	Unit            EquipmentUnit `json:"unit" db:"unit" binding:"omitempty,enum"`
+	SortOrder       int           `json:"sortOrder" db:"sort_order"`
 }
 
 type DelEquipmentTypeDTO struct {
@@ -168,18 +262,25 @@ type GetEquipmentShopsDTO struct {
 
 // Equipment — единица оборудования (или компонент комплекта).
 type Equipment struct {
-	ID              uuid.UUID         `json:"id" db:"id"`
-	RealmID         uuid.UUID         `json:"realmId" db:"realm_id"`
-	TypeID          *uuid.UUID        `json:"typeId" db:"type_id"`
-	TypeName        string            `json:"typeName" db:"type_name"`
-	TypeKind        EquipmentTypeKind `json:"typeKind" db:"type_kind"`
-	TypeIcon        string            `json:"typeIcon" db:"type_icon"`
-	Name            string            `json:"name" db:"name"`
-	Vendor          string            `json:"vendor" db:"vendor"`
-	Model           string            `json:"model" db:"model"`
-	SerialNumber    *string           `json:"serialNumber" db:"serial_number"`
-	InventoryNumber *string           `json:"inventoryNumber" db:"inventory_number"`
-	Specs           json.RawMessage   `json:"specs" db:"specs"`
+	ID       uuid.UUID         `json:"id" db:"id"`
+	RealmID  uuid.UUID         `json:"realmId" db:"realm_id"`
+	TypeID   *uuid.UUID        `json:"typeId" db:"type_id"`
+	TypeName string            `json:"typeName" db:"type_name"`
+	TypeKind EquipmentTypeKind `json:"typeKind" db:"type_kind"`
+	TypeIcon string            `json:"typeIcon" db:"type_icon"`
+	// QuantityTracked/QuantityMilli — количественный учёт. QuantityMilli хранит
+	// тысячные, Quantity — его человекочитаемая форма для JSON (выставляется
+	// репозиторием после сканирования).
+	QuantityTracked bool            `json:"quantityTracked" db:"quantity_tracked"`
+	QuantityMilli   int64           `json:"-" db:"quantity_milli"`
+	Quantity        string          `json:"quantity" db:"-"`
+	Unit            EquipmentUnit   `json:"unit" db:"unit"`
+	Name            string          `json:"name" db:"name"`
+	Vendor          string          `json:"vendor" db:"vendor"`
+	Model           string          `json:"model" db:"model"`
+	SerialNumber    *string         `json:"serialNumber" db:"serial_number"`
+	InventoryNumber *string         `json:"inventoryNumber" db:"inventory_number"`
+	Specs           json.RawMessage `json:"specs" db:"specs"`
 	// Shop/OrderNumber — где и по какому заказу куплена единица. Реквизиты
 	// закупки, отдельные колонки (см. миграцию equipment_shop_order).
 	Shop           *string         `json:"shop" db:"shop"`
@@ -310,7 +411,8 @@ type EquipmentStats struct {
 	Units int `json:"units"`
 	// Kits — число логических комплектов (is_kit).
 	Kits int `json:"kits"`
-	// StockParts — комплектующие/расходники на складе (status = in_stock).
+	// StockParts — запас на складе: обычные карточки комплектующих/расходников
+	// по одной, количественные расходники и периферия — по остатку в целых единицах.
 	StockParts int `json:"stockParts"`
 }
 
@@ -670,6 +772,105 @@ type WriteOffEquipmentDTO struct {
 	RealmID uuid.UUID `json:"realmId"`
 	Comment string    `json:"comment"`
 	Actor   *Actor    `json:"-"`
+}
+
+// CreateQuantityEquipmentDTO — тело POST /equipment/quantity. Одинаковая
+// позиция не создаёт новую карточку: количество добавляется к существующей.
+// Остальные реквизиты при слитии игнорируются.
+type CreateQuantityEquipmentDTO struct {
+	RealmID        uuid.UUID       `json:"realmId"`
+	TypeID         *uuid.UUID      `json:"typeId" binding:"required"`
+	Name           string          `json:"name" binding:"required"`
+	Vendor         string          `json:"vendor"`
+	Model          string          `json:"model"`
+	Specs          json.RawMessage `json:"specs"`
+	Shop           *string         `json:"shop"`
+	OrderNumber    *string         `json:"orderNumber"`
+	SiteID         *uuid.UUID      `json:"siteId"`
+	LocationID     *uuid.UUID      `json:"locationId"`
+	PurchaseDate   *string         `json:"purchaseDate"`
+	CommissionedAt *string         `json:"commissionedAt"`
+	WarrantyUntil  *string         `json:"warrantyUntil"`
+	Notes          string          `json:"notes"`
+	Quantity       string          `json:"quantity" binding:"required"`
+	Actor          *Actor          `json:"-"`
+}
+
+func (d *CreateQuantityEquipmentDTO) ToEquipmentDTO() *EquipmentDTO {
+	return &EquipmentDTO{
+		RealmID: d.RealmID, TypeID: d.TypeID, Name: d.Name, Vendor: d.Vendor, Model: d.Model,
+		Specs: d.Specs, Shop: d.Shop, OrderNumber: d.OrderNumber, SiteID: d.SiteID,
+		LocationID: d.LocationID, PurchaseDate: d.PurchaseDate, CommissionedAt: d.CommissionedAt,
+		WarrantyUntil: d.WarrantyUntil, Notes: d.Notes, Status: EquipmentStatusInStock, Actor: d.Actor,
+	}
+}
+
+// QuantityCreateResult — ответ создания количественной позиции. Merged=true
+// означает, что новая карточка не создана, количество прибавлено к найденной.
+type QuantityCreateResult struct {
+	Equipment *Equipment `json:"equipment"`
+	Merged    bool       `json:"merged"`
+	// QuantityBefore — остаток до операции в режиме «установить остаток»;
+	// наружу не уходит, нужен отчёту импорта (было → стало).
+	QuantityBefore string `json:"-"`
+}
+
+// AddQuantityDTO — приход на существующую количественную карточку.
+type AddQuantityDTO struct {
+	ID       uuid.UUID `json:"id"`
+	RealmID  uuid.UUID `json:"realmId"`
+	Quantity string    `json:"quantity" binding:"required"`
+	Reason   string    `json:"reason"`
+	Actor    *Actor    `json:"-"`
+}
+
+// WriteOffQuantityDTO — списание количества. Причина обязательна: именно она
+// заменяет проверку начальника области, которая есть у физического списания.
+type WriteOffQuantityDTO struct {
+	ID       uuid.UUID `json:"id"`
+	RealmID  uuid.UUID `json:"realmId"`
+	Quantity string    `json:"quantity" binding:"required"`
+	Reason   string    `json:"reason" binding:"required"`
+	Actor    *Actor    `json:"-"`
+}
+
+// EquipmentStockMovement — строка журнала прихода/списания количества.
+// QuantityAfter — остаток сразу после операции (для сверки с карточкой).
+type EquipmentStockMovement struct {
+	ID            uuid.UUID                  `json:"id" db:"id"`
+	RealmID       uuid.UUID                  `json:"-" db:"realm_id"`
+	EquipmentID   uuid.UUID                  `json:"equipmentId" db:"equipment_id"`
+	MovementType  EquipmentStockMovementType `json:"movementType" db:"movement_type"`
+	Quantity      string                     `json:"quantity" db:"-"`
+	QuantityMilli int64                      `json:"-" db:"quantity_milli"`
+	QuantityAfter string                     `json:"quantityAfter" db:"-"`
+	AfterMilli    int64                      `json:"-" db:"quantity_after_milli"`
+	Reason        string                     `json:"reason" db:"reason"`
+	CreatedBy     *uuid.UUID                 `json:"createdBy" db:"created_by"`
+	UserName      string                     `json:"userName" db:"user_name"`
+	CreatedAt     time.Time                  `json:"createdAt" db:"created_at"`
+}
+
+// EquipmentStockMovementType — направление движения количества.
+type EquipmentStockMovementType string
+
+const (
+	EquipmentMovementIncome     EquipmentStockMovementType = "income"
+	EquipmentMovementWriteOff   EquipmentStockMovementType = "write_off"
+	EquipmentMovementAdjustment EquipmentStockMovementType = "adjustment"
+)
+
+func (m EquipmentStockMovementType) IsValid() bool {
+	return m == EquipmentMovementIncome || m == EquipmentMovementWriteOff || m == EquipmentMovementAdjustment
+}
+
+// EquipmentStock — ответ GET /equipment/:id/stock. Отдельный DTO: партии и
+// движения нельзя положить в models.Equipment (его читает RowToStructByName).
+type EquipmentStock struct {
+	EquipmentID uuid.UUID                 `json:"equipmentId"`
+	Quantity    string                    `json:"quantity"`
+	Unit        EquipmentUnit             `json:"unit"`
+	Movements   []*EquipmentStockMovement `json:"movements"`
 }
 
 // ComponentOpItem — элемент операции с составом комплекта.

@@ -175,6 +175,16 @@ type Equipment interface {
 	AddDefect(ctx context.Context, dto *models.AddDefectDTO) (*models.Equipment, error)
 	// WriteOff списывает дефектную единицу (только начальник области).
 	WriteOff(ctx context.Context, dto *models.WriteOffEquipmentDTO) (*models.Equipment, error)
+	// CreateQuantity создаёт или сливает количественную позицию.
+	CreateQuantity(ctx context.Context, dto *models.CreateQuantityEquipmentDTO) (*models.QuantityCreateResult, error)
+	// ApplyQuantity создаёт/сливает позицию в заданном режиме (приход/остаток).
+	ApplyQuantity(ctx context.Context, dto *models.EquipmentDTO, quantity string, mode QuantityMode) (*models.QuantityCreateResult, error)
+	// AddQuantity добавляет количество к существующей позиции.
+	AddQuantity(ctx context.Context, dto *models.AddQuantityDTO) (*models.Equipment, error)
+	// WriteOffQuantity списывает количество с обязательной причиной.
+	WriteOffQuantity(ctx context.Context, dto *models.WriteOffQuantityDTO) (*models.Equipment, error)
+	// GetStock возвращает остаток и журнал движений позиции.
+	GetStock(ctx context.Context, realmID, id uuid.UUID) (*models.EquipmentStock, error)
 	// GetAssignmentHistory возвращает историю выдач единицы.
 	GetAssignmentHistory(ctx context.Context, realmID, equipmentID uuid.UUID) ([]*models.EquipmentAssignment, error)
 	// GetEvents возвращает журнал событий единицы.
@@ -320,6 +330,17 @@ func (s *EquipmentService) prepareCreate(ctx context.Context, dto *models.Create
 	} else if eq.TypeID == nil {
 		return nil, models.ErrInvalidInput
 	}
+	// Количественные типы создаются только через CreateQuantity: обычная
+	// единица получила бы quantity_tracked=false и обошла бы ключ слития.
+	if eq.TypeID != nil {
+		typeItem, err := s.repo.GetTypeByID(ctx, &models.GetEquipmentTypeByIdDTO{ID: *eq.TypeID, RealmID: eq.RealmID})
+		if err != nil {
+			return nil, fmt.Errorf("failed to get equipment type. error: %w", err)
+		}
+		if typeItem.QuantityTracked {
+			return nil, models.ErrEquipmentQuantityMode
+		}
+	}
 
 	if len(dto.Components) > 0 && !eq.IsKit {
 		return nil, models.ErrEquipmentNotKit
@@ -432,6 +453,36 @@ func (s *EquipmentService) prepareUpdate(ctx context.Context, dto *models.Equipm
 	// isKit=true, наоборот, осталась бы без типа.
 	eq.IsKit = previous.IsKit
 
+	// Количественная позиция — не физическая единица: тип менять нельзя (иначе
+	// денормализованный quantity_tracked разойдётся со справочником), дер-
+	// жателя и номеров у неё нет, а статус управляется остатком. Ключевые поля
+	// (название, вендор, модель, место) менять можно, но только если результат
+	// не совпадёт с другой позицией — автослитие двух существующих карточек не
+	// делается.
+	if previous.QuantityTracked {
+		if eq.TypeID == nil || *eq.TypeID != *previous.TypeID {
+			return nil, nil, models.ErrEquipmentQuantityMode
+		}
+		normalizeQuantityDTO(&eq)
+		eq.HolderUserID, eq.HolderName = nil, nil
+		eq.SerialNumber, eq.InventoryNumber = nil, nil
+		eq.Status = previous.Status
+		conflict, err := s.repo.FindByMergeKey(ctx, nil, eq.RealmID, *eq.ID, mergeKey(&eq))
+		if err != nil {
+			return nil, nil, err
+		}
+		if conflict != nil {
+			return nil, nil, models.ErrEquipmentQuantityDuplicate
+		}
+		if err := s.ensureParentCanBePart(ctx, &eq); err != nil {
+			return nil, nil, err
+		}
+		if err := s.ensureParentCanHost(ctx, &eq); err != nil {
+			return nil, nil, err
+		}
+		return &eq, previous, nil
+	}
+
 	// Выдачу/возврат статус выводится из держателя (in_stock/in_use), а ручные
 	// значения (дефект, списание, ремонт, резерв) правкой не меняются: форма их
 	// не присылает, а API не должен позволять переписать статус в обход UI. Так
@@ -487,7 +538,9 @@ func (s *EquipmentService) prepareUpdate(ctx context.Context, dto *models.Equipm
 // изменилось место (площадка/локация). Перемещение отдельной записью — иначе оно
 // было бы видно только в выдаче/возврате.
 func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq *models.EquipmentDTO, previous *models.Equipment) (*models.Equipment, error) {
-	if eq.InventoryNumber == nil {
+	// Количественной позиции не нужен инвентарный номер: она не физическая
+	// единица и не выдаётся: правка полей не должна генерировать номер заново.
+	if eq.InventoryNumber == nil && !previous.QuantityTracked {
 		// Серию берём из состояния до правки: `is_kit` репозиторий не
 		// перезаписывает, то есть комплект комплектом и остаётся, а форма
 		// могла не прислать флаг.
@@ -503,8 +556,10 @@ func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq 
 		return nil, fmt.Errorf("failed to update equipment. error: %w", err)
 	}
 
-	if err := s.createCommissioningPlacementIfNeeded(ctx, tx, updated, eq.Actor); err != nil {
-		return nil, err
+	if !previous.QuantityTracked {
+		if err := s.createCommissioningPlacementIfNeeded(ctx, tx, updated, eq.Actor); err != nil {
+			return nil, err
+		}
 	}
 
 	if !equipmentRelocated(previous, updated) {
