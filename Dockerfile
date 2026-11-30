@@ -1,8 +1,10 @@
 # 1️⃣ Фронтенд
 FROM node:26.13.1-alpine3.24 AS frontend
 WORKDIR /build
-COPY frontend/package.json frontend/yarn.lock ./
-RUN yarn install --frozen-lockfile
+RUN npm install -g corepack && corepack enable
+COPY frontend/package.json frontend/yarn.lock frontend/.yarnrc.yml ./
+COPY frontend/.yarn ./.yarn
+RUN yarn install --immutable
 COPY frontend/ .
 RUN yarn build
 
