@@ -326,7 +326,85 @@ func (s *EquipmentService) resolveAssignmentLabels(ctx context.Context, userID, 
 	return holderName, siteName, nil
 }
 
+// createCommissioningPlacementIfNeeded создаёт начальное размещение для
+// оборудования, введённого в эксплуатацию без личного держателя: дата ввода и
+// место уже заданы, значит единица размещена на площадке. Запись выдачи
+// фиксирует факт ввода в эксплуатацию и даёт историю/возврат через обычный flow.
+// Если открытая выдача уже есть или условий нет — ничего не делает.
+func (s *EquipmentService) createCommissioningPlacementIfNeeded(ctx context.Context, tx repository.Tx, eq *models.Equipment, actor *models.Actor) error {
+	if eq == nil || eq.CommissionedAt == nil || *eq.CommissionedAt == "" {
+		return nil
+	}
+	if eq.HolderUserID != nil || (eq.HolderName != nil && *eq.HolderName != "") {
+		return nil
+	}
+	if placeAbsent(eq.SiteID, eq.LocationID) {
+		return nil
+	}
+	if eq.Status == models.EquipmentStatusWrittenOff || eq.Status == models.EquipmentStatusRepair ||
+		eq.Status == models.EquipmentStatusDefective || eq.Status == models.EquipmentStatusReserved {
+		return nil
+	}
+
+	assignedAt, err := time.Parse("2006-01-02", *eq.CommissionedAt)
+	if err != nil {
+		return nil
+	}
+	if assignedAt.After(time.Now()) {
+		return nil
+	}
+
+	open, err := s.repo.GetOpenAssignment(ctx, eq.ID)
+	if err != nil && !errors.Is(err, models.ErrNotFound) {
+		return fmt.Errorf("failed to get open assignment. error: %w", err)
+	}
+	if err == nil && open != nil {
+		return nil
+	}
+
+	locationName, err := s.resolveLocation(ctx, eq.SiteID, eq.LocationID)
+	if err != nil {
+		return err
+	}
+	_, siteName, err := s.resolveAssignmentLabels(ctx, nil, eq.SiteID)
+	if err != nil {
+		return err
+	}
+
+	assignment := &models.EquipmentAssignment{
+		ID:          uuid.New(),
+		EquipmentID: eq.ID,
+		SiteID:      eq.SiteID,
+		LocationID:  eq.LocationID,
+		AssignedAt:  assignedAt,
+		AssignedBy:  actorID(actor),
+		Comment:     "Ввод в эксплуатацию",
+	}
+	if err := s.repo.CreateAssignment(ctx, tx, assignment); err != nil {
+		return fmt.Errorf("failed to create commissioning assignment. error: %w", err)
+	}
+	if err := s.repo.SetHolderAndStatus(ctx, tx, &models.EquipmentHolderDTO{
+		ID: eq.ID, SiteID: eq.SiteID, LocationID: eq.LocationID, Status: models.EquipmentStatusInUse,
+	}); err != nil {
+		return fmt.Errorf("failed to set commissioning holder. error: %w", err)
+	}
+	if err := s.repo.CreateEvent(ctx, tx, &models.EquipmentEvent{
+		EquipmentID:  eq.ID,
+		EventType:    models.EquipmentEventAssigned,
+		OperationID:  uuid.New(),
+		NewValue:     assignmentJSON(&models.AssignEquipmentDTO{SiteID: eq.SiteID, LocationID: eq.LocationID}, "", siteName, locationName),
+		UserID:       actorID(actor),
+		Comment:      "Ввод в эксплуатацию",
+		AssignmentID: &assignment.ID,
+	}); err != nil {
+		return fmt.Errorf("failed to create commissioning event. error: %w", err)
+	}
+	return nil
+}
+
 // ChangeStatus меняет статус единицы. Списанную единицу менять нельзя.
+// Пара in_stock/in_use не выставляется вручную: она следует из выдачи/возврата/
+// размещения. Для списания есть WriteOff, для дефекта — AddDefect.
 func (s *EquipmentService) ChangeStatus(ctx context.Context, dto *models.ChangeStatusDTO) (*models.Equipment, error) {
 	root, err := s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: dto.ID, RealmID: dto.RealmID})
 	if err != nil {
@@ -334,6 +412,9 @@ func (s *EquipmentService) ChangeStatus(ctx context.Context, dto *models.ChangeS
 	}
 	if root.Status == models.EquipmentStatusWrittenOff {
 		return nil, models.ErrEquipmentWrittenOff
+	}
+	if dto.Status == models.EquipmentStatusInStock || dto.Status == models.EquipmentStatusInUse {
+		return nil, models.ErrInvalidInput
 	}
 
 	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {

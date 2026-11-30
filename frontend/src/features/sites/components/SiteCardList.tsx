@@ -67,6 +67,11 @@ export const SiteCardList = ({ sites, onView, onEdit }: Props) => {
 								{site.isArchived && (
 									<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af', mt: 0.25 }}>В архиве</Typography>
 								)}
+								{site.isHidden && (
+									<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af', mt: 0.25 }}>
+										Только в оборудовании
+									</Typography>
+								)}
 							</Box>
 						</Box>
 

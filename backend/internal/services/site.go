@@ -23,7 +23,7 @@ func NewSiteService(repo repository.Sites, locations repository.SiteLocations) *
 // Sites — интерфейс работы с сайтами.
 type Sites interface {
 	// Get возвращает список сайтов.
-	Get(ctx context.Context) ([]*models.Site, error)
+	Get(ctx context.Context, dto *models.GetSitesDTO) ([]*models.Site, error)
 	// GetByID возвращает сайт по идентификатору.
 	GetByID(ctx context.Context, req *models.GetSiteByIdDTO) (*models.Site, error)
 	// Create создаёт сайт.
@@ -36,7 +36,7 @@ type Sites interface {
 	Delete(ctx context.Context, dto *models.DelSiteDTO) error
 
 	// Расположения площадки.
-	GetAllLocations(ctx context.Context) ([]*models.SiteLocation, error)
+	GetAllLocations(ctx context.Context, includeHidden bool) ([]*models.SiteLocation, error)
 	GetLocations(ctx context.Context, siteID uuid.UUID) ([]*models.SiteLocation, error)
 	CreateLocation(ctx context.Context, dto *models.SiteLocationDTO) error
 	UpdateLocation(ctx context.Context, dto *models.SiteLocationDTO) error
@@ -45,8 +45,8 @@ type Sites interface {
 }
 
 // Get возвращает список сайтов.
-func (s *SiteService) Get(ctx context.Context) ([]*models.Site, error) {
-	data, err := s.repo.Get(ctx)
+func (s *SiteService) Get(ctx context.Context, dto *models.GetSitesDTO) ([]*models.Site, error) {
+	data, err := s.repo.Get(ctx, dto)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get sites. error: %w", err)
 	}
@@ -113,8 +113,8 @@ func (s *SiteService) Delete(ctx context.Context, dto *models.DelSiteDTO) error 
 
 // GetAllLocations возвращает все расположения сразу — для общего селектора
 // места, где площадка и расположение выбраны одним контролом.
-func (s *SiteService) GetAllLocations(ctx context.Context) ([]*models.SiteLocation, error) {
-	data, err := s.locations.GetAll(ctx)
+func (s *SiteService) GetAllLocations(ctx context.Context, includeHidden bool) ([]*models.SiteLocation, error) {
+	data, err := s.locations.GetAll(ctx, includeHidden)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get site locations. error: %w", err)
 	}

@@ -8,10 +8,11 @@ import { API } from '@/app/api'
 const sitesApiSlice = apiSlice.injectEndpoints({
 	overrideExisting: false,
 	endpoints: builder => ({
-		getAllSites: builder.query<{ data: ISite[] }, void>({
-			query: () => ({
+		getAllSites: builder.query<{ data: ISite[] }, { includeHidden?: boolean } | void>({
+			query: arg => ({
 				url: API.sites.base,
 				method: 'GET',
+				params: arg?.includeHidden ? { includeHidden: true } : undefined,
 			}),
 			providesTags: [{ type: 'Sites', id: 'ALL' }],
 			onQueryStarted: async (_arg, api) => {
@@ -41,10 +42,11 @@ const sitesApiSlice = apiSlice.injectEndpoints({
 
 		// Плоский список для селектора «Место»: площадки приходят отдельным
 		// getAllSites, а локации берутся все сразу, без N-запросов на форму.
-		getAllSiteLocations: builder.query<{ data: ISiteLocation[] }, void>({
-			query: () => ({
+		getAllSiteLocations: builder.query<{ data: ISiteLocation[] }, { includeHidden?: boolean } | void>({
+			query: arg => ({
 				url: API.sites.allLocations,
 				method: 'GET',
+				params: arg?.includeHidden ? { includeHidden: true } : undefined,
 			}),
 			providesTags: [{ type: 'SiteLocations', id: 'ALL' }],
 			onQueryStarted: async (_arg, api) => {

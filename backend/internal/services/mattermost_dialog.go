@@ -327,7 +327,7 @@ func (s *MattermostService) HandleDialogOpen(ctx context.Context, input *models.
 		logger.Warn("failed to load categories for dialog", logger.ErrAttr(err))
 	}
 
-	sites, err := s.sites.Get(ctx)
+	sites, err := s.sites.Get(ctx, &models.GetSitesDTO{})
 	if err != nil {
 		logger.Warn("failed to load sites for dialog", logger.ErrAttr(err))
 	}

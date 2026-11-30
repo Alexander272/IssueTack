@@ -49,12 +49,11 @@ export interface IEquipmentShop {
 	createdAt: string
 }
 
-export type EquipmentStatus = 'in_stock' | 'in_use' | 'installed' | 'repair' | 'defective' | 'reserved' | 'written_off'
+export type EquipmentStatus = 'in_stock' | 'in_use' | 'repair' | 'defective' | 'reserved' | 'written_off'
 
 const EQUIPMENT_STATUS_MAP: Record<EquipmentStatus, { label: string; color: string }> = {
 	in_stock: { label: 'На складе', color: '#6b7280' },
 	in_use: { label: 'В эксплуатации', color: '#16a34a' },
-	installed: { label: 'Установлено', color: '#0d9488' },
 	repair: { label: 'В ремонте', color: '#ea580c' },
 	defective: { label: 'Дефектное', color: '#ca8a04' },
 	reserved: { label: 'Зарезервировано', color: '#2563eb' },

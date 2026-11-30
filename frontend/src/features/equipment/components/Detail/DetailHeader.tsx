@@ -44,7 +44,7 @@ export const DetailHeader: FC<Props> = ({ unit, onClose }) => {
 	// Дефект заводят только на активной единице и не на комплекте: у комплекта нет
 	// своего состояния, а у уже дефектной/списанной/в ремонте дефект уже есть —
 	// вторая запись «что сломалось» только запутала бы историю.
-	const canAddDefect = !unit.isKit && (unit.status === 'in_stock' || unit.status === 'in_use' || unit.status === 'installed')
+	const canAddDefect = !unit.isKit && (unit.status === 'in_stock' || unit.status === 'in_use')
 	// Списывать можно только дефектную и только начальнику области.
 	const canWriteOff = isRealmAdmin && unit.status === 'defective'
 

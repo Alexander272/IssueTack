@@ -110,6 +110,7 @@ var (
 	ErrSiteLocationHasEquipment       = NewDomainError(errors.New("site location has equipment"), http.StatusConflict, "EQ026", "Нельзя архивировать расположение, пока в нём находится оборудование")
 	ErrSiteHasActiveTickets           = NewDomainError(errors.New("site has active tickets"), http.StatusConflict, "ST001", "Нельзя архивировать площадку, пока к ней привязаны активные заявки")
 	ErrSiteHasEquipment               = NewDomainError(errors.New("site has equipment"), http.StatusConflict, "ST002", "Нельзя архивировать площадку, пока к ней или её расположениям привязано оборудование")
+	ErrSiteHidden                     = NewDomainError(errors.New("site is hidden"), http.StatusBadRequest, "ST003", "Площадка скрыта и недоступна для заявок")
 	// 400 Bad Request
 	ErrInvalidInput          = NewDomainError(errors.New("invalid input data"), http.StatusBadRequest, "BR001", "Переданы некорректные данные")
 	ErrRelatedRecordNotFound = NewDomainError(errors.New("related record not found"), http.StatusBadRequest, "BR002", "Указанный связанный ресурс не существует")

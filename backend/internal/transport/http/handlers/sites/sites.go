@@ -52,7 +52,8 @@ func Register(api *gin.RouterGroup, service services.Sites, middleware *middlewa
 }
 
 func (h *Handler) getAll(c *gin.Context) {
-	data, err := h.service.Get(c)
+	includeHidden := c.Query("includeHidden") == "true"
+	data, err := h.service.Get(c, &models.GetSitesDTO{IncludeHidden: includeHidden})
 	if err != nil {
 		response.SendError(c, err)
 		return
@@ -61,7 +62,8 @@ func (h *Handler) getAll(c *gin.Context) {
 }
 
 func (h *Handler) getAllLocations(c *gin.Context) {
-	data, err := h.service.GetAllLocations(c)
+	includeHidden := c.Query("includeHidden") == "true"
+	data, err := h.service.GetAllLocations(c, includeHidden)
 	if err != nil {
 		response.SendError(c, err)
 		return

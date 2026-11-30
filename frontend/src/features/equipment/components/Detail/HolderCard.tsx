@@ -33,9 +33,9 @@ export const HolderCard: FC<Props> = ({ unit }) => {
 	// «На складе» и зелёное «Доступно» — это про статус in_stock, а не про
 	// отсутствие держателя: в ремонте, дефектная и списанная единицы держателя
 	// тоже не имеют, но на складе не лежат и выдаче не подлежат. Пустой держатель
-	// вне склада — дыра в данных, если единица не установлена на месте.
+	// вне склада — дыра в данных, если единица не размещена на месте.
 	const inStock = unit.status === 'in_stock'
-	const placed = !hasHolder && (unit.status === 'installed' || (unit.status === 'in_use' && Boolean(unit.siteId || unit.locationId)))
+	const placed = !hasHolder && unit.status === 'in_use' && Boolean(unit.siteId || unit.locationId)
 	const vacant = !hasHolder
 	const mountedInside = Boolean(unit.parentId || unit.kitId)
 	// Срок возврата — реквизит открытой выдачи, поэтому показываем его только при

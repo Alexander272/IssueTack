@@ -12,7 +12,7 @@ import { SiteDialog } from '../components/SiteDialog'
 export const SitesView: FC = () => {
 	const { palette } = useTheme()
 
-	const { data } = useGetAllSitesQuery()
+	const { data } = useGetAllSitesQuery({ includeHidden: true })
 	const sites = data?.data ?? []
 
 	const [viewSite, setViewSite] = useState<ISite | null>(null)
@@ -29,7 +29,13 @@ export const SitesView: FC = () => {
 	}
 
 	const openEdit = (site: ISite) => {
-		setEditSite({ id: site.id, name: site.name, address: site.address, isArchived: site.isArchived })
+		setEditSite({
+			id: site.id,
+			name: site.name,
+			address: site.address,
+			isArchived: site.isArchived,
+			isHidden: site.isHidden,
+		})
 		setDialogOpen(true)
 	}
 

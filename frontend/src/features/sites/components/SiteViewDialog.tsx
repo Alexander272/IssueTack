@@ -59,6 +59,11 @@ export const SiteViewDialog: FC<Props> = ({ site, onClose, onEdit }) => {
 						<Typography variant='h5' sx={{ fontWeight: 'bold' }}>
 							{site.name}
 						</Typography>
+						{site.isHidden && (
+							<Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>
+								Только в оборудовании
+							</Typography>
+						)}
 					</Box>
 				</Box>
 
@@ -119,7 +124,15 @@ export const SiteViewDialog: FC<Props> = ({ site, onClose, onEdit }) => {
 					Закрыть
 				</Button>
 				<Button
-					onClick={() => onEdit({ id: site.id, name: site.name, address: site.address, isArchived: site.isArchived })}
+					onClick={() =>
+						onEdit({
+							id: site.id,
+							name: site.name,
+							address: site.address,
+							isArchived: site.isArchived,
+							isHidden: site.isHidden,
+						})
+					}
 					variant='contained'
 					sx={{ textTransform: 'none', px: 3 }}
 				>

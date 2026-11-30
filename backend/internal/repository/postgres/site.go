@@ -21,7 +21,7 @@ func NewSiteRepo(db *pgxpool.Pool) *SiteRepo {
 
 type Sites interface {
 	GetByID(ctx context.Context, req *models.GetSiteByIdDTO) (*models.Site, error)
-	Get(ctx context.Context) ([]*models.Site, error)
+	Get(ctx context.Context, dto *models.GetSitesDTO) ([]*models.Site, error)
 	Create(ctx context.Context, dto *models.SiteDTO) error
 	Update(ctx context.Context, dto *models.SiteDTO) error
 	SetArchived(ctx context.Context, dto *models.ArchiveSiteDTO) error
@@ -33,7 +33,7 @@ type Sites interface {
 }
 
 func (r *SiteRepo) GetByID(ctx context.Context, req *models.GetSiteByIdDTO) (*models.Site, error) {
-	query := fmt.Sprintf(`SELECT s.id, s.name, s.address, s.is_archived,
+	query := fmt.Sprintf(`SELECT s.id, s.name, s.address, s.is_archived, s.is_hidden,
 		(SELECT COUNT(*) FROM %s sl WHERE sl.site_id = s.id AND NOT sl.is_archived) AS locations_count,
 		s.created_at, s.updated_at
 		FROM %s s WHERE s.id = $1`,
@@ -46,6 +46,7 @@ func (r *SiteRepo) GetByID(ctx context.Context, req *models.GetSiteByIdDTO) (*mo
 		&site.Name,
 		&site.Address,
 		&site.IsArchived,
+		&site.IsHidden,
 		&site.LocationsCount,
 		&site.CreatedAt,
 		&site.UpdatedAt,
@@ -56,12 +57,17 @@ func (r *SiteRepo) GetByID(ctx context.Context, req *models.GetSiteByIdDTO) (*mo
 	return site, nil
 }
 
-func (r *SiteRepo) Get(ctx context.Context) ([]*models.Site, error) {
-	query := fmt.Sprintf(`SELECT s.id, s.name, s.address, s.is_archived,
+func (r *SiteRepo) Get(ctx context.Context, dto *models.GetSitesDTO) ([]*models.Site, error) {
+	where := ""
+	if dto == nil || !dto.IncludeHidden {
+		where = "WHERE NOT s.is_hidden"
+	}
+
+	query := fmt.Sprintf(`SELECT s.id, s.name, s.address, s.is_archived, s.is_hidden,
 		(SELECT COUNT(*) FROM %s sl WHERE sl.site_id = s.id AND NOT sl.is_archived) AS locations_count,
 		s.created_at, s.updated_at
-		FROM %s s ORDER BY s.name`,
-		Tables.SiteLocations, Tables.Sites,
+		FROM %s s %s ORDER BY s.name`,
+		Tables.SiteLocations, Tables.Sites, where,
 	)
 
 	data := []*models.Site{}
@@ -73,7 +79,7 @@ func (r *SiteRepo) Get(ctx context.Context) ([]*models.Site, error) {
 
 	for rows.Next() {
 		item := &models.Site{}
-		if err := rows.Scan(&item.ID, &item.Name, &item.Address, &item.IsArchived, &item.LocationsCount, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Address, &item.IsArchived, &item.IsHidden, &item.LocationsCount, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, MapError(fmt.Errorf("scan row error: %w", err))
 		}
 		data = append(data, item)
@@ -86,10 +92,10 @@ func (r *SiteRepo) Get(ctx context.Context) ([]*models.Site, error) {
 }
 
 func (r *SiteRepo) Create(ctx context.Context, dto *models.SiteDTO) error {
-	query := fmt.Sprintf(`INSERT INTO %s (id, name, address) VALUES ($1, $2, $3)`, Tables.Sites)
+	query := fmt.Sprintf(`INSERT INTO %s (id, name, address, is_hidden) VALUES ($1, $2, $3, $4)`, Tables.Sites)
 	dto.ID = uuid.New()
 
-	_, err := r.db.Exec(ctx, query, dto.ID, dto.Name, dto.Address)
+	_, err := r.db.Exec(ctx, query, dto.ID, dto.Name, dto.Address, dto.IsHidden)
 	if err != nil {
 		return MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -97,9 +103,9 @@ func (r *SiteRepo) Create(ctx context.Context, dto *models.SiteDTO) error {
 }
 
 func (r *SiteRepo) Update(ctx context.Context, dto *models.SiteDTO) error {
-	query := fmt.Sprintf(`UPDATE %s SET name=$2, address=$3 WHERE id=$1`, Tables.Sites)
+	query := fmt.Sprintf(`UPDATE %s SET name=$2, address=$3, is_hidden=$4 WHERE id=$1`, Tables.Sites)
 
-	_, err := r.db.Exec(ctx, query, dto.ID, dto.Name, dto.Address)
+	_, err := r.db.Exec(ctx, query, dto.ID, dto.Name, dto.Address, dto.IsHidden)
 	if err != nil {
 		return MapError(fmt.Errorf("failed to execute query: %w", err))
 	}

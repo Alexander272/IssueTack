@@ -23,7 +23,8 @@ func NewSiteLocationRepo(db *pgxpool.Pool) *SiteLocationRepo {
 type SiteLocations interface {
 	// GetAll — плоский список активных расположений для общего селектора места:
 	// формы больше не тянут локации по одной на каждую площадку.
-	GetAll(ctx context.Context) ([]*models.SiteLocation, error)
+	// includeHidden=true возвращает и локации скрытых площадок (нужно оборудованию).
+	GetAll(ctx context.Context, includeHidden bool) ([]*models.SiteLocation, error)
 	GetBySite(ctx context.Context, siteID uuid.UUID, includeArchived bool) ([]*models.SiteLocation, error)
 	GetByID(ctx context.Context, req *models.GetSiteLocationDTO) (*models.SiteLocation, error)
 	GetByName(ctx context.Context, siteID uuid.UUID, name string) (*models.SiteLocation, error)
@@ -42,13 +43,18 @@ type SiteLocations interface {
 	HasEquipment(ctx context.Context, id uuid.UUID) (bool, error)
 }
 
-func (r *SiteLocationRepo) GetAll(ctx context.Context) ([]*models.SiteLocation, error) {
+func (r *SiteLocationRepo) GetAll(ctx context.Context, includeHidden bool) ([]*models.SiteLocation, error) {
 	// Порядок по площадке и названию нужен фронту: Autocomplete группирует
 	// только соседние варианты с одинаковой группой, поэтому локации одной
 	// площадки должны идти подряд. Архивные расположения и расположения
-	// архивных площадок не участвуют в выборе места.
+	// архивных площадок не участвуют в выборе места. Скрытые площадки по
+	// умолчанию не возвращаются — они видны только в оборудовании.
+	hiddenClause := ""
+	if !includeHidden {
+		hiddenClause = " AND NOT s.is_hidden"
+	}
 	query := fmt.Sprintf(`SELECT sl.id, sl.site_id, sl.name, sl.is_archived, sl.created_at, sl.updated_at FROM %s sl
-		JOIN %s s ON s.id = sl.site_id WHERE NOT sl.is_archived AND NOT s.is_archived ORDER BY s.name, sl.name`, Tables.SiteLocations, Tables.Sites)
+		JOIN %s s ON s.id = sl.site_id WHERE NOT sl.is_archived AND NOT s.is_archived%s ORDER BY s.name, sl.name`, Tables.SiteLocations, Tables.Sites, hiddenClause)
 
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {

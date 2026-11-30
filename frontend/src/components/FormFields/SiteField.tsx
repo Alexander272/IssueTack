@@ -1,10 +1,10 @@
 import { type FC } from 'react'
 import { Autocomplete, Box, TextField, Typography } from '@mui/material'
-import { Controller, useFormContext } from 'react-hook-form'
+import { Controller, useFormContext, useWatch } from 'react-hook-form'
 
 import { useGetAllSitesQuery } from '@/features/sites/sitesApiSlice'
 
-type SiteOption = { id: string; name: string; address?: string }
+type SiteOption = { id: string; name: string; address?: string; isHidden?: boolean }
 
 type Props = {
 	name: string
@@ -13,8 +13,13 @@ type Props = {
 
 export const SiteField: FC<Props> = ({ name, rules }) => {
 	const { control } = useFormContext()
-	const { data: sitesData } = useGetAllSitesQuery()
-	const sites = (sitesData?.data ?? []).filter(s => !s.isArchived) as SiteOption[]
+	const currentValue = useWatch({ control, name })
+	// Скрытые площадки не предлагаются для заявок, но уже выбранную (напр. в старой
+	// заявке) оставляем, чтобы её не потерять при редактировании.
+	const { data: sitesData } = useGetAllSitesQuery({ includeHidden: true })
+	const sites = (sitesData?.data ?? []).filter(
+		s => !s.isArchived && (!s.isHidden || s.id === currentValue)
+	) as SiteOption[]
 
 	return (
 		<Controller

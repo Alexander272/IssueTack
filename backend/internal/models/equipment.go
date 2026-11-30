@@ -15,7 +15,6 @@ type EquipmentStatus string
 const (
 	EquipmentStatusInStock    EquipmentStatus = "in_stock"
 	EquipmentStatusInUse      EquipmentStatus = "in_use"
-	EquipmentStatusInstalled  EquipmentStatus = "installed"
 	EquipmentStatusRepair     EquipmentStatus = "repair"
 	EquipmentStatusDefective  EquipmentStatus = "defective"
 	EquipmentStatusReserved   EquipmentStatus = "reserved"
@@ -25,7 +24,7 @@ const (
 // IsValid проверяет, что статус принадлежит перечислению (для enum-валидатора).
 func (s EquipmentStatus) IsValid() bool {
 	switch s {
-	case EquipmentStatusInStock, EquipmentStatusInUse, EquipmentStatusInstalled,
+	case EquipmentStatusInStock, EquipmentStatusInUse,
 		EquipmentStatusRepair, EquipmentStatusDefective, EquipmentStatusReserved, EquipmentStatusWrittenOff:
 		return true
 	}

@@ -3,6 +3,7 @@ export interface ISite {
 	name: string
 	address: string
 	isArchived: boolean
+	isHidden: boolean
 	locationsCount: number
 	createdAt: string
 	updatedAt: string
@@ -13,6 +14,7 @@ export interface ISiteDTO {
 	name: string
 	address: string
 	isArchived?: boolean
+	isHidden?: boolean
 }
 
 // Расположение внутри площадки (комната, стеллаж, склад). Заводится и правится

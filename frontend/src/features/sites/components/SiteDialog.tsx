@@ -6,7 +6,9 @@ import {
 	DialogActions,
 	DialogContent,
 	DialogTitle,
+	FormControlLabel,
 	IconButton,
+	Switch,
 	TextField,
 	Typography,
 } from '@mui/material'
@@ -37,7 +39,7 @@ export const SiteDialog: FC<Props> = ({ site, open, onClose }) => {
 	const [archiveSite, { isLoading: isArchiving }] = useArchiveSiteMutation()
 
 	const { control, handleSubmit, formState } = useForm<ISiteDTO>({
-		values: site ?? { id: null, name: '', address: '' },
+		values: site ?? { id: null, name: '', address: '', isHidden: false },
 		mode: 'onTouched',
 	})
 
@@ -148,6 +150,27 @@ export const SiteDialog: FC<Props> = ({ site, open, onClose }) => {
 									)}
 								/>
 							</Box>
+
+							<Controller
+								control={control}
+								name='isHidden'
+								render={({ field }) => (
+									<FormControlLabel
+										control={<Switch checked={Boolean(field.value)} onChange={field.onChange} />}
+										label={
+											<Box>
+												<Typography sx={{ fontSize: '0.875rem', fontWeight: 500 }}>
+													Скрытая площадка
+												</Typography>
+												<Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
+													Видна только в оборудовании, не предлагается в заявках
+												</Typography>
+											</Box>
+										}
+										sx={{ alignItems: 'flex-start', ml: 0, gap: 1 }}
+									/>
+								)}
+							/>
 
 							{isEdit && site?.id && (
 								<SiteLocationsSection siteId={site.id} disabled={isLoading} />

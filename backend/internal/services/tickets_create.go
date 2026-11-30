@@ -164,6 +164,16 @@ func (s *TicketService) Create(ctx context.Context, dto *models.TicketDTO) error
 		return fmt.Errorf("auto-assign: %w", err)
 	}
 
+	if dto.SiteID != uuid.Nil {
+		site, err := s.sites.GetByID(ctx, &models.GetSiteByIdDTO{ID: dto.SiteID})
+		if err != nil {
+			return fmt.Errorf("failed to get site: %w", err)
+		}
+		if site.IsHidden {
+			return models.ErrSiteHidden
+		}
+	}
+
 	canSetDueDate := false
 	isExecutor := false
 

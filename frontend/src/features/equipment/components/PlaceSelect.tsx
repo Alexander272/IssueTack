@@ -13,8 +13,16 @@ export type PlaceValue = {
 }
 
 type PlaceOption =
-	| { kind: 'site'; key: string; siteId: string; siteName: string }
-	| { kind: 'location'; key: string; siteId: string; siteName: string; locationId: string; locationName: string }
+	| { kind: 'site'; key: string; siteId: string; siteName: string; isHidden: boolean }
+	| {
+			kind: 'location'
+			key: string
+			siteId: string
+			siteName: string
+			isHidden: boolean
+			locationId: string
+			locationName: string
+	  }
 
 type Props = {
 	value: PlaceValue
@@ -88,8 +96,8 @@ export const PlaceSelect: FC<Props> = ({
 	error = false,
 	disabled = false,
 }) => {
-	const { data: sitesData, isLoading: sitesLoading } = useGetAllSitesQuery()
-	const { data: locationsData, isLoading: locationsLoading } = useGetAllSiteLocationsQuery()
+	const { data: sitesData, isLoading: sitesLoading } = useGetAllSitesQuery({ includeHidden: true })
+	const { data: locationsData, isLoading: locationsLoading } = useGetAllSiteLocationsQuery({ includeHidden: true })
 	const options = useMemo<PlaceOption[]>(() => {
 		const sites = (sitesData?.data ?? []).filter(site => !site.isArchived)
 		const locations = locationsData?.data ?? []
@@ -102,13 +110,20 @@ export const PlaceSelect: FC<Props> = ({
 
 		const result: PlaceOption[] = []
 		for (const site of [...sites].sort((a, b) => byName(a.name, b.name))) {
-			result.push({ kind: 'site', key: `site:${site.id}`, siteId: site.id, siteName: site.name })
+			result.push({
+				kind: 'site',
+				key: `site:${site.id}`,
+				siteId: site.id,
+				siteName: site.name,
+				isHidden: site.isHidden,
+			})
 			for (const location of (bySite.get(site.id) ?? []).sort((a, b) => byName(a.name, b.name))) {
 				result.push({
 					kind: 'location',
 					key: `location:${location.id}`,
 					siteId: site.id,
 					siteName: site.name,
+					isHidden: site.isHidden,
 					locationId: location.id,
 					locationName: location.name,
 				})
@@ -173,6 +188,14 @@ export const PlaceSelect: FC<Props> = ({
 								>
 									{option.siteName}
 								</Typography>
+								{option.isHidden && (
+									<Typography
+										component='span'
+										sx={{ fontSize: '0.6875rem', color: 'text.disabled', flexShrink: 0 }}
+									>
+										только оборудование
+									</Typography>
+								)}
 							</Box>
 						</Box>
 					)

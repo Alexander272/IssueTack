@@ -11,6 +11,8 @@ type Site struct {
 	Name           string    `json:"name" db:"name"`
 	Address        string    `json:"address" db:"address"`
 	IsArchived     bool      `json:"isArchived" db:"is_archived"`
+	// IsHidden — площадка видна только в оборудовании и не предлагается в заявках.
+	IsHidden       bool      `json:"isHidden" db:"is_hidden"`
 	LocationsCount int       `json:"locationsCount" db:"locations_count"`
 	CreatedAt      time.Time `json:"createdAt" db:"created_at"`
 	UpdatedAt      time.Time `json:"updatedAt" db:"updated_at"`
@@ -25,14 +27,18 @@ type GetSiteByIdDTO struct {
 	ID uuid.UUID `json:"id" db:"id"`
 }
 
-// GetSitesDTO — заготовка под будущие фильтры списка площадок; пока пустой,
-// поэтому в вызовы репозитория/сервиса не передаётся.
-type GetSitesDTO struct{}
+// GetSitesDTO — фильтры списка площадок.
+type GetSitesDTO struct {
+	// IncludeHidden — вернуть и скрытые площадки. По умолчанию скрытые площадки
+	// не возвращаются: они видны только в оборудовании, не в заявках.
+	IncludeHidden bool `json:"-" db:"-"`
+}
 
 type SiteDTO struct {
-	ID      uuid.UUID `json:"id" db:"id"`
-	Name    string    `json:"name" db:"name"`
-	Address string    `json:"address" db:"address"`
+	ID       uuid.UUID `json:"id" db:"id"`
+	Name     string    `json:"name" db:"name"`
+	Address  string    `json:"address" db:"address"`
+	IsHidden bool      `json:"isHidden" db:"is_hidden"`
 }
 
 type DelSiteDTO struct {

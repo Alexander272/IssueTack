@@ -13,7 +13,7 @@ import {
 	useTheme,
 } from '@mui/material'
 import { CheckIcon, Trash2Icon, WarehouseIcon, XIcon } from 'lucide-mui'
-import { FormProvider } from 'react-hook-form'
+import { FormProvider, useWatch } from 'react-hook-form'
 
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 import type { IEquipment } from '../../types/equipment'
@@ -45,6 +45,11 @@ export const EquipmentDialog: FC<Props> = ({ open, onClose, unit, onDeleted }) =
 		saveHandler,
 		handleDelete,
 	} = useEquipmentDialog({ unit, onClose, onDeleted })
+	const [commissionedAt, siteId, locationId] = useWatch({
+		control: form.control,
+		name: ['commissionedAt', 'siteId', 'locationId'],
+	})
+	const willBeCommissioned = Boolean(commissionedAt && (siteId || locationId))
 
 	return (
 		<Dialog
@@ -78,7 +83,11 @@ export const EquipmentDialog: FC<Props> = ({ open, onClose, unit, onDeleted }) =
 						{isEdit ? 'Редактирование оборудования' : 'Новое оборудование'}
 					</Typography>
 					<Typography variant='caption' sx={{ color: 'text.secondary' }}>
-						{isEdit ? 'Обновите данные единицы' : 'Оборудование будет добавлено на склад'}
+						{isEdit
+							? 'Обновите данные единицы'
+							: willBeCommissioned
+								? 'Оборудование будет введено в эксплуатацию'
+								: 'Оборудование будет добавлено на склад'}
 					</Typography>
 				</Stack>
 				<IconButton onClick={onClose} sx={{ color: 'text.secondary' }}>
@@ -124,8 +133,14 @@ export const EquipmentDialog: FC<Props> = ({ open, onClose, unit, onDeleted }) =
 							)
 						) : (
 							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
-								<WarehouseIcon sx={{ fontSize: 16, color: 'primary.main' }} />
-								<Typography variant='body2'>Будет добавлено на склад</Typography>
+								{willBeCommissioned ? (
+									<CheckIcon sx={{ fontSize: 16, color: 'success.main' }} />
+								) : (
+									<WarehouseIcon sx={{ fontSize: 16, color: 'primary.main' }} />
+								)}
+								<Typography variant='body2'>
+									{willBeCommissioned ? 'Будет введено в эксплуатацию' : 'Будет добавлено на склад'}
+								</Typography>
 							</Box>
 						)}
 

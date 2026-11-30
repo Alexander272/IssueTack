@@ -50,11 +50,11 @@ func (f *fakeCategoriesSvc) GetByID(ctx context.Context, req *models.GetCategory
 
 type fakeSitesSvc struct {
 	Sites
-	get func(ctx context.Context) ([]*models.Site, error)
+	get func(ctx context.Context, dto *models.GetSitesDTO) ([]*models.Site, error)
 }
 
-func (f *fakeSitesSvc) Get(ctx context.Context) ([]*models.Site, error) {
-	return f.get(ctx)
+func (f *fakeSitesSvc) Get(ctx context.Context, dto *models.GetSitesDTO) ([]*models.Site, error) {
+	return f.get(ctx, dto)
 }
 
 type fakeGroupsSvc struct {
@@ -300,7 +300,7 @@ func TestPluginContext_HappyPath(t *testing.T) {
 		assert.Equal(t, realmID, req.RealmID)
 		return []*models.Category{{ID: categoryID, Name: "Категория"}}, nil
 	}}
-	sites := &fakeSitesSvc{get: func(_ context.Context) ([]*models.Site, error) {
+	sites := &fakeSitesSvc{get: func(_ context.Context, _ *models.GetSitesDTO) ([]*models.Site, error) {
 		return []*models.Site{{ID: siteID, Name: "Площадка"}}, nil
 	}}
 	groups := &fakeGroupsSvc{get: func(_ context.Context, _ *models.GetGroupsDTO) ([]*models.Group, error) {
@@ -366,7 +366,7 @@ func TestPluginContext_KnownUser_NoWrite(t *testing.T) {
 	categories := &fakeCategoriesSvc{get: func(_ context.Context, _ *models.GetCategoriesDTO) ([]*models.Category, error) {
 		return nil, nil
 	}}
-	sites := &fakeSitesSvc{get: func(_ context.Context) ([]*models.Site, error) {
+	sites := &fakeSitesSvc{get: func(_ context.Context, _ *models.GetSitesDTO) ([]*models.Site, error) {
 		return []*models.Site{{ID: siteID}}, nil
 	}}
 	groups := &fakeGroupsSvc{get: func(_ context.Context, _ *models.GetGroupsDTO) ([]*models.Group, error) {
@@ -1161,7 +1161,7 @@ func TestPluginContext_DMWithBot(t *testing.T) {
 		assert.Equal(t, realmID, req.RealmID)
 		return []*models.Category{{ID: categoryID, Name: "Категория"}}, nil
 	}}
-	sites := &fakeSitesSvc{get: func(_ context.Context) ([]*models.Site, error) {
+	sites := &fakeSitesSvc{get: func(_ context.Context, _ *models.GetSitesDTO) ([]*models.Site, error) {
 		return []*models.Site{{ID: siteID, Name: "Площадка"}}, nil
 	}}
 	groups := &fakeGroupsSvc{get: func(_ context.Context, _ *models.GetGroupsDTO) ([]*models.Group, error) {

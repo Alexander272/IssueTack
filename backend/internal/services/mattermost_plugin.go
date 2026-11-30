@@ -576,7 +576,7 @@ func (s *MattermostService) pluginRealmData(ctx context.Context, realmID uuid.UU
 		return "", nil, nil, nil, fmt.Errorf("failed to get categories: %w", err)
 	}
 
-	sites, err := s.sites.Get(ctx)
+	sites, err := s.sites.Get(ctx, &models.GetSitesDTO{})
 	if err != nil {
 		return "", nil, nil, nil, fmt.Errorf("failed to get sites: %w", err)
 	}

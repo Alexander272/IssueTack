@@ -300,6 +300,12 @@ func (s *EquipmentService) prepareCreate(ctx context.Context, dto *models.Create
 	normalizeEquipmentDTO(&eq)
 	applyEquipmentDateCalculation(&eq)
 	deriveHolderStatus(&eq)
+	// Ввод в эксплуатацию на месте без личного держателя: дата ввода + место
+	// означают размещение, а не склад.
+	if eq.Status == models.EquipmentStatusInStock && eq.HolderUserID == nil && (eq.HolderName == nil || *eq.HolderName == "") &&
+		eq.CommissionedAt != nil && *eq.CommissionedAt != "" && (eq.SiteID != nil || eq.LocationID != nil) {
+		eq.Status = models.EquipmentStatusInUse
+	}
 
 	// Расположение — ссылка на справочник площадки: existence и принадлежность
 	// проверяет сервис, БД проверяет только существование FK.
@@ -349,6 +355,10 @@ func (s *EquipmentService) createInTx(ctx context.Context, tx repository.Tx, eq 
 		EquipmentID: created.ID, EventType: models.EquipmentEventCreated, OperationID: uuid.New(),
 		NewValue: equipmentCreatedJSON(created), UserID: actorID(eq.Actor),
 	}); err != nil {
+		return nil, err
+	}
+
+	if err := s.createCommissioningPlacementIfNeeded(ctx, tx, created, eq.Actor); err != nil {
 		return nil, err
 	}
 
@@ -422,6 +432,18 @@ func (s *EquipmentService) prepareUpdate(ctx context.Context, dto *models.Equipm
 	// что если сохранённый статус — ручной, берём его, а не присланный.
 	eq.Status = previous.Status
 	deriveHolderStatus(&eq)
+	// Ввод в эксплуатацию на месте без личного держателя: если открытой выдачи
+	// ещё нет, дата ввода + место означают размещение. При наличии открытой выдачи
+	// (в т.ч. складской после возврата) статус не продвигаем — это защита от
+	// повторной комиссии при обычном редактировании.
+	if eq.Status == models.EquipmentStatusInStock && eq.HolderUserID == nil && (eq.HolderName == nil || *eq.HolderName == "") &&
+		eq.CommissionedAt != nil && *eq.CommissionedAt != "" && (eq.SiteID != nil || eq.LocationID != nil) {
+		if _, err := s.repo.GetOpenAssignment(ctx, *eq.ID); errors.Is(err, models.ErrNotFound) {
+			eq.Status = models.EquipmentStatusInUse
+		} else if err != nil {
+			return nil, nil, fmt.Errorf("failed to get open assignment. error: %w", err)
+		}
+	}
 
 	// У комплекта типа нет — правка формы не должна его ему навязывать.
 	if eq.IsKit {
@@ -473,6 +495,10 @@ func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq 
 	updated, err := s.repo.Update(ctx, tx, eq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update equipment. error: %w", err)
+	}
+
+	if err := s.createCommissioningPlacementIfNeeded(ctx, tx, updated, eq.Actor); err != nil {
+		return nil, err
 	}
 
 	if !equipmentRelocated(previous, updated) {
@@ -645,16 +671,16 @@ func applyEquipmentDateCalculation(dto *models.EquipmentDTO) {
 // deriveHolderStatus выводит пару «на складе»/«в эксплуатации» из держателя и
 // вызывается после normalizeEquipmentDTO (пустой holderName должен стать nil).
 //
-// Эти два статуса — следствие выдачи: Assign/Unassign проставляют их вместе с
-// держателем (SetHolderAndStatus). Форма присылает статус и держателя независимо,
-// и без вывода получалась единица «в эксплуатации» без держателя/места.
+// Эти два статуса — следствие выдачи/размещения: Assign/Unassign проставляют их
+// вместе с держателем (SetHolderAndStatus). Форма присылает статус и держателя
+// независимо, и без вывода получалась единица «в эксплуатации» без держателя/места.
 //
-// Исключение (option 1): in_use без персонального держателя, но с площадкой/локацией
-// — допустимое состояние «установлено/размещено на месте» (сервер, коммутатор и т.п.).
+// in_use без персонального держателя, но с площадкой/локацией — допустимое
+// состояние «размещено/введено в эксплуатацию на месте» (сервер, коммутатор и т.п.).
 // in_stock с площадкой/локацией остаётся складом на площадке.
 //
-// Остальные статусы (установлено, ремонт, дефект, резерв, списание) задаются вручную и
-// от держателя не зависят.
+// Остальные статусы (ремонт, дефект, резерв, списание) задаются отдельными
+// операциями и от держателя не зависят.
 func deriveHolderStatus(dto *models.EquipmentDTO) {
 	if dto.Status != models.EquipmentStatusInStock && dto.Status != models.EquipmentStatusInUse {
 		return

@@ -737,8 +737,8 @@ type MockSitesRepo struct {
 	mock.Mock
 }
 
-func (m *MockSitesRepo) Get(ctx context.Context) ([]*models.Site, error) {
-	args := m.Called(ctx)
+func (m *MockSitesRepo) Get(ctx context.Context, dto *models.GetSitesDTO) ([]*models.Site, error) {
+	args := m.Called(ctx, dto)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -767,8 +767,8 @@ func (m *MockSitesRepo) Delete(ctx context.Context, dto *models.DelSiteDTO) erro
 	args := m.Called(ctx, dto)
 	return args.Error(0)
 }
-func (m *MockSitesRepo) GetAllLocations(ctx context.Context) ([]*models.SiteLocation, error) {
-	args := m.Called(ctx)
+func (m *MockSitesRepo) GetAllLocations(ctx context.Context, includeHidden bool) ([]*models.SiteLocation, error) {
+	args := m.Called(ctx, includeHidden)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

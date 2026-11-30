@@ -107,6 +107,17 @@ func (s *TicketService) updateTicket(
 			dto.OwnerID = &oldTicket.Creator.ID
 		}
 
+		// Скрытая площадка недоступна для заявок: переносить заявку на неё нельзя.
+		if dto.SiteID != uuid.Nil && (oldTicket.Site == nil || dto.SiteID != oldTicket.Site.ID) {
+			site, err := s.sites.GetByID(ctx, &models.GetSiteByIdDTO{ID: dto.SiteID})
+			if err != nil {
+				return fmt.Errorf("failed to get site: %w", err)
+			}
+			if site.IsHidden {
+				return models.ErrSiteHidden
+			}
+		}
+
 		// Скрытие заявки от заказчика и отключение уведомлений ему (ownerMuted) —
 		// действие менеджера группы/начальника области. При снятии явного заказчика
 		// (владелец становится создателем) флаг принудительно сбрасывается.

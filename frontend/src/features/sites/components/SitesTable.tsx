@@ -79,6 +79,9 @@ export const SitesTable: FC<Props> = ({ sites, onView, onEdit }) => {
 										{site.isArchived && (
 											<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af' }}>В архиве</Typography>
 										)}
+										{site.isHidden && (
+											<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af' }}>Только в оборудовании</Typography>
+										)}
 									</Box>
 								</Stack>
 							</TableCell>

@@ -90,7 +90,10 @@ func equipmentSelectBase() string {
 				WHERE a.equipment_id = e.id AND a.unassigned_at IS NULL
 				ORDER BY a.assigned_at DESC LIMIT 1) AS return_due_at,
 			e.location_id, COALESCE(sl.name, '') AS location_name,
-			e.purchase_date::text, e.warranty_until::text, e.notes,
+			e.purchase_date::text, e.commissioned_at::text,
+			e.warranty_duration_value, e.warranty_duration_unit, e.warranty_until::text,
+			e.service_life_duration_value, e.service_life_duration_unit, e.service_life_until::text,
+			e.notes,
 			e.is_kit, e.kit_id, e.created_by, e.created_at, e.updated_at,
 			COALESCE(
 				(SELECT p.name FROM %s p WHERE p.id = e.parent_id),
