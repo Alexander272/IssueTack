@@ -215,7 +215,7 @@ export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose,
 						</Box>
 						<SectionDivider />
 
-						<ToggleField
+						<ToggleField<IEquipmentTypePeriodicTaskDTO>
 							name='autoStartOnFirstAssign'
 							title='Запускать автоматически после выдачи'
 							description={checked =>
@@ -262,7 +262,7 @@ export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose,
 						</Box>
 
 						<SectionDivider />
-						<ToggleField
+						<ToggleField<IEquipmentTypePeriodicTaskDTO>
 							name='enabled'
 							title='Шаблон активен'
 							dimWhenOff

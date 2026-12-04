@@ -16,7 +16,6 @@ type EquipmentEvents interface {
 	GetEvents(ctx context.Context, realmID, equipmentID uuid.UUID, limit, offset int) ([]*models.EquipmentEvent, error)
 }
 
-
 // EquipmentAssignments — выдачи оборудования и связанные напоминания.
 type EquipmentAssignments interface {
 	GetOpenAssignment(ctx context.Context, equipmentID uuid.UUID) (*models.EquipmentAssignment, error)
@@ -27,6 +26,9 @@ type EquipmentAssignments interface {
 	// GetDueReturns возвращает открытые выдачи со сроком возврата не позже now:
 	// по ним cron шлёт напоминание тому, кто выдал.
 	GetDueReturns(ctx context.Context, now time.Time) ([]*models.EquipmentDueReturn, error)
+	// GetReturnDueExpiring возвращает открытые выдачи со сроком возврата не позже
+	// before. По ним планировщик создаёт заявки по правилу return_due_expiring.
+	GetReturnDueExpiring(ctx context.Context, before time.Time) ([]*models.EquipmentDueReturn, error)
 	// GetExpiringServiceLife возвращает единицы, у которых срок эксплуатации истекает
 	// не позже before (и ещё не списан). Используется планировщиком уведомлений/автозадач.
 	GetExpiringServiceLife(ctx context.Context, before time.Time) ([]*models.EquipmentServiceLifeExpiry, error)
@@ -38,7 +40,6 @@ type EquipmentAssignments interface {
 	// GetLastAssignmentForEquipment возвращает последнюю выдачу оборудования.
 	GetLastAssignmentForEquipment(ctx context.Context, equipmentID uuid.UUID) (*models.EquipmentAssignment, error)
 }
-
 
 // ===== Выдачи =====
 
@@ -138,28 +139,28 @@ func (r *EquipmentRepo) GetAssignmentHistory(ctx context.Context, realmID, equip
 	return data, nil
 }
 
-// GetDueReturns возвращает открытые выдачи со сроком возврата не позже now.
-func (r *EquipmentRepo) GetDueReturns(ctx context.Context, now time.Time) ([]*models.EquipmentDueReturn, error) {
-	// Подписи (ФИО держателя/название площадки/название типа) резолвит SQL — как в
-	// assignmentSelectBase: напоминанию не нужны справочники реалма. Выдачи без
-	// автора отбрасываются: напоминание уходит тому, кто выдал, и без него адресата нет.
-	query := fmt.Sprintf(`SELECT a.id, a.equipment_id, e.realm_id, a.assigned_by,
+// dueReturnSelectBase — общая выборка открытых выдач со сроком возврата.
+// Подписи (ФИО держателя/название площадки/название типа) резолвит SQL — как в
+// assignmentSelectBase: ни напоминанию, ни автозадаче не нужны справочники
+// реалма. Площадка и автор единицы нужны автоматической задаче для заявки.
+func dueReturnSelectBase() string {
+	return fmt.Sprintf(`SELECT a.id, a.equipment_id, e.realm_id, a.assigned_by,
 			COALESCE(%s, a.holder_name, '') AS holder_name,
+			a.site_id,
 			COALESCE(s.name, '') AS site_name,
 			e.name, COALESCE(et.name, '') AS type_name, e.inventory_number,
-			a.return_due_at
+			a.return_due_at, e.created_by
 		FROM %s a
 		JOIN %s e ON e.id = a.equipment_id
 		LEFT JOIN %s hu ON hu.id = a.user_id
 		LEFT JOIN %s s ON s.id = a.site_id
-		LEFT JOIN %s et ON et.id = e.type_id
-		WHERE a.unassigned_at IS NULL AND a.return_due_at IS NOT NULL
-			AND a.return_due_at <= $1 AND a.assigned_by IS NOT NULL
-		ORDER BY a.return_due_at`,
+		LEFT JOIN %s et ON et.id = e.type_id`,
 		fullNameSQL("hu"), Tables.EquipmentAssignments, Tables.Equipment,
 		Tables.Users, Tables.Sites, Tables.EquipmentTypes)
+}
 
-	rows, err := r.db.Query(ctx, query, now)
+func (r *EquipmentRepo) queryDueReturns(ctx context.Context, query string, args ...any) ([]*models.EquipmentDueReturn, error) {
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to get due returns: %w", err))
 	}
@@ -168,8 +169,11 @@ func (r *EquipmentRepo) GetDueReturns(ctx context.Context, now time.Time) ([]*mo
 	data := []*models.EquipmentDueReturn{}
 	for rows.Next() {
 		item := &models.EquipmentDueReturn{}
-		if err := rows.Scan(&item.AssignmentID, &item.EquipmentID, &item.RealmID, &item.IssuedBy, &item.HolderName,
-			&item.SiteName, &item.Name, &item.TypeName, &item.InventoryNumber, &item.ReturnDueAt); err != nil {
+		if err := rows.Scan(
+			&item.AssignmentID, &item.EquipmentID, &item.RealmID, &item.IssuedBy,
+			&item.HolderName, &item.SiteID, &item.SiteName, &item.Name, &item.TypeName,
+			&item.InventoryNumber, &item.ReturnDueAt, &item.CreatedBy,
+		); err != nil {
 			return nil, MapError(fmt.Errorf("scan row error: %w", err))
 		}
 		data = append(data, item)
@@ -178,6 +182,26 @@ func (r *EquipmentRepo) GetDueReturns(ctx context.Context, now time.Time) ([]*mo
 		return nil, MapError(fmt.Errorf("rows iteration error: %w", err))
 	}
 	return data, nil
+}
+
+// GetDueReturns возвращает открытые выдачи со сроком возврата не позже now.
+func (r *EquipmentRepo) GetDueReturns(ctx context.Context, now time.Time) ([]*models.EquipmentDueReturn, error) {
+	query := dueReturnSelectBase() + `
+		WHERE a.unassigned_at IS NULL AND a.return_due_at IS NOT NULL
+			AND a.return_due_at <= $1 AND a.assigned_by IS NOT NULL
+		ORDER BY a.return_due_at`
+	return r.queryDueReturns(ctx, query, now)
+}
+
+// GetReturnDueExpiring возвращает открытые выдачи со сроком возврата не позже
+// before — горизонт поиска задаёт планировщик. Правило дополнительно сужает
+// окно своим days_before.
+func (r *EquipmentRepo) GetReturnDueExpiring(ctx context.Context, before time.Time) ([]*models.EquipmentDueReturn, error) {
+	query := dueReturnSelectBase() + `
+		WHERE a.unassigned_at IS NULL AND a.return_due_at IS NOT NULL
+			AND a.return_due_at <= $1 AND a.assigned_by IS NOT NULL
+		ORDER BY a.return_due_at`
+	return r.queryDueReturns(ctx, query, before)
 }
 
 func (r *EquipmentRepo) CreateAssignment(ctx context.Context, tx Tx, a *models.EquipmentAssignment) error {

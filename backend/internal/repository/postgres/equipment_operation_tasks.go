@@ -18,18 +18,18 @@ type EquipmentOperationTasks interface {
 	DeleteOperationTask(ctx context.Context, dto *models.DelEquipmentOperationTaskDTO) error
 }
 
-
 // operationTaskSelectBase — общая выборка правила с подписями справочников.
 // Используется и списком, и чтением по id, чтобы набор колонок не разъезжался.
+// Группа заявки не хранится в правиле: она берётся у категории.
 func operationTaskSelectBase() string {
 	return fmt.Sprintf(`SELECT
 		t.id, t.realm_id, t.name, t.operation, t.action, t.title, t.description,
-		t.category_id, t.group_id, t.priority, t.days_before, t.enabled, t.created_at, t.updated_at,
+		t.category_id, t.priority, t.days_before, t.enabled, t.created_at, t.updated_at,
 		COALESCE(c.name, '') AS category_name,
 		COALESCE(g.name, '') AS group_name
 	FROM %s t
 	LEFT JOIN %s c ON c.id = t.category_id
-	LEFT JOIN %s g ON g.id = t.group_id`,
+	LEFT JOIN %s g ON g.id = c.group_id`,
 		Tables.EquipmentOperationTasks, Tables.Categories, Tables.Groups)
 }
 
@@ -37,7 +37,7 @@ func scanOperationTask(row pgx.Row) (*models.EquipmentOperationTask, error) {
 	var task models.EquipmentOperationTask
 	if err := row.Scan(
 		&task.ID, &task.RealmID, &task.Name, &task.Operation, &task.Action,
-		&task.Title, &task.Description, &task.CategoryID, &task.GroupID,
+		&task.Title, &task.Description, &task.CategoryID,
 		&task.Priority, &task.DaysBefore, &task.Enabled, &task.CreatedAt, &task.UpdatedAt,
 		&task.CategoryName, &task.GroupName,
 	); err != nil {
@@ -87,14 +87,14 @@ func (r *EquipmentRepo) GetOperationTaskByID(ctx context.Context, tx Tx, id uuid
 func (r *EquipmentRepo) CreateOperationTask(ctx context.Context, tx Tx, dto *models.EquipmentOperationTaskDTO) (*models.EquipmentOperationTask, error) {
 	query := fmt.Sprintf(`INSERT INTO %s (
 		realm_id, name, operation, action, title, description,
-		category_id, group_id, priority, days_before, enabled
-	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		category_id, priority, days_before, enabled
+	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	RETURNING id`, Tables.EquipmentOperationTasks)
 
 	var id uuid.UUID
 	if err := r.getExec(tx).QueryRow(ctx, query,
 		dto.RealmID, dto.Name, dto.Operation, dto.Action, dto.Title, dto.Description,
-		dto.CategoryID, dto.GroupID, dto.Priority, dto.DaysBefore, dto.Enabled,
+		dto.CategoryID, dto.Priority, dto.DaysBefore, dto.Enabled,
 	).Scan(&id); err != nil {
 		return nil, MapError(fmt.Errorf("failed to create equipment operation task: %w", err))
 	}
@@ -107,13 +107,13 @@ func (r *EquipmentRepo) CreateOperationTask(ctx context.Context, tx Tx, dto *mod
 func (r *EquipmentRepo) UpdateOperationTask(ctx context.Context, tx Tx, dto *models.EquipmentOperationTaskDTO) error {
 	query := fmt.Sprintf(`UPDATE %s SET
 		name = $2, operation = $3, action = $4, title = $5, description = $6,
-		category_id = $7, group_id = $8, priority = $9, days_before = $10, enabled = $11,
+		category_id = $7, priority = $8, days_before = $9, enabled = $10,
 		updated_at = NOW()
-		WHERE id = $1 AND realm_id = $12`, Tables.EquipmentOperationTasks)
+		WHERE id = $1 AND realm_id = $11`, Tables.EquipmentOperationTasks)
 
 	result, err := r.getExec(tx).Exec(ctx, query,
 		*dto.ID, dto.Name, dto.Operation, dto.Action, dto.Title, dto.Description,
-		dto.CategoryID, dto.GroupID, dto.Priority, dto.DaysBefore, dto.Enabled, dto.RealmID,
+		dto.CategoryID, dto.Priority, dto.DaysBefore, dto.Enabled, dto.RealmID,
 	)
 	if err != nil {
 		return MapError(fmt.Errorf("failed to update equipment operation task: %w", err))

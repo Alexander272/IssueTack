@@ -1,12 +1,12 @@
 import { Box, Typography } from '@mui/material'
-import type { FC, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Controller, useFormContext } from 'react-hook-form'
+import type { FieldValues, Path } from 'react-hook-form'
 
-import type { IEquipmentTypePeriodicTaskDTO } from '../../../types/equipment'
 import { Switch } from '@/components/Switch/Switch'
 
-type Props = {
-	name: 'autoStartOnFirstAssign' | 'enabled'
+type Props<T extends FieldValues> = {
+	name: Path<T>
 	title: string
 	/** Подсказка под заголовком; функция получает текущее состояние тумблера. */
 	description: ReactNode | ((checked: boolean) => ReactNode)
@@ -14,8 +14,10 @@ type Props = {
 	dimWhenOff?: boolean
 }
 
-export const ToggleField: FC<Props> = ({ name, title, description, dimWhenOff }) => {
-	const { control } = useFormContext<IEquipmentTypePeriodicTaskDTO>()
+// Универсальный тумблер для форм правил: сам берёт control из FormProvider,
+// поэтому подходит любому DTO, у которого есть булево поле (enabled и т.п.).
+export const ToggleField = <T extends FieldValues>({ name, title, description, dimWhenOff }: Props<T>) => {
+	const { control } = useFormContext<T>()
 
 	return (
 		<Controller

@@ -592,24 +592,27 @@ type EquipmentHolderDTO struct {
 	Status     EquipmentStatus
 }
 
-// EquipmentDueReturn — открытая выдача, у которой наступил срок возврата. Данных
-// ровно столько, сколько нужно напоминанию: кому шлём (IssuedBy), о чём (имя и
-// номер единицы) и на какой срок ссылаться (ReturnDueAt).
+// EquipmentDueReturn — открытая выдача со сроком возврата. Используется и
+// напоминанием (кому шлём, о чём и на какой срок ссылаться), и автоматической
+// задачей: ей дополнительно нужны площадка заявки (SiteID) и автор единицы
+// (CreatedBy) — на случай, если автора выдачи в данных нет.
 type EquipmentDueReturn struct {
 	AssignmentID uuid.UUID `json:"assignmentId" db:"assignment_id"`
 	EquipmentID  uuid.UUID `json:"equipmentId" db:"equipment_id"`
 	// RealmID — реалм единицы: по нему выбирается Mattermost-интеграция для
-	// отправки напоминания.
+	// отправки напоминания и правило автоматической задачи.
 	RealmID uuid.UUID `json:"realmId" db:"realm_id"`
 	// IssuedBy — тот, кто выдал: напоминание уходит ему. Пусто быть не может:
 	// выдачи без автора (старые/миграции) в выборку не попадают.
-	IssuedBy        uuid.UUID `json:"issuedBy" db:"issued_by"`
-	HolderName      string    `json:"holderName" db:"holder_name"`
-	SiteName        string    `json:"siteName" db:"site_name"`
-	Name            string    `json:"name" db:"name"`
-	TypeName        string    `json:"typeName" db:"type_name"`
-	InventoryNumber *string   `json:"inventoryNumber" db:"inventory_number"`
-	ReturnDueAt     time.Time `json:"returnDueAt" db:"return_due_at"`
+	IssuedBy        uuid.UUID  `json:"issuedBy" db:"issued_by"`
+	HolderName      string     `json:"holderName" db:"holder_name"`
+	SiteID          *uuid.UUID `json:"siteId" db:"site_id"`
+	SiteName        string     `json:"siteName" db:"site_name"`
+	Name            string     `json:"name" db:"name"`
+	TypeName        string     `json:"typeName" db:"type_name"`
+	InventoryNumber *string    `json:"inventoryNumber" db:"inventory_number"`
+	ReturnDueAt     time.Time  `json:"returnDueAt" db:"return_due_at"`
+	CreatedBy       *uuid.UUID `json:"createdBy" db:"created_by"`
 }
 
 // EquipmentServiceLifeExpiry — единица, у которой приближается окончание срока
@@ -1111,10 +1114,14 @@ const (
 	EquipmentOperationAssign              EquipmentOperation = "assign"
 	EquipmentOperationUnassign            EquipmentOperation = "unassign"
 	EquipmentOperationServiceLifeExpiring EquipmentOperation = "service_life_expiring"
+	EquipmentOperationReturnDueExpiring   EquipmentOperation = "return_due_expiring"
 )
 
 func (o EquipmentOperation) IsValid() bool {
-	return o == EquipmentOperationAssign || o == EquipmentOperationUnassign || o == EquipmentOperationServiceLifeExpiring
+	return o == EquipmentOperationAssign ||
+		o == EquipmentOperationUnassign ||
+		o == EquipmentOperationServiceLifeExpiring ||
+		o == EquipmentOperationReturnDueExpiring
 }
 
 // EquipmentOperationAction — действие правила. Пока одно: создать заявку;
@@ -1128,7 +1135,8 @@ func (a EquipmentOperationAction) IsValid() bool {
 }
 
 // EquipmentOperationTask — правило автоматической задачи оборудования.
-// Площадка заявки не настраивается: она всегда берётся у самой единицы.
+// Площадка заявки не настраивается: она всегда берётся у самой единицы, а
+// группа — у категории (categories.group_id), как при обычном создании заявки.
 type EquipmentOperationTask struct {
 	ID          uuid.UUID                `json:"id" db:"id"`
 	RealmID     uuid.UUID                `json:"realmId" db:"realm_id"`
@@ -1138,7 +1146,6 @@ type EquipmentOperationTask struct {
 	Title       string                   `json:"title" db:"title"`
 	Description string                   `json:"description" db:"description"`
 	CategoryID  uuid.UUID                `json:"categoryId" db:"category_id"`
-	GroupID     uuid.UUID                `json:"groupId" db:"group_id"`
 	Priority    string                   `json:"priority" db:"priority"`
 	// DaysBefore — за сколько дней до события срабатывать (для time-based операций,
 	// например окончания срока эксплуатации). Для assign/unassign игнорируется.
@@ -1162,7 +1169,6 @@ type EquipmentOperationTaskDTO struct {
 	Title       string                   `json:"title" db:"title"`
 	Description string                   `json:"description" db:"description"`
 	CategoryID  uuid.UUID                `json:"categoryId" validate:"required" db:"category_id"`
-	GroupID     uuid.UUID                `json:"groupId" validate:"required" db:"group_id"`
 	Priority    string                   `json:"priority" db:"priority"`
 	DaysBefore  int                      `json:"daysBefore" db:"days_before"`
 	Enabled     bool                     `json:"enabled" db:"enabled"`

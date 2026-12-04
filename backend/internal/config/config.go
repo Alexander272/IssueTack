@@ -65,6 +65,9 @@ type (
 		FavoriteCleanupSchedule string `yaml:"favorite_cleanup_schedule" env:"TICKETS_FAVORITE_CLEANUP_SCHEDULE" env-default:"@daily"`
 		// Расписание напоминаний о сроке возврата выданного оборудования ("@daily", "" — отключено)
 		EquipmentReturnSchedule string `yaml:"equipment_return_schedule" env:"TICKETS_EQUIPMENT_RETURN_SCHEDULE" env-default:"@daily"`
+		// За сколько до срока возврата проверять правила автоматических задач (0 — 30 дней).
+		// Правило дополнительно сужает окно своим days_before.
+		EquipmentReturnNotifyBefore time.Duration `yaml:"equipment_return_notify_before" env:"TICKETS_EQUIPMENT_RETURN_NOTIFY_BEFORE" env-default:"720h"`
 		// Расписание проверки окончания срока эксплуатации оборудования ("@daily", "" — отключено)
 		EquipmentServiceLifeSchedule string `yaml:"equipment_service_life_schedule" env:"TICKETS_EQUIPMENT_SERVICE_LIFE_SCHEDULE" env-default:"@daily"`
 		// За сколько до окончания срока эксплуатации отправлять уведомление (0 — отключено уведомление)

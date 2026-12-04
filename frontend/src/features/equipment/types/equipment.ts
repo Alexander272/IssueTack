@@ -737,7 +737,11 @@ export interface IManualPeriodicTaskRunDTO {
 // ===== Автоматические задачи после операций с оборудованием =====
 
 // Операция/событие, после которого срабатывают правила.
-export type EquipmentOperation = 'assign' | 'unassign' | 'service_life_expiring'
+export type EquipmentOperation =
+	| 'assign'
+	| 'unassign'
+	| 'service_life_expiring'
+	| 'return_due_expiring'
 // Действие правила. Пока одно — создать заявку; CHECK в БД и enum на бэкенде
 // оставляют место для новых действий без миграции контракта.
 export type EquipmentOperationAction = 'create_ticket'
@@ -752,7 +756,6 @@ export interface IEquipmentOperationTask {
 	title: string
 	description: string
 	categoryId: string
-	groupId: string
 	priority: Priority
 	daysBefore: number
 	enabled: boolean
@@ -771,7 +774,6 @@ export interface IEquipmentOperationTaskDTO {
 	title?: string
 	description?: string
 	categoryId: string
-	groupId: string
 	priority: Priority
 	daysBefore?: number
 	enabled: boolean

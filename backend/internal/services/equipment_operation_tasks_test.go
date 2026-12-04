@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
@@ -21,6 +22,8 @@ type fakeOperationTaskRepo struct {
 	err     error
 	unit    *models.Equipment
 	deleted *models.DelEquipmentOperationTaskDTO
+	due     []*models.EquipmentDueReturn
+	sent    map[string]bool
 }
 
 func (f *fakeOperationTaskRepo) GetOperationTasks(_ context.Context, _ uuid.UUID, operation *models.EquipmentOperation) ([]*models.EquipmentOperationTask, error) {
@@ -46,7 +49,7 @@ func (f *fakeOperationTaskRepo) GetByID(_ context.Context, _ *models.GetEquipmen
 func (f *fakeOperationTaskRepo) CreateOperationTask(_ context.Context, _ postgres.Tx, dto *models.EquipmentOperationTaskDTO) (*models.EquipmentOperationTask, error) {
 	id := uuid.New()
 	return &models.EquipmentOperationTask{ID: id, RealmID: dto.RealmID, Name: dto.Name, Operation: dto.Operation,
-		Action: dto.Action, CategoryID: dto.CategoryID, GroupID: dto.GroupID, Priority: dto.Priority, Enabled: dto.Enabled}, nil
+		Action: dto.Action, CategoryID: dto.CategoryID, Priority: dto.Priority, Enabled: dto.Enabled}, nil
 }
 
 func (f *fakeOperationTaskRepo) UpdateOperationTask(_ context.Context, _ postgres.Tx, _ *models.EquipmentOperationTaskDTO) error {
@@ -58,11 +61,26 @@ func (f *fakeOperationTaskRepo) DeleteOperationTask(_ context.Context, dto *mode
 	return nil
 }
 
+func (f *fakeOperationTaskRepo) GetReturnDueExpiring(_ context.Context, _ time.Time) ([]*models.EquipmentDueReturn, error) {
+	return f.due, nil
+}
+
+func (f *fakeOperationTaskRepo) CanSendEquipmentReminder(_ context.Context, _ uuid.UUID, event string, _ time.Duration) (bool, error) {
+	if f.sent == nil {
+		f.sent = map[string]bool{}
+	}
+	if f.sent[event] {
+		return false, nil
+	}
+	f.sent[event] = true
+	return true, nil
+}
+
 func operationTaskFixture(op models.EquipmentOperation, enabled bool) *models.EquipmentOperationTask {
 	return &models.EquipmentOperationTask{
 		ID: uuid.New(), RealmID: uuid.New(), Name: "Передача в ERP", Operation: op,
 		Action: models.EquipmentActionCreateTicket, Title: "Своя задача", Description: "Своё описание",
-		CategoryID: uuid.New(), GroupID: uuid.New(), Priority: string(models.PriorityHigh), Enabled: enabled,
+		CategoryID: uuid.New(), Priority: string(models.PriorityHigh), Enabled: enabled,
 	}
 }
 
@@ -94,8 +112,8 @@ func TestOperationTask_RunForOperation_UsesRulesAndEquipmentSite(t *testing.T) {
 	assert.Equal(t, "Своё описание", ticket.Description)
 	assert.Equal(t, equipmentSite, ticket.SiteID)
 	assert.Equal(t, task.CategoryID, ticket.CategoryID)
-	require.NotNil(t, ticket.GroupID)
-	assert.Equal(t, task.GroupID, *ticket.GroupID)
+	// Группа в правиле не хранится — её выводит TicketService.Create из категории.
+	assert.Nil(t, ticket.GroupID)
 	assert.Equal(t, models.PriorityHigh, ticket.Priority)
 	assert.Equal(t, actor.ID, ticket.CreatorID)
 	require.NotNil(t, ticket.OwnerID)
@@ -131,8 +149,69 @@ func TestOperationTask_RunForOperation_DisabledRulesWin(t *testing.T) {
 	assert.Empty(t, creator.created)
 }
 
-// TestEquipmentService_SkipOperationTasks: импорт вызывает Assign с флагом
-// пропуска, поэтому даже configured fallback не создаёт заявку в 1C:ERP.
+// TestOperationTask_ProcessReturnDueExpiring: правило срабатывает только внутри
+// своего окна days_before, берёт площадку и автора из выдачи и не дублирует
+// заявку при повторном прогоне cron по той же выдаче.
+func TestOperationTask_ProcessReturnDueExpiring(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	realmID, equipmentID, siteID := uuid.New(), uuid.New(), uuid.New()
+	actorID, assignmentID := uuid.New(), uuid.New()
+
+	rule := operationTaskFixture(models.EquipmentOperationReturnDueExpiring, true)
+	rule.RealmID = realmID
+	rule.DaysBefore = 7
+	// Пустые заголовок/описание — проверяем стандартный текст правила.
+	rule.Title = ""
+	rule.Description = ""
+
+	item := &models.EquipmentDueReturn{
+		AssignmentID: assignmentID,
+		EquipmentID:  equipmentID,
+		RealmID:      realmID,
+		IssuedBy:     actorID,
+		HolderName:   "Иванов Иван",
+		SiteID:       &siteID,
+		SiteName:     "Офис",
+		Name:         "Ноутбук",
+		ReturnDueAt:  now.AddDate(0, 0, 5),
+	}
+
+	repo := &fakeOperationTaskRepo{tasks: []*models.EquipmentOperationTask{rule}, due: []*models.EquipmentDueReturn{item}}
+	creator := &fakeTicketCreator{}
+	svc := NewEquipmentOperationTaskService(repo, &mockTransactionManager{})
+	svc.SetTicketCreator(creator)
+
+	require.NoError(t, svc.ProcessReturnDueExpiring(ctx, now, 30*24*time.Hour))
+	require.Len(t, creator.created, 1)
+
+	ticket := creator.created[0]
+	assert.Contains(t, ticket.Title, "Ноутбук")
+	assert.Equal(t, siteID, ticket.SiteID)
+	assert.Equal(t, rule.CategoryID, ticket.CategoryID)
+	assert.Nil(t, ticket.GroupID)
+	assert.Equal(t, actorID, ticket.CreatorID)
+	require.NotNil(t, ticket.EquipmentID)
+	assert.Equal(t, equipmentID, *ticket.EquipmentID)
+
+	// Повторный прогон по той же выдаче не создаёт вторую заявку.
+	require.NoError(t, svc.ProcessReturnDueExpiring(ctx, now, 30*24*time.Hour))
+	assert.Len(t, creator.created, 1)
+
+	// Срок возврата дальше окна правила — заявка не создаётся.
+	rule.DaysBefore = 3
+	item.AssignmentID = uuid.New()
+	item.ReturnDueAt = now.AddDate(0, 0, 5)
+	require.NoError(t, svc.ProcessReturnDueExpiring(ctx, now, 30*24*time.Hour))
+	assert.Len(t, creator.created, 1)
+}
+
+// TestEquipmentOperation_ReturnDueExpiringIsValid: новый вариант проходит
+// валидацию enum, чтобы не отсекаться на границе DTO.
+func TestEquipmentOperation_ReturnDueExpiringIsValid(t *testing.T) {
+	assert.True(t, models.EquipmentOperationReturnDueExpiring.IsValid())
+}
+
 func TestEquipmentService_SkipOperationTasks(t *testing.T) {
 	ctx := context.Background()
 	siteID, userID := uuid.New(), uuid.New()
@@ -161,7 +240,7 @@ func TestOperationTask_CRUDValidate(t *testing.T) {
 	base := func() *models.EquipmentOperationTaskDTO {
 		return &models.EquipmentOperationTaskDTO{
 			RealmID: realmID, Name: "Передача", Operation: models.EquipmentOperationAssign,
-			CategoryID: uuid.New(), GroupID: uuid.New(),
+			CategoryID: uuid.New(),
 		}
 	}
 

@@ -31,7 +31,8 @@ type SchedulerService struct {
 	equipmentPeriodicTasks *EquipmentPeriodicTaskService
 	// equipmentServiceLife — уведомления о приближении окончания срока эксплуатации.
 	equipmentServiceLife *equipmentServiceLifeReminder
-	// equipmentOperationTasks — правила автозадач (в т.ч. service_life_expiring).
+	// equipmentOperationTasks — правила автозадач (в т.ч. service_life_expiring и
+	// return_due_expiring).
 	equipmentOperationTasks *EquipmentOperationTaskService
 	// calendar — производственный календарь: ежемесячная синхронизация праздников.
 	calendar     WorkCalendar
@@ -201,13 +202,14 @@ func (s *SchedulerService) Start(conf *config.TicketConfig) error {
 	if conf.EquipmentReturnSchedule != "" {
 		_, err := s.cron.NewJob(
 			gocron.CronJob(conf.EquipmentReturnSchedule, false),
-			gocron.NewTask(s.equipmentReturnJob),
+			gocron.NewTask(s.equipmentReturnJob, conf.EquipmentReturnNotifyBefore),
 		)
 		if err != nil {
 			return fmt.Errorf("failed to create equipment-return job. error: %w", err)
 		}
 		registered = true
-		logger.Info("equipment-return scheduler started, schedule: " + conf.EquipmentReturnSchedule)
+		logger.Info(fmt.Sprintf("equipment-return scheduler started, schedule: %s, notify before: %s",
+			conf.EquipmentReturnSchedule, conf.EquipmentReturnNotifyBefore))
 	}
 
 	if conf.EquipmentPeriodicTasksSchedule != "" {
@@ -434,17 +436,23 @@ func (s *SchedulerService) notifyUrgentPriorityJob(ctx context.Context, interval
 }
 
 // equipmentReturnJob — фоновая задача cron: напоминает тем, кто выдал оборудование, что
-// наступил срок возврата. Дедупликация не нужна: напоминание уходит один раз — когда
-// дата возврата уже прошла, а выдача всё ещё открыта; вернули единицу — выдача закрыта
-// и в выборку больше не попадает.
-func (s *SchedulerService) equipmentReturnJob(ctx context.Context) {
-	sent, err := s.equipmentReturn.NotifyDueReturns(ctx, time.Now())
+// наступил срок возврата, и создаёт заявки по правилам return_due_expiring.
+// Дедупликация напоминания не нужна: оно уходит один раз — когда дата возврата уже
+// прошла, а выдача всё ещё открыта; вернули единицу — выдача закрыта и в выборку
+// больше не попадает. Автозадачи дедуплицируются в сервисе по id выдачи.
+func (s *SchedulerService) equipmentReturnJob(ctx context.Context, notifyBefore time.Duration) {
+	now := time.Now()
+	sent, err := s.equipmentReturn.NotifyDueReturns(ctx, now)
 	if err != nil {
 		logger.Error("failed to notify equipment return due:", logger.ErrAttr(err))
-		return
-	}
-	if sent > 0 {
+	} else if sent > 0 {
 		logger.Info(fmt.Sprintf("Sent %d equipment return reminders", sent))
+	}
+
+	if s.equipmentOperationTasks != nil {
+		if err := s.equipmentOperationTasks.ProcessReturnDueExpiring(ctx, now, notifyBefore); err != nil {
+			logger.Error("failed to process equipment return due operation tasks:", logger.ErrAttr(err))
+		}
 	}
 }
 
