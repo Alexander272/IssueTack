@@ -20,6 +20,10 @@ yarn config set enableGlobalCache true
 yarn config set nodeLinker pnpm
 yarn install
 
+# при обновлении nodejs стоит использовать команду которая переносит все глобально установленные зависимости
+
+nvm install --lts --reinstall-packages-from=current
+
 # Dev-сиды оборудования (НЕ goose-миграция, применять вручную на dev-БД):
 
 psql "postgresql://postgres:postgres@127.0.0.1:5436/issue_track?sslmode=disable" -f internal/migrate/postgres/seeds/equipment_dev.sql

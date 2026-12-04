@@ -28,14 +28,21 @@ type fakePeriodicRepo struct {
 	claimCalled  bool
 	revertCalled bool
 	// ticketSet — результат SetPeriodicTaskInstanceTicket.
-	ticketSetInstance *models.EquipmentPeriodicTaskInstance
-	ticketSetTicketID  uuid.UUID
-	ticketSetNextAt    time.Time
+	ticketSetInstance   *models.EquipmentPeriodicTaskInstance
+	ticketSetTicketID   uuid.UUID
+	ticketSetNextAt     time.Time
+	ticketSetNextIsNull bool
+
+	// Завершение цепочки (base_mode = completion).
+	instanceByTicket *models.EquipmentPeriodicTaskInstance
+	nextSetClaimed   bool
+	nextSetCalled    bool
+	nextSetAt        time.Time
 
 	createdInstances []*models.EquipmentPeriodicTaskInstance
 	// rescheduleCalls — перезаписи расписания pending (manual run с shift).
 	rescheduleCalls []struct {
-		instanceID uuid.UUID
+		instanceID  uuid.UUID
 		scheduledAt time.Time
 	}
 }
@@ -93,11 +100,24 @@ func (f *fakePeriodicRepo) RevertPeriodicTaskClaim(_ context.Context, _ postgres
 	return nil
 }
 
-func (f *fakePeriodicRepo) SetPeriodicTaskInstanceTicket(_ context.Context, _ postgres.Tx, instance *models.EquipmentPeriodicTaskInstance, ticketID uuid.UUID, nextScheduledAt time.Time) error {
+func (f *fakePeriodicRepo) SetPeriodicTaskInstanceTicket(_ context.Context, _ postgres.Tx, instance *models.EquipmentPeriodicTaskInstance, ticketID uuid.UUID, nextScheduledAt *time.Time) error {
 	f.ticketSetInstance = instance
 	f.ticketSetTicketID = ticketID
-	f.ticketSetNextAt = nextScheduledAt
+	f.ticketSetNextIsNull = nextScheduledAt == nil
+	if nextScheduledAt != nil {
+		f.ticketSetNextAt = *nextScheduledAt
+	}
 	return nil
+}
+
+func (f *fakePeriodicRepo) GetPeriodicTaskInstanceByTicketID(_ context.Context, _ uuid.UUID) (*models.EquipmentPeriodicTaskInstance, error) {
+	return f.instanceByTicket, nil
+}
+
+func (f *fakePeriodicRepo) SetPeriodicTaskInstanceNextScheduledAt(_ context.Context, _ postgres.Tx, _ uuid.UUID, _ uuid.UUID, nextAt time.Time) (bool, error) {
+	f.nextSetCalled = true
+	f.nextSetAt = nextAt
+	return f.nextSetClaimed, nil
 }
 
 func (f *fakePeriodicRepo) ReschedulePendingInstance(_ context.Context, _ postgres.Tx, instance *models.EquipmentPeriodicTaskInstance, scheduledAt time.Time) error {
@@ -153,6 +173,35 @@ func TestEquipmentPeriodicTaskService_CreateTemplate_InvalidPeriod(t *testing.T)
 	require.NoError(t, err)
 }
 
+// TestEquipmentPeriodicTaskService_CreateTemplate_CreateAheadDays: аванс обязан
+// быть меньше периода. Иначе pending создаётся после claim'а текущей заявки и
+// сразу попадает в окно создания — цепочка плодила бы заявку на каждом тике.
+func TestEquipmentPeriodicTaskService_CreateTemplate_CreateAheadDays(t *testing.T) {
+	svc := NewEquipmentPeriodicTaskService(&fakePeriodicRepo{}, &mockTransactionManager{})
+
+	makeDTO := func(ahead int) *models.EquipmentTypePeriodicTaskDTO {
+		return &models.EquipmentTypePeriodicTaskDTO{
+			RealmID:         uuid.New(),
+			EquipmentTypeID: uuid.New(),
+			Title:           "Проверка оборудования",
+			CategoryID:      uuid.New(),
+			PeriodMonths:    1,
+			BaseMode:        models.PeriodicBasePlan,
+			CreateAheadDays: ahead,
+		}
+	}
+
+	// Месяц — минимум 28 дней: аванс, равный периоду или больше, отклоняется.
+	for _, ahead := range []int{28, 90} {
+		_, err := svc.CreatePeriodicTaskTemplate(context.Background(), makeDTO(ahead))
+		require.Error(t, err)
+	}
+
+	// Меньше периода — принимается.
+	_, err := svc.CreatePeriodicTaskTemplate(context.Background(), makeDTO(27))
+	require.NoError(t, err)
+}
+
 // TestEquipmentPeriodicTaskService_ProcessPendingTask_CreatesTicket: pending → claim →
 // заявка (создателем = автор шаблона) → следующий pending на расписании + период.
 func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreatesTicket(t *testing.T) {
@@ -165,23 +214,23 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreatesTicket(t *testin
 	assignmentID := uuid.New()
 
 	template := &models.EquipmentTypePeriodicTask{
-		ID:                 templateID,
-		RealmID:            realmID,
-		EquipmentTypeID:    uuid.New(),
-		Title:              "Проверка оборудования",
-		Description:        "Проверить исправность",
-		PeriodYears:        2,
-		CategoryID:         categoryID,
-		Priority:           "medium",
+		ID:                     templateID,
+		RealmID:                realmID,
+		EquipmentTypeID:        uuid.New(),
+		Title:                  "Проверка оборудования",
+		Description:            "Проверить исправность",
+		PeriodYears:            2,
+		CategoryID:             categoryID,
+		Priority:               "medium",
 		AutoStartOnFirstAssign: false,
-		Enabled:            true,
-		CreatedBy:          &authorID,
+		Enabled:                true,
+		CreatedBy:              &authorID,
 	}
 	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
 	scheduledAt := time.Now().UTC().AddDate(-2, 0, 0)
 
 	repo := &fakePeriodicRepo{
-		unit:       eq,
+		unit:      eq,
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
 		pending: []*models.EquipmentPeriodicTaskInstance{{
 			ID:               uuid.New(),
@@ -241,22 +290,22 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_ClaimFail_Skips(t *test
 	assignmentID := uuid.New()
 
 	template := &models.EquipmentTypePeriodicTask{
-		ID:                 templateID,
-		RealmID:            realmID,
-		EquipmentTypeID:    uuid.New(),
-		Title:              "Проверка оборудования",
-		Description:        "Проверить исправность",
-		PeriodYears:        2,
-		CategoryID:         categoryID,
-		Priority:           "medium",
-		Enabled:            true,
-		CreatedBy:          &authorID,
+		ID:              templateID,
+		RealmID:         realmID,
+		EquipmentTypeID: uuid.New(),
+		Title:           "Проверка оборудования",
+		Description:     "Проверить исправность",
+		PeriodYears:     2,
+		CategoryID:      categoryID,
+		Priority:        "medium",
+		Enabled:         true,
+		CreatedBy:       &authorID,
 	}
 	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
 	scheduledAt := time.Now().UTC().AddDate(-2, 0, 0)
 
 	repo := &fakePeriodicRepo{
-		unit:       eq,
+		unit:      eq,
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
 		pending: []*models.EquipmentPeriodicTaskInstance{{
 			ID:               uuid.New(),
@@ -296,22 +345,22 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_TicketFail_RevertsClaim
 	assignmentID := uuid.New()
 
 	template := &models.EquipmentTypePeriodicTask{
-		ID:                 templateID,
-		RealmID:            realmID,
-		EquipmentTypeID:    uuid.New(),
-		Title:              "Проверка оборудования",
-		Description:        "Проверить исправность",
-		PeriodYears:        2,
-		CategoryID:         categoryID,
-		Priority:           "medium",
-		Enabled:            true,
-		CreatedBy:          &authorID,
+		ID:              templateID,
+		RealmID:         realmID,
+		EquipmentTypeID: uuid.New(),
+		Title:           "Проверка оборудования",
+		Description:     "Проверить исправность",
+		PeriodYears:     2,
+		CategoryID:      categoryID,
+		Priority:        "medium",
+		Enabled:         true,
+		CreatedBy:       &authorID,
 	}
 	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
 	scheduledAt := time.Now().UTC().AddDate(-2, 0, 0)
 
 	repo := &fakePeriodicRepo{
-		unit:       eq,
+		unit:      eq,
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
 		pending: []*models.EquipmentPeriodicTaskInstance{{
 			ID:               uuid.New(),
@@ -352,18 +401,18 @@ func TestEquipmentPeriodicTaskService_ManualRun_ShiftReschedulesChain(t *testing
 	actorID := uuid.New()
 
 	template := &models.EquipmentTypePeriodicTask{
-		ID:                 templateID,
-		RealmID:            realmID,
-		EquipmentTypeID:    uuid.New(),
-		Title:              "Проверка оборудования",
-		Description:        "Проверить исправность",
-		PeriodYears:        0,
-		PeriodMonths:       0,
-		PeriodDays:         7,
-		CategoryID:         categoryID,
-		Priority:           "medium",
-		Enabled:            true,
-		CreatedBy:          &authorID,
+		ID:              templateID,
+		RealmID:         realmID,
+		EquipmentTypeID: uuid.New(),
+		Title:           "Проверка оборудования",
+		Description:     "Проверить исправность",
+		PeriodYears:     0,
+		PeriodMonths:    0,
+		PeriodDays:      7,
+		CategoryID:      categoryID,
+		Priority:        "medium",
+		Enabled:         true,
+		CreatedBy:       &authorID,
 	}
 	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
 	pending := &models.EquipmentPeriodicTaskInstance{
@@ -378,9 +427,9 @@ func TestEquipmentPeriodicTaskService_ManualRun_ShiftReschedulesChain(t *testing
 	}
 
 	repo := &fakePeriodicRepo{
-		unit:       eq,
+		unit:      eq,
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
-		pending:    []*models.EquipmentPeriodicTaskInstance{pending},
+		pending:   []*models.EquipmentPeriodicTaskInstance{pending},
 	}
 	creator := &fakeTicketCreator{}
 	cats := &fakeCategoriesSvc{}
@@ -427,23 +476,23 @@ func TestEquipmentPeriodicTaskService_ManualRun_NoPending_CreatesChainStart(t *t
 	actorID := uuid.New()
 
 	template := &models.EquipmentTypePeriodicTask{
-		ID:                 templateID,
-		RealmID:            realmID,
-		EquipmentTypeID:    uuid.New(),
-		Title:              "Проверка оборудования",
-		Description:        "Проверить испправность",
-		PeriodYears:        0,
-		PeriodMonths:       0,
-		PeriodDays:         7,
-		CategoryID:         categoryID,
-		Priority:           "medium",
-		Enabled:            true,
-		CreatedBy:          &authorID,
+		ID:              templateID,
+		RealmID:         realmID,
+		EquipmentTypeID: uuid.New(),
+		Title:           "Проверка оборудования",
+		Description:     "Проверить испправность",
+		PeriodYears:     0,
+		PeriodMonths:    0,
+		PeriodDays:      7,
+		CategoryID:      categoryID,
+		Priority:        "medium",
+		Enabled:         true,
+		CreatedBy:       &authorID,
 	}
 	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
 
 	repo := &fakePeriodicRepo{
-		unit:       eq,
+		unit:      eq,
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
 	}
 	creator := &fakeTicketCreator{}
@@ -470,6 +519,55 @@ func TestEquipmentPeriodicTaskService_ManualRun_NoPending_CreatesChainStart(t *t
 	assert.WithinDuration(t, wantNext, repo.createdInstances[len(repo.createdInstances)-1].ScheduledAt, time.Minute)
 }
 
+// TestEquipmentPeriodicTaskService_ManualRun_CreateAhead_SetsFutureDueDate: ручной
+// запуск создаёт заявку сейчас, поэтому её срок — «сейчас + аванс» (тот же
+// интервал «заявка появляется за N дней до срока»). Срок «сейчас» сделал бы
+// заявку просроченной сразу после создания.
+func TestEquipmentPeriodicTaskService_ManualRun_CreateAhead_SetsFutureDueDate(t *testing.T) {
+	ctx := context.Background()
+	authorID := uuid.New()
+	realmID := uuid.New()
+	templateID := uuid.New()
+	equipmentID := uuid.New()
+
+	template := &models.EquipmentTypePeriodicTask{
+		ID:              templateID,
+		RealmID:         realmID,
+		EquipmentTypeID: uuid.New(),
+		Title:           "Проверка оборудования",
+		PeriodDays:      30,
+		CategoryID:      uuid.New(),
+		Priority:        "medium",
+		Enabled:         true,
+		CreatedBy:       &authorID,
+		CreateAheadDays: 3,
+	}
+	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
+	repo := &fakePeriodicRepo{
+		unit:      eq,
+		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
+	}
+	creator := &fakeTicketCreator{}
+	cats := &fakeCategoriesSvc{}
+	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
+	}
+	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
+	svc.SetTicketCreator(creator)
+	svc.SetCategories(cats)
+
+	err := svc.ManualRunTask(ctx, &models.ManualPeriodicTaskRunDTO{
+		RealmID:     realmID,
+		TemplateID:  templateID,
+		EquipmentID: equipmentID,
+		ShiftNext:   false,
+	}, &models.Actor{ID: uuid.New(), Name: "Ручной запуск"})
+	require.NoError(t, err)
+	require.Len(t, creator.created, 1)
+	require.NotNil(t, creator.created[0].DueDate)
+	assert.WithinDuration(t, time.Now().UTC().AddDate(0, 0, 3), *creator.created[0].DueDate, time.Minute)
+}
+
 // TestEquipmentPeriodicTaskService_StartPeriodicTasksForAssignment: при выдаче единицы
 // автостарт создаёт pending на дату выдачи + период, если цепочка ещё не заводилась.
 func TestEquipmentPeriodicTaskService_StartPeriodicTasksForAssignment(t *testing.T) {
@@ -482,17 +580,17 @@ func TestEquipmentPeriodicTaskService_StartPeriodicTasksForAssignment(t *testing
 	repo := &fakePeriodicRepo{
 		unit: &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", TypeID: ptrUUID(uuid.New())},
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{uuid.New(): {
-			ID:                 uuid.New(),
-			RealmID:            realmID,
-			EquipmentTypeID:    uuid.New(),
-			Title:              "Проверка оборудования",
-			Description:        "Проверить исправность",
-			PeriodYears:        1,
-			CategoryID:         uuid.New(),
-			Priority:           "medium",
+			ID:                     uuid.New(),
+			RealmID:                realmID,
+			EquipmentTypeID:        uuid.New(),
+			Title:                  "Проверка оборудования",
+			Description:            "Проверить исправность",
+			PeriodYears:            1,
+			CategoryID:             uuid.New(),
+			Priority:               "medium",
 			AutoStartOnFirstAssign: true,
-			Enabled:            true,
-			CreatedBy:          &authorID,
+			Enabled:                true,
+			CreatedBy:              &authorID,
 		}},
 	}
 	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
@@ -502,6 +600,197 @@ func TestEquipmentPeriodicTaskService_StartPeriodicTasksForAssignment(t *testing
 	wantStart := assignedAt.AddDate(1, 0, 0)
 	assert.True(t, repo.createdInstances[0].ScheduledAt.Equal(wantStart))
 	assert.Equal(t, models.TaskInstancePending, repo.createdInstances[0].Status)
+}
+
+// TestEquipmentPeriodicTaskService_ProcessPendingTask_CreateAhead_SetsDueDate:
+// при create_ahead_days > 0 заявка создаётся раньше плановой даты, а срок
+// (due_date) совпадает с плановой датой экземпляра.
+func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreateAhead_SetsDueDate(t *testing.T) {
+	ctx := context.Background()
+	authorID := uuid.New()
+	realmID := uuid.New()
+	templateID := uuid.New()
+	equipmentID := uuid.New()
+
+	template := &models.EquipmentTypePeriodicTask{
+		ID:              templateID,
+		RealmID:         realmID,
+		EquipmentTypeID: uuid.New(),
+		Title:           "Проверка оборудования",
+		PeriodMonths:    1,
+		CategoryID:      uuid.New(),
+		Priority:        "medium",
+		CreateAheadDays: 3,
+		Enabled:         true,
+		CreatedBy:       &authorID,
+	}
+	scheduledAt := time.Now().UTC().AddDate(0, 0, 2)
+
+	repo := &fakePeriodicRepo{
+		unit:      &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")},
+		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
+		pending: []*models.EquipmentPeriodicTaskInstance{{
+			ID:          uuid.New(),
+			RealmID:     realmID,
+			TemplateID:  templateID,
+			EquipmentID: equipmentID,
+			Status:      models.TaskInstancePending,
+			ScheduledAt: scheduledAt,
+			CreatedBy:   &authorID,
+		}},
+		claimResult: true,
+	}
+	creator := &fakeTicketCreator{}
+	cats := &fakeCategoriesSvc{}
+	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+		return &models.Category{ID: req.ID, GroupID: uuid.New()}, nil
+	}
+	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
+	svc.SetTicketCreator(creator)
+	svc.SetCategories(cats)
+
+	require.NoError(t, svc.ProcessPendingTasks(ctx))
+	require.Len(t, creator.created, 1)
+	require.NotNil(t, creator.created[0].DueDate)
+	assert.True(t, creator.created[0].DueDate.Equal(scheduledAt))
+	// Плановая цепочка не сдвигается: следующий запуск по-прежнему от расписания + период.
+	assert.True(t, repo.ticketSetNextAt.Equal(scheduledAt.AddDate(0, 1, 0)))
+}
+
+// TestEquipmentPeriodicTaskService_ProcessPendingTask_CompletionMode_NoNext:
+// в режиме «от даты выполнения» следующий pending не создаётся вместе с заявкой —
+// его планирует OnTicketCompleted по факту завершения.
+func TestEquipmentPeriodicTaskService_ProcessPendingTask_CompletionMode_NoNext(t *testing.T) {
+	ctx := context.Background()
+	authorID := uuid.New()
+	realmID := uuid.New()
+	templateID := uuid.New()
+	categoryID := uuid.New()
+	equipmentID := uuid.New()
+
+	template := &models.EquipmentTypePeriodicTask{
+		ID:              templateID,
+		RealmID:         realmID,
+		EquipmentTypeID: uuid.New(),
+		Title:           "Проверка оборудования",
+		PeriodMonths:    1,
+		CategoryID:      categoryID,
+		Priority:        "medium",
+		BaseMode:        models.PeriodicBaseCompletion,
+		Enabled:         true,
+		CreatedBy:       &authorID,
+	}
+	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
+
+	repo := &fakePeriodicRepo{
+		unit:      eq,
+		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
+		pending: []*models.EquipmentPeriodicTaskInstance{{
+			ID:          uuid.New(),
+			RealmID:     realmID,
+			TemplateID:  templateID,
+			EquipmentID: equipmentID,
+			Status:      models.TaskInstancePending,
+			ScheduledAt: time.Now().UTC().Add(-time.Hour),
+			CreatedBy:   &authorID,
+		}},
+		claimResult: true,
+	}
+	creator := &fakeTicketCreator{}
+	cats := &fakeCategoriesSvc{}
+	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+		return &models.Category{ID: req.ID, GroupID: uuid.New()}, nil
+	}
+	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
+	svc.SetTicketCreator(creator)
+	svc.SetCategories(cats)
+
+	require.NoError(t, svc.ProcessPendingTasks(ctx))
+	require.Len(t, creator.created, 1)
+	require.NotNil(t, repo.ticketSetInstance)
+	assert.True(t, repo.ticketSetNextIsNull, "в completion-режиме next_scheduled_at не проставляется")
+	assert.Empty(t, repo.createdInstances, "следующий pending создаётся только по завершении заявки")
+}
+
+// TestEquipmentPeriodicTaskService_OnTicketCompleted_SchedulesNext: завершение
+// заявки в completion-режиме создаёт следующий pending от даты выполнения.
+func TestEquipmentPeriodicTaskService_OnTicketCompleted_SchedulesNext(t *testing.T) {
+	ctx := context.Background()
+	realmID := uuid.New()
+	instanceID := uuid.New()
+	templateID := uuid.New()
+	equipmentID := uuid.New()
+	assignmentID := uuid.New()
+	authorID := uuid.New()
+	completedAt := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	instance := &models.EquipmentPeriodicTaskInstance{
+		ID:               instanceID,
+		RealmID:          realmID,
+		TemplateID:       templateID,
+		EquipmentID:      equipmentID,
+		Status:           models.TaskInstanceCreated,
+		ScheduledAt:      completedAt.AddDate(0, -1, 0),
+		LastAssignmentID: &assignmentID,
+		CreatedBy:        &authorID,
+	}
+	repo := &fakePeriodicRepo{
+		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: {
+			ID:           templateID,
+			RealmID:      realmID,
+			PeriodMonths: 2,
+			BaseMode:     models.PeriodicBaseCompletion,
+			Enabled:      true,
+			CreatedBy:    &authorID,
+		}},
+		instanceByTicket: instance,
+		nextSetClaimed:   true,
+	}
+	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
+
+	require.NoError(t, svc.OnTicketCompleted(ctx, uuid.New(), completedAt))
+	require.True(t, repo.nextSetCalled)
+	require.Len(t, repo.createdInstances, 1)
+	wantNext := completedAt.AddDate(0, 2, 0)
+	assert.True(t, repo.nextSetAt.Equal(wantNext))
+	assert.True(t, repo.createdInstances[0].ScheduledAt.Equal(wantNext))
+	assert.Equal(t, models.TaskInstancePending, repo.createdInstances[0].Status)
+	assert.Equal(t, &assignmentID, repo.createdInstances[0].LastAssignmentID)
+	assert.Equal(t, &authorID, repo.createdInstances[0].CreatedBy)
+}
+
+// TestEquipmentPeriodicTaskService_OnTicketCompleted_Idempotent: повторное завершение
+// (resolved → closed) не создаёт вторую цепочку.
+func TestEquipmentPeriodicTaskService_OnTicketCompleted_Idempotent(t *testing.T) {
+	ctx := context.Background()
+	realmID := uuid.New()
+	templateID := uuid.New()
+
+	repo := &fakePeriodicRepo{
+		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: {
+			ID:           templateID,
+			RealmID:      realmID,
+			PeriodMonths: 1,
+			BaseMode:     models.PeriodicBaseCompletion,
+			Enabled:      true,
+		}},
+		instanceByTicket: &models.EquipmentPeriodicTaskInstance{
+			ID:         uuid.New(),
+			RealmID:    realmID,
+			TemplateID: templateID,
+			Status:     models.TaskInstanceCreated,
+		},
+		nextSetClaimed: false,
+	}
+	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
+
+	require.NoError(t, svc.OnTicketCompleted(ctx, uuid.New(), time.Now().UTC()))
+	assert.Empty(t, repo.createdInstances)
+	// Plan-шаблон не должен реагировать на завершение вовсе.
+	repo.templates[templateID].BaseMode = models.PeriodicBasePlan
+	repo.nextSetCalled = false
+	require.NoError(t, svc.OnTicketCompleted(ctx, uuid.New(), time.Now().UTC()))
+	assert.False(t, repo.nextSetCalled)
 }
 
 func ptrUUID(u uuid.UUID) *uuid.UUID { return &u }

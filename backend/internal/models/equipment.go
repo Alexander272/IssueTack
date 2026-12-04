@@ -970,27 +970,44 @@ type EquipmentShort struct {
 	Name string    `json:"name" db:"name"`
 }
 
+// EquipmentPeriodicTaskBaseMode — от чего считать следующий запуск шаблона.
+// plan — от планового расписания (прежнее поведение), completion — от даты
+// выполнения созданной заявки.
+type EquipmentPeriodicTaskBaseMode string
+
+const (
+	PeriodicBasePlan       EquipmentPeriodicTaskBaseMode = "plan"
+	PeriodicBaseCompletion EquipmentPeriodicTaskBaseMode = "completion"
+)
+
+// IsValid сообщает, что режим расчёта известен (пустая строка трактуется как plan).
+func (m EquipmentPeriodicTaskBaseMode) IsValid() bool {
+	return m == "" || m == PeriodicBasePlan || m == PeriodicBaseCompletion
+}
+
 // EquipmentTypePeriodicTask — шаблон периодической задачи для типа оборудования.
 // Определяет, какие заявки создавать автоматически для единиц этого типа.
 // Период задаётся отдельно для каждого типа: годы/месяцы/дни (хотя бы один > 0).
 // Старт задачи — дата выдачи единицы + период; у единиц без выдачи первый старт
 // вручную (цепочка создаётся ручным запуском).
 type EquipmentTypePeriodicTask struct {
-	ID                     uuid.UUID  `json:"id" db:"id"`
-	RealmID                uuid.UUID  `json:"realmId" db:"realm_id"`
-	EquipmentTypeID        uuid.UUID  `json:"equipmentTypeId" db:"equipment_type_id"`
-	Title                  string     `json:"title" db:"title"`
-	Description            string     `json:"description" db:"description"`
-	PeriodYears            int        `json:"periodYears" db:"period_years"`
-	PeriodMonths           int        `json:"periodMonths" db:"period_months"`
-	PeriodDays             int        `json:"periodDays" db:"period_days"`
-	CategoryID             uuid.UUID  `json:"categoryId" db:"category_id"`
-	SiteID                 *uuid.UUID `json:"siteId,omitempty" db:"site_id"`
-	Priority               string     `json:"priority" db:"priority"`
-	AutoStartOnFirstAssign bool       `json:"autoStartOnFirstAssign" db:"auto_start_on_first_assign"`
-	Enabled                bool       `json:"enabled" db:"enabled"`
-	CreatedAt              time.Time  `json:"createdAt" db:"created_at"`
-	UpdatedAt              time.Time  `json:"updatedAt" db:"updated_at"`
+	ID                     uuid.UUID                     `json:"id" db:"id"`
+	RealmID                uuid.UUID                     `json:"realmId" db:"realm_id"`
+	EquipmentTypeID        uuid.UUID                     `json:"equipmentTypeId" db:"equipment_type_id"`
+	Title                  string                        `json:"title" db:"title"`
+	Description            string                        `json:"description" db:"description"`
+	PeriodYears            int                           `json:"periodYears" db:"period_years"`
+	PeriodMonths           int                           `json:"periodMonths" db:"period_months"`
+	PeriodDays             int                           `json:"periodDays" db:"period_days"`
+	CategoryID             uuid.UUID                     `json:"categoryId" db:"category_id"`
+	SiteID                 *uuid.UUID                    `json:"siteId,omitempty" db:"site_id"`
+	Priority               string                        `json:"priority" db:"priority"`
+	BaseMode               EquipmentPeriodicTaskBaseMode `json:"baseMode" db:"base_mode"`
+	CreateAheadDays        int                           `json:"createAheadDays" db:"create_ahead_days"`
+	AutoStartOnFirstAssign bool                          `json:"autoStartOnFirstAssign" db:"auto_start_on_first_assign"`
+	Enabled                bool                          `json:"enabled" db:"enabled"`
+	CreatedAt              time.Time                     `json:"createdAt" db:"created_at"`
+	UpdatedAt              time.Time                     `json:"updatedAt" db:"updated_at"`
 	// CreatedBy — автор шаблона (кто создал правило; заявки порождаются от него).
 	// NULL — шаблон, созданный до появления колонки (старые записи): они не должны
 	// стартовать автоматически, требуют ручного запуска.
@@ -1006,20 +1023,22 @@ type EquipmentTypePeriodicTask struct {
 // CreatedBy не приходит от клиента (json:"-") и проставляется хендлером из
 // авторизованного пользователя; при обновлении сохраняется прежний автор.
 type EquipmentTypePeriodicTaskDTO struct {
-	ID                     *uuid.UUID `json:"id" db:"id"`
-	RealmID                uuid.UUID  `json:"realmId" db:"realm_id"`
-	EquipmentTypeID        uuid.UUID  `json:"equipmentTypeId" validate:"required" db:"equipment_type_id"`
-	Title                  string     `json:"title" validate:"required" db:"title"`
-	Description            string     `json:"description" db:"description"`
-	PeriodYears            int        `json:"periodYears" db:"period_years"`
-	PeriodMonths           int        `json:"periodMonths" db:"period_months"`
-	PeriodDays             int        `json:"periodDays" db:"period_days"`
-	CategoryID             uuid.UUID  `json:"categoryId" validate:"required" db:"category_id"`
-	SiteID                 *uuid.UUID `json:"siteId,omitempty" db:"site_id"`
-	Priority               string     `json:"priority" db:"priority"`
-	AutoStartOnFirstAssign bool       `json:"autoStartOnFirstAssign" db:"auto_start_on_first_assign"`
-	Enabled                bool       `json:"enabled" db:"enabled"`
-	CreatedBy              *uuid.UUID `json:"-"`
+	ID                     *uuid.UUID                    `json:"id" db:"id"`
+	RealmID                uuid.UUID                     `json:"realmId" db:"realm_id"`
+	EquipmentTypeID        uuid.UUID                     `json:"equipmentTypeId" validate:"required" db:"equipment_type_id"`
+	Title                  string                        `json:"title" validate:"required" db:"title"`
+	Description            string                        `json:"description" db:"description"`
+	PeriodYears            int                           `json:"periodYears" db:"period_years"`
+	PeriodMonths           int                           `json:"periodMonths" db:"period_months"`
+	PeriodDays             int                           `json:"periodDays" db:"period_days"`
+	CategoryID             uuid.UUID                     `json:"categoryId" validate:"required" db:"category_id"`
+	SiteID                 *uuid.UUID                    `json:"siteId,omitempty" db:"site_id"`
+	Priority               string                        `json:"priority" db:"priority"`
+	BaseMode               EquipmentPeriodicTaskBaseMode `json:"baseMode" db:"base_mode"`
+	CreateAheadDays        int                           `json:"createAheadDays" db:"create_ahead_days"`
+	AutoStartOnFirstAssign bool                          `json:"autoStartOnFirstAssign" db:"auto_start_on_first_assign"`
+	Enabled                bool                          `json:"enabled" db:"enabled"`
+	CreatedBy              *uuid.UUID                    `json:"-"`
 }
 
 // DelEquipmentTypePeriodicTaskDTO — удаление шаблона.

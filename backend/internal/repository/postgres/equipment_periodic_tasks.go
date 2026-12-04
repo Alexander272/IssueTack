@@ -20,8 +20,10 @@ type EquipmentPeriodicTasks interface {
 	DeletePeriodicTaskTemplate(ctx context.Context, dto *models.DelEquipmentTypePeriodicTaskDTO) error
 
 	GetPeriodicTaskInstances(ctx context.Context, filter *models.GetEquipmentPeriodicTaskInstancesFilter) ([]*models.EquipmentPeriodicTaskInstance, int, error)
-	// GetPendingPeriodicTasks возвращает задачи со статусом pending, у которых scheduled_at <= now,
-	// по включённым шаблонам (шаблон должен быть enabled).
+	// GetPendingPeriodicTasks возвращает задачи со статусом pending, по включённым
+	// шаблонам (шаблон должен быть enabled). Экземпляр готов к запуску за
+	// create_ahead_days до плановой даты (scheduled_at), то есть заявку можно
+	// создать заранее.
 	GetPendingPeriodicTasks(ctx context.Context, now time.Time, limit int) ([]*models.EquipmentPeriodicTaskInstance, error)
 	CreatePeriodicTaskInstance(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance) error
 	UpdatePeriodicTaskInstance(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance) error
@@ -34,8 +36,16 @@ type EquipmentPeriodicTasks interface {
 	// восстанавливаются из снимка, взятого до claim.
 	RevertPeriodicTaskClaim(ctx context.Context, tx Tx, id uuid.UUID, realmID uuid.UUID, scheduledAt time.Time, lastAssignmentID *uuid.UUID) error
 	// SetPeriodicTaskInstanceTicket привязывает созданную заявку к экземпляру
-	// и проставляет next_scheduled_at (расписание следующего запуска).
-	SetPeriodicTaskInstanceTicket(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance, ticketID uuid.UUID, nextScheduledAt time.Time) error
+	// и проставляет next_scheduled_at (расписание следующего запуска). nil —
+	// следующий запуск будет рассчитан по завершении заявки (base_mode = completion).
+	SetPeriodicTaskInstanceTicket(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance, ticketID uuid.UUID, nextScheduledAt *time.Time) error
+	// GetPeriodicTaskInstanceByTicketID ищет экземпляр, породивший заявку:
+	// по нему хук завершения решает, нужно ли планировать следующий запуск.
+	GetPeriodicTaskInstanceByTicketID(ctx context.Context, ticketID uuid.UUID) (*models.EquipmentPeriodicTaskInstance, error)
+	// SetPeriodicTaskInstanceNextScheduledAt проставляет next_scheduled_at, если
+	// он ещё не задан (идемпотентное завершение цепочки). true — значение записано
+	// впервые, false — завершение уже обработано.
+	SetPeriodicTaskInstanceNextScheduledAt(ctx context.Context, tx Tx, id uuid.UUID, realmID uuid.UUID, nextAt time.Time) (bool, error)
 	// ReschedulePendingInstance переписывает расписание pending-экземпляра
 	// (ручной запуск с shift=true).
 	ReschedulePendingInstance(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance, scheduledAt time.Time) error
@@ -48,7 +58,6 @@ type EquipmentPeriodicTasks interface {
 	GetPendingPeriodicTaskInstance(ctx context.Context, templateID, equipmentID, realmID uuid.UUID) (*models.EquipmentPeriodicTaskInstance, error)
 }
 
-
 // GetPeriodicTaskTemplates возвращает шаблоны периодических задач реалма.
 // Если equipmentTypeID != nil, фильтрует по типу.
 func (r *EquipmentRepo) GetPeriodicTaskTemplates(ctx context.Context, realmID uuid.UUID, equipmentTypeID *uuid.UUID) ([]*models.EquipmentTypePeriodicTask, error) {
@@ -56,7 +65,8 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplates(ctx context.Context, realmID uu
 		pt.id, pt.realm_id, pt.equipment_type_id, pt.title, pt.description,
 		pt.period_years, pt.period_months, pt.period_days,
 		pt.category_id, pt.site_id,
-		pt.priority, pt.auto_start_on_first_assign, pt.enabled,
+		pt.priority, pt.base_mode, pt.create_ahead_days,
+		pt.auto_start_on_first_assign, pt.enabled,
 		pt.created_at, pt.updated_at, pt.created_by,
 		COALESCE(et.name, '') AS type_name,
 		COALESCE(c.name, '') AS category_name,
@@ -88,7 +98,8 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplates(ctx context.Context, realmID uu
 			&t.ID, &t.RealmID, &t.EquipmentTypeID, &t.Title, &t.Description,
 			&t.PeriodYears, &t.PeriodMonths, &t.PeriodDays,
 			&t.CategoryID, &t.SiteID,
-			&t.Priority, &t.AutoStartOnFirstAssign, &t.Enabled,
+			&t.Priority, &t.BaseMode, &t.CreateAheadDays,
+			&t.AutoStartOnFirstAssign, &t.Enabled,
 			&t.CreatedAt, &t.UpdatedAt, &t.CreatedBy,
 			&t.EquipmentTypeName, &t.CategoryName, &t.SiteName,
 		); err != nil {
@@ -105,7 +116,8 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplateByID(ctx context.Context, tx Tx, 
 		pt.id, pt.realm_id, pt.equipment_type_id, pt.title, pt.description,
 		pt.period_years, pt.period_months, pt.period_days,
 		pt.category_id, pt.site_id,
-		pt.priority, pt.auto_start_on_first_assign, pt.enabled,
+		pt.priority, pt.base_mode, pt.create_ahead_days,
+		pt.auto_start_on_first_assign, pt.enabled,
 		pt.created_at, pt.updated_at, pt.created_by,
 		COALESCE(et.name, '') AS type_name,
 		COALESCE(c.name, '') AS category_name,
@@ -122,7 +134,8 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplateByID(ctx context.Context, tx Tx, 
 		&t.ID, &t.RealmID, &t.EquipmentTypeID, &t.Title, &t.Description,
 		&t.PeriodYears, &t.PeriodMonths, &t.PeriodDays,
 		&t.CategoryID, &t.SiteID,
-		&t.Priority, &t.AutoStartOnFirstAssign, &t.Enabled,
+		&t.Priority, &t.BaseMode, &t.CreateAheadDays,
+		&t.AutoStartOnFirstAssign, &t.Enabled,
 		&t.CreatedAt, &t.UpdatedAt, &t.CreatedBy,
 		&t.EquipmentTypeName, &t.CategoryName, &t.SiteName,
 	); err != nil {
@@ -139,8 +152,9 @@ func (r *EquipmentRepo) CreatePeriodicTaskTemplate(ctx context.Context, tx Tx, d
 	query := fmt.Sprintf(`INSERT INTO %s (
 		realm_id, equipment_type_id, title, description,
 		period_years, period_months, period_days,
-		category_id, site_id, priority, auto_start_on_first_assign, enabled, created_by
-	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+		category_id, site_id, priority, base_mode, create_ahead_days,
+		auto_start_on_first_assign, enabled, created_by
+	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 	RETURNING id, created_at, updated_at`,
 		Tables.EquipmentTypePeriodicTasks)
 
@@ -148,7 +162,8 @@ func (r *EquipmentRepo) CreatePeriodicTaskTemplate(ctx context.Context, tx Tx, d
 	if err := r.getExec(tx).QueryRow(ctx, query,
 		dto.RealmID, dto.EquipmentTypeID, dto.Title, dto.Description,
 		dto.PeriodYears, dto.PeriodMonths, dto.PeriodDays,
-		dto.CategoryID, dto.SiteID, dto.Priority, dto.AutoStartOnFirstAssign, dto.Enabled, dto.CreatedBy,
+		dto.CategoryID, dto.SiteID, dto.Priority, dto.BaseMode, dto.CreateAheadDays,
+		dto.AutoStartOnFirstAssign, dto.Enabled, dto.CreatedBy,
 	).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt); err != nil {
 		return nil, MapError(fmt.Errorf("failed to create periodic task template: %w", err))
 	}
@@ -163,15 +178,17 @@ func (r *EquipmentRepo) UpdatePeriodicTaskTemplate(ctx context.Context, tx Tx, d
 		equipment_type_id = $2, title = $3, description = $4,
 		period_years = $5, period_months = $6, period_days = $7,
 		category_id = $8, site_id = $9, priority = $10,
-		auto_start_on_first_assign = $11, enabled = $12,
-		created_by = COALESCE($13, created_by), updated_at = NOW()
-		WHERE id = $1 AND realm_id = $14`,
+		base_mode = $11, create_ahead_days = $12,
+		auto_start_on_first_assign = $13, enabled = $14,
+		created_by = COALESCE($15, created_by), updated_at = NOW()
+		WHERE id = $1 AND realm_id = $16`,
 		Tables.EquipmentTypePeriodicTasks)
 
 	result, err := r.getExec(tx).Exec(ctx, query,
 		*dto.ID, dto.EquipmentTypeID, dto.Title, dto.Description,
 		dto.PeriodYears, dto.PeriodMonths, dto.PeriodDays,
-		dto.CategoryID, dto.SiteID, dto.Priority, dto.AutoStartOnFirstAssign, dto.Enabled, dto.CreatedBy, dto.RealmID,
+		dto.CategoryID, dto.SiteID, dto.Priority, dto.BaseMode, dto.CreateAheadDays,
+		dto.AutoStartOnFirstAssign, dto.Enabled, dto.CreatedBy, dto.RealmID,
 	)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to update periodic task template: %w", err))
@@ -274,8 +291,10 @@ func (r *EquipmentRepo) GetPeriodicTaskInstances(ctx context.Context, filter *mo
 	return instances, total, nil
 }
 
-// GetPendingPeriodicTasks возвращает задачи со статусом pending, у которых scheduled_at <= now,
-// по включённым шаблонам (правило должно быть enabled, иначе тик не должен стартить).
+// GetPendingPeriodicTasks возвращает задачи со статусом pending, по включённым
+// шаблонам (правило должно быть enabled, иначе тик не должен стартить).
+// Окно «создать заранее»: экземпляр готов за create_ahead_days до плановой даты
+// (scheduled_at), которая одновременно является сроком выполнения заявки.
 func (r *EquipmentRepo) GetPendingPeriodicTasks(ctx context.Context, now time.Time, limit int) ([]*models.EquipmentPeriodicTaskInstance, error) {
 	if limit <= 0 {
 		limit = 100
@@ -291,7 +310,7 @@ func (r *EquipmentRepo) GetPendingPeriodicTasks(ctx context.Context, now time.Ti
 	JOIN %s pt ON pt.id = i.template_id AND pt.realm_id = i.realm_id AND pt.enabled = true
 	LEFT JOIN %s eq ON eq.id = i.equipment_id
 	LEFT JOIN %s t ON t.id = i.ticket_id
-	WHERE i.status = 'pending' AND i.scheduled_at <= $1
+	WHERE i.status = 'pending' AND i.scheduled_at <= $1 + make_interval(days => pt.create_ahead_days)
 	ORDER BY i.scheduled_at ASC LIMIT $2`,
 		Tables.EquipmentPeriodicTaskInstances, Tables.EquipmentTypePeriodicTasks, Tables.Equipment, Tables.Tickets)
 
@@ -447,7 +466,8 @@ func (r *EquipmentRepo) RevertPeriodicTaskClaim(ctx context.Context, tx Tx, id u
 
 // SetPeriodicTaskInstanceTicket привязывает созданную заявку к экземпляру и
 // проставляет next_scheduled_at — момент следующего запуска (расписание + период).
-func (r *EquipmentRepo) SetPeriodicTaskInstanceTicket(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance, ticketID uuid.UUID, nextScheduledAt time.Time) error {
+// nil — следующий запуск рассчитается по завершении заявки (base_mode = completion).
+func (r *EquipmentRepo) SetPeriodicTaskInstanceTicket(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance, ticketID uuid.UUID, nextScheduledAt *time.Time) error {
 	query := fmt.Sprintf(`UPDATE %s SET
 		status = 'created', ticket_id = $2, created_at = NOW(), next_scheduled_at = $3
 		WHERE id = $1 AND realm_id = $4 AND status = 'created'`,
@@ -461,6 +481,53 @@ func (r *EquipmentRepo) SetPeriodicTaskInstanceTicket(ctx context.Context, tx Tx
 		return models.ErrNotFound
 	}
 	return nil
+}
+
+// GetPeriodicTaskInstanceByTicketID возвращает экземпляр, породивший заявку.
+// nil без ошибки — заявка не связана с периодической задачей.
+func (r *EquipmentRepo) GetPeriodicTaskInstanceByTicketID(ctx context.Context, ticketID uuid.UUID) (*models.EquipmentPeriodicTaskInstance, error) {
+	query := fmt.Sprintf(`SELECT 
+		i.id, i.realm_id, i.template_id, i.equipment_id, i.ticket_id,
+		i.status, i.scheduled_at, i.created_at, i.next_scheduled_at,
+		i.last_assignment_id, i.created_by,
+		COALESCE(eq.name, '') AS equipment_name,
+		COALESCE(t.title, '') AS ticket_title,
+		COALESCE(t.ticket_number, 0) AS ticket_number
+	FROM %s i
+	LEFT JOIN %s eq ON eq.id = i.equipment_id
+	LEFT JOIN %s t ON t.id = i.ticket_id
+	WHERE i.ticket_id = $1
+	ORDER BY i.created_at DESC NULLS LAST LIMIT 1`,
+		Tables.EquipmentPeriodicTaskInstances, Tables.Equipment, Tables.Tickets)
+
+	var i models.EquipmentPeriodicTaskInstance
+	if err := r.db.QueryRow(ctx, query, ticketID).Scan(
+		&i.ID, &i.RealmID, &i.TemplateID, &i.EquipmentID, &i.TicketID,
+		&i.Status, &i.ScheduledAt, &i.CreatedAt, &i.NextScheduledAt,
+		&i.LastAssignmentID, &i.CreatedBy,
+		&i.EquipmentName, &i.TicketTitle, &i.TicketNumber,
+	); err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, MapError(fmt.Errorf("failed to query periodic task instance by ticket: %w", err))
+	}
+	return &i, nil
+}
+
+// SetPeriodicTaskInstanceNextScheduledAt проставляет next_scheduled_at, только
+// если он ещё не задан: повторное завершение (resolved → closed) не создаёт
+// вторую цепочку. true — значение записано впервые.
+func (r *EquipmentRepo) SetPeriodicTaskInstanceNextScheduledAt(ctx context.Context, tx Tx, id uuid.UUID, realmID uuid.UUID, nextAt time.Time) (bool, error) {
+	query := fmt.Sprintf(`UPDATE %s SET next_scheduled_at = $3
+		WHERE id = $1 AND realm_id = $2 AND status = 'created' AND next_scheduled_at IS NULL`,
+		Tables.EquipmentPeriodicTaskInstances)
+
+	result, err := r.getExec(tx).Exec(ctx, query, id, realmID, nextAt)
+	if err != nil {
+		return false, MapError(fmt.Errorf("failed to set periodic task next scheduled at: %w", err))
+	}
+	return result.RowsAffected() > 0, nil
 }
 
 // ReschedulePendingInstance переписывает расписание pending-экземпляра

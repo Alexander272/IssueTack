@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 import { PermRules } from '@/features/access/constants/permissions'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { pluralize } from '@/utils/plural'
-import { periodLabel } from '../../utils/period'
+import { periodLabel, scheduleLabel } from '../../utils/period'
 import { useAppSelector } from '@/hooks/redux'
 import { getRealm } from '@/features/realms/realmSlice'
 import { EquipmentTypeIcon } from '../EquipmentTypeIcon'
@@ -255,6 +255,10 @@ export const PeriodicTasksSection: FC = () => {
 																sx={{ fontWeight: 600, color: '#374151' }}
 															>
 																{periodLabel(template)}
+															</Typography>
+															<Typography component='span' sx={{ color: '#9ca3af' }}>
+																{' · '}
+																{scheduleLabel(template)}
 															</Typography>
 														</Typography>
 													</Box>

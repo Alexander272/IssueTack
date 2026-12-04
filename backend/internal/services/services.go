@@ -190,6 +190,9 @@ func NewServices(deps *Deps) *Services {
 	equipmentPeriodicTasks.SetTicketCreator(tickets)
 	equipmentPeriodicTasks.SetCategories(categories)
 	equipmentPeriodicTasks.SetUsers(users)
+	// Обратная связь: завершённая заявка запускает следующий цикл в режиме
+	// «от даты выполнения» (base_mode = completion).
+	tickets.SetPeriodicCompletionHook(equipmentPeriodicTasks)
 	equipment.SetPeriodicStarter(equipmentPeriodicTasks)
 
 	// Правила автоматических задач после выдачи/возврата оборудования:

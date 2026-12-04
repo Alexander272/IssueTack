@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -127,6 +128,74 @@ func (s *EquipmentPeriodicTaskService) StartPeriodicTasksForAssignment(ctx conte
 	return nil
 }
 
+// PeriodicTaskCompletionHook — уведомление сервиса периодических задач о том,
+// что порожденная заявка завершена. Нужно режиму base_mode = completion:
+// следующий запуск отсчитывается от даты выполнения, а не от планового расписания,
+// поэтому следующий pending создаётся не вместе с заявкой, а по её завершении.
+type PeriodicTaskCompletionHook interface {
+	OnTicketCompleted(ctx context.Context, ticketID uuid.UUID, completedAt time.Time) error
+}
+
+var _ PeriodicTaskCompletionHook = (*EquipmentPeriodicTaskService)(nil)
+
+// OnTicketCompleted создаёт следующий pending-экземпляр для заявки, порожденной
+// шаблоном с base_mode = completion. Идемпотентен: повторный вызов (resolved →
+// closed, повторное сохранение формы) ничего не планирует, потому что
+// next_scheduled_at у экземпляра уже проставлен.
+func (s *EquipmentPeriodicTaskService) OnTicketCompleted(ctx context.Context, ticketID uuid.UUID, completedAt time.Time) error {
+	instance, err := s.repo.GetPeriodicTaskInstanceByTicketID(ctx, ticketID)
+	if err != nil {
+		return fmt.Errorf("failed to get periodic task instance by ticket: %w", err)
+	}
+	if instance == nil {
+		// Заявка не порождена периодической задачей.
+		return nil
+	}
+
+	template, err := s.repo.GetPeriodicTaskTemplateByID(ctx, nil, instance.TemplateID, instance.RealmID)
+	if err != nil {
+		if errors.Is(err, models.ErrNotFound) {
+			// Шаблон удалён — цепочке больше не от чего продолжаться.
+			return nil
+		}
+		return fmt.Errorf("failed to get periodic task template: %w", err)
+	}
+	if template.BaseMode != models.PeriodicBaseCompletion {
+		// Режим «от плана»: следующая задача уже создана при открытии текущей.
+		return nil
+	}
+	if !template.Enabled {
+		return nil
+	}
+
+	nextAt := completedAt.UTC().AddDate(template.PeriodYears, template.PeriodMonths, template.PeriodDays)
+
+	return s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+		claimed, err := s.repo.SetPeriodicTaskInstanceNextScheduledAt(ctx, tx, instance.ID, instance.RealmID, nextAt)
+		if err != nil {
+			return err
+		}
+		if !claimed {
+			// Завершение уже обработано (например, resolved → closed).
+			return nil
+		}
+		nextInstance := &models.EquipmentPeriodicTaskInstance{
+			ID:               uuid.New(),
+			RealmID:          instance.RealmID,
+			TemplateID:       instance.TemplateID,
+			EquipmentID:      instance.EquipmentID,
+			Status:           models.TaskInstancePending,
+			ScheduledAt:      nextAt,
+			LastAssignmentID: instance.LastAssignmentID,
+			CreatedBy:        instance.CreatedBy,
+		}
+		if err := s.repo.CreatePeriodicTaskInstance(ctx, tx, nextInstance); err != nil {
+			return fmt.Errorf("failed to create next periodic task instance: %w", err)
+		}
+		return nil
+	})
+}
+
 // GetPeriodicTaskTemplates возвращает шаблоны периодических задач реалма.
 // Если equipmentTypeID != nil, фильтрует по типу.
 func (s *EquipmentPeriodicTaskService) GetPeriodicTaskTemplates(ctx context.Context, realmID uuid.UUID, equipmentTypeID *uuid.UUID) ([]*models.EquipmentTypePeriodicTask, error) {
@@ -155,6 +224,11 @@ func (s *EquipmentPeriodicTaskService) CreatePeriodicTaskTemplate(ctx context.Co
 	if !hasPeriod(dto.PeriodYears, dto.PeriodMonths, dto.PeriodDays) {
 		return nil, models.ErrNotValid
 	}
+	normalized, err := normalizePeriodicTemplateDTO(dto)
+	if err != nil {
+		return nil, err
+	}
+	dto = normalized
 
 	var template *models.EquipmentTypePeriodicTask
 	var createErr error
@@ -241,6 +315,11 @@ func (s *EquipmentPeriodicTaskService) UpdatePeriodicTaskTemplate(ctx context.Co
 	if !hasPeriod(dto.PeriodYears, dto.PeriodMonths, dto.PeriodDays) {
 		return nil, models.ErrNotValid
 	}
+	normalized, err := normalizePeriodicTemplateDTO(dto)
+	if err != nil {
+		return nil, err
+	}
+	dto = normalized
 
 	var template *models.EquipmentTypePeriodicTask
 	var updateErr error
@@ -331,7 +410,7 @@ func (s *EquipmentPeriodicTaskService) processSingleTask(ctx context.Context, in
 		return nil
 	}
 
-	ticketDTO, err := s.buildTicket(ctx, template, eq)
+	ticketDTO, err := s.buildTicket(ctx, template, eq, instance.ScheduledAt)
 	if err != nil {
 		if revertErr := s.repo.RevertPeriodicTaskClaim(ctx, nil, instance.ID, instance.RealmID, instance.ScheduledAt, instance.LastAssignmentID); revertErr != nil {
 			return fmt.Errorf("%w (revert failed: %v)", err, revertErr)
@@ -339,7 +418,7 @@ func (s *EquipmentPeriodicTaskService) processSingleTask(ctx context.Context, in
 		return err
 	}
 
-	if err := s.tickets.Create(ctx, ticketDTO); err != nil {
+	if err := s.createTicket(ctx, ticketDTO); err != nil {
 		if revertErr := s.repo.RevertPeriodicTaskClaim(ctx, nil, instance.ID, instance.RealmID, instance.ScheduledAt, instance.LastAssignmentID); revertErr != nil {
 			return fmt.Errorf("failed to create ticket: %w (revert failed: %v)", err, revertErr)
 		}
@@ -352,12 +431,21 @@ func (s *EquipmentPeriodicTaskService) processSingleTask(ctx context.Context, in
 		return fmt.Errorf("ticket ID is nil after creation")
 	}
 
-	// Заявка создана: привязываем её к экземпляру и плановируем следующий запуск
-	// (якорь — расписание, а не now: интервалы месяцев/лет не должны дрейфовать от
-	// момента обработки).
+	// Заявка создана: привязываем её к экземпляру. Следующий запуск планируется
+	// сразу только в режиме plan (якорь — расписание, а не now: интервалы
+	// месяцев/лет не должны дрейфовать от момента обработки). В режиме completion
+	// следующий pending создаст OnTicketCompleted по дате выполнения заявки.
+	planNext := template.BaseMode != models.PeriodicBaseCompletion
+	var nextScheduled *time.Time
+	if planNext {
+		nextScheduled = &nextAt
+	}
 	if err := s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
-		if err := s.repo.SetPeriodicTaskInstanceTicket(ctx, tx, instance, *ticketDTO.ID, nextAt); err != nil {
+		if err := s.repo.SetPeriodicTaskInstanceTicket(ctx, tx, instance, *ticketDTO.ID, nextScheduled); err != nil {
 			return err
+		}
+		if !planNext {
+			return nil
 		}
 		nextInstance := &models.EquipmentPeriodicTaskInstance{
 			ID:               uuid.New(),
@@ -377,10 +465,31 @@ func (s *EquipmentPeriodicTaskService) processSingleTask(ctx context.Context, in
 	return nil
 }
 
+// createTicket создаёт заявку по шаблону. Срок (dueDate) — необязательный реквизит:
+// если автор шаблона не вправе его ставить, заявка создаётся без срока, а не
+// роняет всю цепочку (TicketService проверяет срок до записи в БД, поэтому
+// повторный вызов без dueDate безопасен).
+func (s *EquipmentPeriodicTaskService) createTicket(ctx context.Context, dto *models.TicketDTO) error {
+	err := s.tickets.Create(ctx, dto)
+	if err == nil || dto.DueDate == nil || !errors.Is(err, models.ErrPermissionDenied) {
+		return err
+	}
+
+	logger.Warn("periodic task ticket due date denied, creating without due date",
+		logger.StringAttr("template_title", dto.Title),
+		logger.ErrAttr(err),
+	)
+	dto.DueDate = nil
+	return s.tickets.Create(ctx, dto)
+}
+
 // buildTicket собирает TicketDTO для заявки, порождаемой шаблоном. Создателем
 // (и, соответственно, заказчиком/исполнителем по правилам TicketService) становится
 // автор шаблона: recurring-задача живёт в его правах. Группа — из категории.
-func (s *EquipmentPeriodicTaskService) buildTicket(ctx context.Context, template *models.EquipmentTypePeriodicTask, eq *models.Equipment) (*models.TicketDTO, error) {
+// scheduledAt — плановая дата запуска: в этот момент задача считается наступившей,
+// а при create_ahead_days > 0 заявка создаётся раньше (выборка pending), и
+// scheduledAt становится её сроком выполнения (due_date).
+func (s *EquipmentPeriodicTaskService) buildTicket(ctx context.Context, template *models.EquipmentTypePeriodicTask, eq *models.Equipment, scheduledAt time.Time) (*models.TicketDTO, error) {
 	authorID := uuid.Nil
 	if template.CreatedBy != nil {
 		authorID = *template.CreatedBy
@@ -426,6 +535,13 @@ func (s *EquipmentPeriodicTaskService) buildTicket(ctx context.Context, template
 		CreatorID:   authorID,
 		SiteID:      siteID,
 		EquipmentID: &eq.ID,
+	}
+	// Создание заранее: заявка появляется за N дней до плановой даты, а сама
+	// плановая дата — её срок. При N = 0 срок не проставляется (прежнее
+	// поведение: заявка создаётся «в срок», без дедлайна).
+	if template.CreateAheadDays > 0 {
+		due := scheduledAt
+		ticketDTO.DueDate = &due
 	}
 	return ticketDTO, nil
 }
@@ -509,7 +625,10 @@ func (s *EquipmentPeriodicTaskService) ManualRunTask(ctx context.Context, dto *m
 	}
 
 	// Запуск всегда создаёт заявку сейчас: актор — инициатор ручного запуска.
-	ticketDTO, err := s.buildTicket(ctx, template, eq)
+	// Срок считаем как now + аванс — тем же интервалом «заявка появляется за N
+	// дней до срока». Срок «now» сделал бы заявку просроченной сразу после
+	// создания, а при N = 0 срок по-прежнему не ставится.
+	ticketDTO, err := s.buildTicket(ctx, template, eq, now.AddDate(0, 0, template.CreateAheadDays))
 	if err != nil {
 		return err
 	}
@@ -517,7 +636,7 @@ func (s *EquipmentPeriodicTaskService) ManualRunTask(ctx context.Context, dto *m
 	ticketDTO.CreatorID = actor.ID
 	ticketDTO.OwnerID = &actor.ID
 
-	if err := s.tickets.Create(ctx, ticketDTO); err != nil {
+	if err := s.createTicket(ctx, ticketDTO); err != nil {
 		return fmt.Errorf("failed to create ticket: %w", err)
 	}
 	if ticketDTO.ID == nil {
@@ -536,16 +655,26 @@ func (s *EquipmentPeriodicTaskService) ManualRunTask(ctx context.Context, dto *m
 		pending.ScheduledAt = now
 	}
 
-	// Заявка создана — привязываем экземпляр и планируем следующий старт:
-	// следующий запуск = расписание текущего + период (якорь — расписание, не now).
+	// Заявка создана — привязываем экземпляр. Следующий старт планируется сразу
+	// только в режиме plan (якорь — расписание, не now): в режиме completion он
+	// будет создан по дате выполнения заявки.
+	planNext := template.BaseMode != models.PeriodicBaseCompletion
 	created := *pending
 	created.Status = models.TaskInstanceCreated
 	created.TicketID = &ticketID
 	created.CreatedAt = &now
-	nextAt := created.ScheduledAt.AddDate(template.PeriodYears, template.PeriodMonths, template.PeriodDays)
-	created.NextScheduledAt = &nextAt
+	var nextAt time.Time
+	if planNext {
+		nextAt = created.ScheduledAt.AddDate(template.PeriodYears, template.PeriodMonths, template.PeriodDays)
+		created.NextScheduledAt = &nextAt
+	} else {
+		created.NextScheduledAt = nil
+	}
 	if err := s.repo.UpdatePeriodicTaskInstance(ctx, nil, &created); err != nil {
 		return fmt.Errorf("failed to update periodic task instance: %w", err)
+	}
+	if !planNext {
+		return nil
 	}
 
 	nextInstance := &models.EquipmentPeriodicTaskInstance{
@@ -559,6 +688,37 @@ func (s *EquipmentPeriodicTaskService) ManualRunTask(ctx context.Context, dto *m
 		CreatedBy:        created.CreatedBy,
 	}
 	return s.repo.CreatePeriodicTaskInstance(ctx, nil, nextInstance)
+}
+
+// templatePeriodMinDays — нижняя граница длины периода в днях (февраль — 28).
+// Нужна как предел для аванса: аванс отсчитывается назад от плановой даты, и
+// если он не меньше периода, следующая заявка попадает в окно создания ещё до
+// того, как закончился текущий цикл.
+func templatePeriodMinDays(dto *models.EquipmentTypePeriodicTaskDTO) int {
+	return dto.PeriodYears*365 + dto.PeriodMonths*28 + dto.PeriodDays
+}
+
+// normalizePeriodicTemplateDTO проверяет режим расчёта и срок создания заранее.
+// Пустой base_mode (старый клиент/старые данные) трактуется как plan. Возвращает
+// копию DTO: тело запроса сервис не мутирует.
+func normalizePeriodicTemplateDTO(dto *models.EquipmentTypePeriodicTaskDTO) (*models.EquipmentTypePeriodicTaskDTO, error) {
+	if !dto.BaseMode.IsValid() || dto.CreateAheadDays < 0 {
+		return nil, models.ErrNotValid
+	}
+	if dto.PeriodYears < 0 || dto.PeriodMonths < 0 || dto.PeriodDays < 0 {
+		return nil, models.ErrNotValid
+	}
+	normalized := *dto
+	if normalized.BaseMode == "" {
+		normalized.BaseMode = models.PeriodicBasePlan
+	}
+	// Аванс обязан быть меньше периода. Иначе pending создаётся после claim'а
+	// текущей заявки и сразу попадает в окно создания — цепочка плодила бы
+	// заявку на каждом тике планировщика.
+	if minDays := templatePeriodMinDays(&normalized); minDays > 0 && normalized.CreateAheadDays >= minDays {
+		return nil, models.ErrNotValid
+	}
+	return &normalized, nil
 }
 
 // hasPeriod сообщает, что период задан хотя бы одним ненулевым компонентом

@@ -4,21 +4,29 @@ import type { IEquipment } from '../types/equipment'
 
 export type EquipmentRef = Pick<
 	IEquipment,
-	'name' | 'typeName' | 'siteName' | 'locationName' | 'inventoryNumber' | 'serialNumber'
+	| 'name'
+	| 'typeName'
+	| 'siteName'
+	| 'locationName'
+	| 'holderFullName'
+	| 'holderName'
+	| 'inventoryNumber'
+	| 'serialNumber'
 >
 
 export type EquipmentOptionMeta = {
 	label: string
-	// details — вторая строка варианта: где единица находится и её номера.
+	// details — вторая строка варианта: у кого единица, где она стоит и её номера.
 	details: string
-	// search — всё, по чему ищут в селекте (в т.ч. серийный и место).
+	// search — всё, по чему ищут в селекте (в т.ч. держатель, серийный и место).
 	search: string
 }
 
 // Один источник подписи варианта во всех селектах оборудования: сам список
-// показывает и место, и номера, а в поле остаётся только название (иначе
-// выбранное значение не читается в узком контроле/чипе фильтра).
+// показывает держателя, место и номера, а в поле остаётся только название
+// (иначе выбранное значение не читается в узком контроле/чипе фильтра).
 export const equipmentOptionMeta = (unit: EquipmentRef): EquipmentOptionMeta => {
+	const holder = unit.holderFullName || unit.holderName || ''
 	const place = [unit.siteName, unit.locationName].filter(Boolean).join(' · ')
 	const numbers = [
 		unit.inventoryNumber ? `Инв. №${unit.inventoryNumber}` : '',
@@ -29,6 +37,7 @@ export const equipmentOptionMeta = (unit: EquipmentRef): EquipmentOptionMeta => 
 	const search = [
 		unit.name,
 		unit.typeName,
+		holder,
 		unit.inventoryNumber ?? '',
 		unit.serialNumber ?? '',
 		unit.siteName,
@@ -37,12 +46,12 @@ export const equipmentOptionMeta = (unit: EquipmentRef): EquipmentOptionMeta => 
 		.join(' ')
 		.toLowerCase()
 
-	return { label: unit.name, details: [place, numbers].filter(Boolean).join(' · '), search }
+	return { label: unit.name, details: [holder, place, numbers].filter(Boolean).join(' · '), search }
 }
 
 // Стандартный фильтр MUI смотрит лишь на getOptionLabel (у нас — название),
-// поэтому ищем по отдельно собранной строке: серийный номер и место тоже
-// должны находить единицу.
+// поэтому ищем по отдельно собранной строке: держатель, серийный номер и место
+// тоже должны находить единицу.
 export const filterEquipmentOptions = <T extends { label: string; search?: string }>(
 	options: T[],
 	{ inputValue }: FilterOptionsState<T>,

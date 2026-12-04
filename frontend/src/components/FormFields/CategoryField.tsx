@@ -144,6 +144,7 @@ export const CategoryField: FC<Props> = ({ name, rules, showDividers = false }) 
 						<TextField
 							{...params}
 							size='small'
+							fullWidth
 							error={Boolean(fieldState.error)}
 							helperText={fieldState.error?.message}
 							placeholder='Выберите категорию'

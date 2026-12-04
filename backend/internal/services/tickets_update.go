@@ -30,6 +30,18 @@ func (s *TicketService) Update(ctx context.Context, dto *models.TicketDTO) error
 		return err
 	}
 
+	// Завершение заявки, порожденной периодической задачей, может планировать
+	// следующий запуск (base_mode = completion). Ошибка хука не откатывает уже
+	// сохранённую заявку: это фоновая цепочка, а не часть транзакции статуса.
+	if s.periodicHook != nil && dto.ID != nil && dto.HasField("status") && isTicketInactive(dto.Status) {
+		if hookErr := s.periodicHook.OnTicketCompleted(ctx, *dto.ID, time.Now().UTC()); hookErr != nil {
+			logger.Warn("failed to schedule next periodic task after ticket completion",
+				logger.StringAttr("ticket_id", dto.ID.String()),
+				logger.ErrAttr(hookErr),
+			)
+		}
+	}
+
 	s.notifyTicketUpdated(ctx, dto, changes)
 	return nil
 }

@@ -9,7 +9,7 @@ import {
 } from '../../equipmentApiSlice'
 import type { IEquipment, IEquipmentPeriodicTaskInstance } from '../../types/equipment'
 import { getShortDate, getSmartDate } from '@/utils/date'
-import { periodLabel } from '../../utils/period'
+import { periodLabel, scheduleLabel } from '../../utils/period'
 import { Switch } from '@/components/Switch/Switch'
 
 type Props = {
@@ -152,6 +152,10 @@ export const PeriodicTasksTab: FC<Props> = ({ unit }) => {
 											<Typography component='span' sx={{ fontWeight: 500, color: '#374151' }}>
 												{periodLabel(template)}
 											</Typography>
+											<Typography component='span' sx={{ color: '#9ca3af' }}>
+												{' · '}
+												{scheduleLabel(template)}
+											</Typography>
 										</Typography>
 
 										{/* Метрики */}
@@ -180,7 +184,11 @@ export const PeriodicTasksTab: FC<Props> = ({ unit }) => {
 													variant='subtitle2'
 													sx={{ fontWeight: 600, color: '#111827' }}
 												>
-													{scheduledAt ? getShortDate(scheduledAt) : 'Не запланирован'}
+													{scheduledAt
+														? getShortDate(scheduledAt)
+														: template.baseMode === 'completion'
+															? 'После выполнения'
+															: 'Не запланирован'}
 												</Typography>
 											</Box>
 											<Box

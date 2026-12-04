@@ -639,6 +639,11 @@ export interface IEquipmentImportResult {
 
 import type { Priority } from '../../tasks/types/task'
 
+// EquipmentPeriodicTaskBaseMode — от чего считать следующий запуск шаблона.
+// plan — от планового срока (расписание + период), completion — от даты
+// выполнения созданной заявки.
+export type EquipmentPeriodicTaskBaseMode = 'plan' | 'completion'
+
 // IEquipmentTypePeriodicTask — шаблон периодической задачи для типа оборудования.
 export interface IEquipmentTypePeriodicTask {
 	id: string
@@ -659,6 +664,9 @@ export interface IEquipmentTypePeriodicTask {
 	equipmentTypeName?: string
 	categoryName?: string
 	siteName?: string
+	// База расчёта следующего запуска и создание заявки заранее.
+	baseMode: EquipmentPeriodicTaskBaseMode
+	createAheadDays: number
 	// Автостарт при первой выдаче единицы типа.
 	autoStartOnFirstAssign: boolean
 	// Включено ли правило.
@@ -679,6 +687,8 @@ export interface IEquipmentTypePeriodicTaskDTO {
 	priority: Priority
 	categoryId: string
 	siteId?: string
+	baseMode: EquipmentPeriodicTaskBaseMode
+	createAheadDays: number
 	autoStartOnFirstAssign: boolean
 	enabled: boolean
 }

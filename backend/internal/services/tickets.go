@@ -30,6 +30,9 @@ type TicketService struct {
 	dueRequests   repository.DueDateRequests
 	favorites     FavoriteCleaner
 	calendar      WorkCalendar
+	// periodicHook — уведомление периодических задач о завершении заявки
+	// (base_mode = completion планирует следующий запуск от даты выполнения).
+	periodicHook PeriodicTaskCompletionHook
 }
 
 // NewTicketService создаёт новый сервис тикетов на основе переданных зависимостей.
@@ -51,6 +54,13 @@ func NewTicketService(deps *TicketDeps) *TicketService {
 		favorites:     deps.Favorites,
 		calendar:      deps.Calendar,
 	}
+}
+
+// SetPeriodicCompletionHook подключает поздним связыванием уведомление о завершении
+// заявки: сервис периодических задач не должен зависеть от TicketService, а
+// TicketService не тянет весь сервис периодических задач.
+func (s *TicketService) SetPeriodicCompletionHook(h PeriodicTaskCompletionHook) {
+	s.periodicHook = h
 }
 
 // FavoriteCleaner — узкий срез репозитория избранного, нужный тикетам: снятие
