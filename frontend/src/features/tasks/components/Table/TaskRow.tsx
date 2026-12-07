@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
-import { TableRow, TableCell, Typography, Box, Tooltip, type SxProps, type Theme } from '@mui/material'
+import { useMemo, useState } from 'react'
+import { TableRow, TableCell, Typography, Box, Tooltip, IconButton, type SxProps, type Theme } from '@mui/material'
+import { ChevronDownIcon, ChevronRightIcon } from 'lucide-mui'
 import dayjs from 'dayjs'
 
 import type { ITask } from '../../types/task'
@@ -47,7 +48,12 @@ interface Props {
 }
 
 export const TaskRow = ({ task, view, onClick, sx }: Props) => {
+	const [expanded, setExpanded] = useState(false)
 	const show = (field: TaskColumnField) => view.columns.has(field)
+	const cellPaddingX = (field: TaskColumnField) =>
+		field === 'title' ? undefined : view.cellPaddingX(field as keyof typeof view.widths)
+	const hasDescription = Boolean(task.description?.trim())
+	const descriptionExpanded = view.showDescription && expanded && hasDescription
 	const displayId = task.ticketNumber || '—'
 	const dueTone = ACTIVE_STATUSES.includes(task.status) ? getDueDateTone(task.dueDate) : null
 	const DueDateIcon = dueTone ? DUE_DATE_ICONS[dueTone] : DUE_DATE_DEFAULT_ICON
@@ -93,206 +99,267 @@ export const TaskRow = ({ task, view, onClick, sx }: Props) => {
 	const SlaIcon = sla.icon
 
 	return (
-		<TableRow
-			hover
-			onClick={() => onClick(task)}
-			sx={{
-				cursor: 'pointer',
-				borderBottom: '1px solid #f3f4f6',
-				'&:hover': { bgcolor: '#fafafa' },
-				'&:last-child td': { border: 0 },
-				...sx,
-			}}
-		>
-			{show('ticketNumber') && (
-				<TableCell>
-					<Typography sx={{ fontWeight: 600, color: '#111827', fontSize: '0.875rem' }}>
-						{displayId}
-					</Typography>
-				</TableCell>
-			)}
-			{show('title') && (
-				<TableCell>
-					<Tooltip title={task.title} placement='top'>
-						<Typography
-							sx={{
-								fontWeight: 600,
-								color: creatorIsNotAssignee ? '#3300ff' : '#111827',
-								fontSize: '0.875rem',
-								overflow: 'hidden',
-								textOverflow: 'ellipsis',
-								whiteSpace: 'nowrap',
-							}}
-						>
-							{task.title}
-						</Typography>
-					</Tooltip>
-				</TableCell>
-			)}
-
-			{show('owner') && (
-				<TableCell>
-					<Tooltip
-						title={`${task.owner?.lastName} ${task.owner?.firstName}${task.owner?.internalNumber ? ` (${task.owner.internalNumber})` : ''}`}
-						placement='top'
+		<>
+			<TableRow
+				hover
+				onClick={() => onClick(task)}
+				sx={{
+					cursor: 'pointer',
+					borderBottom: '1px solid #f3f4f6',
+					'&:hover': { bgcolor: '#fafafa' },
+					'&:last-child td': { border: 0 },
+					...sx,
+				}}
+			>
+				{view.showDescription && (
+					<TableCell
+						sx={{
+							py: 0.5,
+							px: 0.5,
+							cursor: hasDescription ? 'pointer' : 'default',
+						}}
+						// Клик по колонке не должен открывать заявку: это управление строкой.
+						onClick={e => {
+							e.stopPropagation()
+							if (hasDescription) setExpanded(value => !value)
+						}}
 					>
-						<Typography
-							sx={{
-								fontSize: '0.875rem',
-								color: '#6b7280',
-								overflow: 'hidden',
-								textOverflow: 'ellipsis',
-								whiteSpace: 'nowrap',
-							}}
+						<Tooltip
+							title={
+								hasDescription
+									? expanded
+										? 'Скрыть описание'
+										: 'Показать описание'
+									: 'Описание не заполнено'
+							}
 						>
-							{task.owner?.lastName} {task.owner?.firstName}{' '}
-							{task.owner?.internalNumber ? `(${task.owner?.internalNumber})` : null}
+							<span>
+								<IconButton
+									size='small'
+									disabled={!hasDescription}
+									aria-label={expanded ? 'Скрыть описание' : 'Показать описание'}
+									sx={{ color: '#6b7280' }}
+								>
+									{expanded && hasDescription ? (
+										<ChevronDownIcon sx={{ fontSize: 18 }} />
+									) : (
+										<ChevronRightIcon sx={{ fontSize: 18 }} />
+									)}
+								</IconButton>
+							</span>
+						</Tooltip>
+					</TableCell>
+				)}
+				{show('ticketNumber') && (
+					<TableCell sx={{ px: cellPaddingX('ticketNumber') }}>
+						<Typography sx={{ fontWeight: 600, color: '#111827', fontSize: '0.875rem' }}>
+							{displayId}
 						</Typography>
-					</Tooltip>
-				</TableCell>
-			)}
-
-			{show('site') && (
-				<TableCell sx={{ py: 1 }}>
-					<Tooltip title={task.site?.name ?? '—'} placement='top'>
-						<Box
-							sx={{
-								display: 'inline-flex',
-								alignItems: 'center',
-								px: 1.5,
-								py: 1,
-								borderRadius: '999px',
-								fontSize: '0.75rem',
-								fontWeight: 500,
-								bgcolor: '#f3f4f6',
-								color: '#374151',
-								maxWidth: '100%',
-								minWidth: 0,
-							}}
-						>
+					</TableCell>
+				)}
+				{show('title') && (
+					<TableCell>
+						<Tooltip title={task.title} placement='top'>
 							<Typography
-								component='span'
 								sx={{
-									display: 'block',
-									minWidth: 0,
+									fontWeight: 600,
+									color: creatorIsNotAssignee ? '#3300ff' : '#111827',
+									fontSize: '0.875rem',
 									overflow: 'hidden',
 									textOverflow: 'ellipsis',
 									whiteSpace: 'nowrap',
+								}}
+							>
+								{task.title}
+							</Typography>
+						</Tooltip>
+					</TableCell>
+				)}
+
+				{show('owner') && (
+					<TableCell sx={{ px: cellPaddingX('owner') }}>
+						<Tooltip
+							title={`${task.owner?.lastName} ${task.owner?.firstName}${task.owner?.internalNumber ? ` (${task.owner.internalNumber})` : ''}`}
+							placement='top'
+						>
+							<Typography
+								sx={{
+									fontSize: '0.875rem',
+									color: '#6b7280',
+									overflow: 'hidden',
+									textOverflow: 'ellipsis',
+									whiteSpace: 'nowrap',
+								}}
+							>
+								{task.owner?.lastName} {task.owner?.firstName}{' '}
+								{task.owner?.internalNumber ? `(${task.owner?.internalNumber})` : null}
+							</Typography>
+						</Tooltip>
+					</TableCell>
+				)}
+
+				{show('site') && (
+					<TableCell sx={{ py: 1, px: cellPaddingX('site') }}>
+						<Tooltip title={task.site?.name ?? '—'} placement='top'>
+							<Box
+								sx={{
+									display: 'inline-flex',
+									alignItems: 'center',
+									px: 1.5,
+									py: 1,
+									borderRadius: '999px',
 									fontSize: '0.75rem',
 									fontWeight: 500,
-									lineHeight: 1,
+									bgcolor: '#f3f4f6',
+									color: '#374151',
+									maxWidth: '100%',
+									minWidth: 0,
 								}}
 							>
-								{task.site?.name ?? '—'}
-							</Typography>
-						</Box>
-					</Tooltip>
-				</TableCell>
-			)}
-
-			{show('createdAt') && (
-				<TableCell sx={{ py: 1 }}>
-					<Tooltip title={getSmartDate(task.createdAt) ?? '—'} placement='top'>
-						<Box sx={{ display: 'flex', flexDirection: 'column' }}>
-							<Box
-								sx={{
-									display: 'inline-flex',
-									alignItems: 'center',
-									gap: 0.5,
-								}}
-							>
-								<DUE_DATE_DEFAULT_ICON sx={{ fontSize: 14 }} />
 								<Typography
 									component='span'
 									sx={{
-										fontSize: '0.875rem',
-										fontWeight: 400,
+										display: 'block',
+										minWidth: 0,
+										overflow: 'hidden',
+										textOverflow: 'ellipsis',
+										whiteSpace: 'nowrap',
+										fontSize: '0.75rem',
+										fontWeight: 500,
 										lineHeight: 1,
 									}}
 								>
-									{getShortDate(task.createdAt)}
-								</Typography>
-							</Box>
-						</Box>
-					</Tooltip>
-				</TableCell>
-			)}
-
-			{(show('dueDate') || show('closedAt')) && (
-				<TableCell>
-					{!view.isArchive && (
-						<Box sx={{ display: 'flex', flexDirection: 'column' }}>
-							<Box
-								sx={{
-									display: 'inline-flex',
-									alignItems: 'center',
-									gap: 0.5,
-									color: dueDateColor,
-								}}
-							>
-								<DueDateIcon sx={{ fontSize: 14, color: dueDateColor }} />
-								<Typography
-									component='span'
-									sx={{
-										fontSize: '0.875rem',
-										fontWeight: dueTone && dueTone !== 'soon' ? 700 : 400,
-										lineHeight: 1,
-									}}
-								>
-									{getShortDate(task.dueDate)}
-								</Typography>
-							</Box>
-							{task.closedAt && (
-								<Typography sx={{ fontSize: '0.75rem', color: '#059669' }}>
-									Закрыта: {getShortDate(task.closedAt)}
-								</Typography>
-							)}
-						</Box>
-					)}
-					{view.isArchive && (
-						<Tooltip title={getSlaTooltipTitle(task, slaInfo)} placement='top'>
-							<Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-								<SlaIcon sx={{ fontSize: 14, color: sla.iconColor }} />
-								<Typography
-									component='span'
-									sx={{
-										fontSize: '0.875rem',
-										fontWeight: sla.bold ? 700 : 400,
-										color: sla.textColor,
-										lineHeight: 1,
-									}}
-								>
-									{getShortDate(task.closedAt)}
+									{task.site?.name ?? '—'}
 								</Typography>
 							</Box>
 						</Tooltip>
-					)}
-				</TableCell>
-			)}
+					</TableCell>
+				)}
 
-			{show('priority') && (
-				<TableCell sx={{ py: 1 }}>
-					<TaskPriorityBadge priority={task.priority} />
-				</TableCell>
-			)}
+				{show('createdAt') && (
+					<TableCell sx={{ py: 1, px: cellPaddingX('createdAt') }}>
+						<Tooltip title={getSmartDate(task.createdAt) ?? '—'} placement='top'>
+							<Box sx={{ display: 'flex', flexDirection: 'column' }}>
+								<Box
+									sx={{
+										display: 'inline-flex',
+										alignItems: 'center',
+										gap: 0.5,
+									}}
+								>
+									<DUE_DATE_DEFAULT_ICON sx={{ fontSize: 14 }} />
+									<Typography
+										component='span'
+										sx={{
+											fontSize: '0.875rem',
+											fontWeight: 400,
+											lineHeight: 1,
+										}}
+									>
+										{getShortDate(task.createdAt)}
+									</Typography>
+								</Box>
+							</Box>
+						</Tooltip>
+					</TableCell>
+				)}
 
-			{show('assignee') && (
-				<TableCell sx={{ py: 1 }}>
-					<TaskAssignmentChip assignee={task.assignee} />
-				</TableCell>
-			)}
+				{(show('dueDate') || show('closedAt')) && (
+					<TableCell sx={{ px: cellPaddingX(view.isArchive ? 'closedAt' : 'dueDate') }}>
+						{!view.isArchive && (
+							<Box sx={{ display: 'flex', flexDirection: 'column' }}>
+								<Box
+									sx={{
+										display: 'inline-flex',
+										alignItems: 'center',
+										gap: 0.5,
+										color: dueDateColor,
+									}}
+								>
+									<DueDateIcon sx={{ fontSize: 14, color: dueDateColor }} />
+									<Typography
+										component='span'
+										sx={{
+											fontSize: '0.875rem',
+											fontWeight: dueTone && dueTone !== 'soon' ? 700 : 400,
+											lineHeight: 1,
+										}}
+									>
+										{getShortDate(task.dueDate)}
+									</Typography>
+								</Box>
+								{task.closedAt && (
+									<Typography sx={{ fontSize: '0.75rem', color: '#059669' }}>
+										Закрыта: {getShortDate(task.closedAt)}
+									</Typography>
+								)}
+							</Box>
+						)}
+						{view.isArchive && (
+							<Tooltip title={getSlaTooltipTitle(task, slaInfo)} placement='top'>
+								<Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+									<SlaIcon sx={{ fontSize: 14, color: sla.iconColor }} />
+									<Typography
+										component='span'
+										sx={{
+											fontSize: '0.875rem',
+											fontWeight: sla.bold ? 700 : 400,
+											color: sla.textColor,
+											lineHeight: 1,
+										}}
+									>
+										{getShortDate(task.closedAt)}
+									</Typography>
+								</Box>
+							</Tooltip>
+						)}
+					</TableCell>
+				)}
 
-			{show('status') && (
-				<TableCell sx={{ py: 1 }}>
-					<TaskStatusBadge status={task.status} duplicateOfNumber={task.duplicateOfNumber} />
-				</TableCell>
-			)}
+				{show('priority') && (
+					<TableCell sx={{ py: 1, px: cellPaddingX('priority') }}>
+						<TaskPriorityBadge priority={task.priority} />
+					</TableCell>
+				)}
 
-			{show('subtasks') && (
-				<TableCell align='right'>
-					<TaskProgressBar done={subtaskProgress.done} total={subtaskProgress.total} />
-				</TableCell>
+				{show('assignee') && (
+					<TableCell sx={{ py: 1, px: cellPaddingX('assignee') }}>
+						<TaskAssignmentChip assignee={task.assignee} />
+					</TableCell>
+				)}
+
+				{show('status') && (
+					<TableCell sx={{ py: 1, px: cellPaddingX('status') }}>
+						<TaskStatusBadge status={task.status} duplicateOfNumber={task.duplicateOfNumber} />
+					</TableCell>
+				)}
+
+				{show('subtasks') && (
+					<TableCell align='right' sx={{ px: cellPaddingX('subtasks') }}>
+						<TaskProgressBar done={subtaskProgress.done} total={subtaskProgress.total} />
+					</TableCell>
+				)}
+			</TableRow>
+
+			{descriptionExpanded && (
+				<TableRow sx={{ borderBottom: '1px solid #f3f4f6' }}>
+					<TableCell colSpan={view.columns.size + 1} sx={{ px: 2.5, py: 2 }}>
+						<Box
+							sx={{
+								px: 1.5,
+								py: 0.5,
+								borderLeft: '3px solid #1d3f8f',
+								background: '#f5f6f8',
+								borderRadius: '0 8px 8px 0',
+							}}
+						>
+							<Typography sx={{ fontSize: '0.825rem', whiteSpace: 'pre-wrap' }}>
+								{task.description}
+							</Typography>
+						</Box>
+					</TableCell>
+				</TableRow>
 			)}
-		</TableRow>
+		</>
 	)
 }

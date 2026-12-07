@@ -29,6 +29,8 @@ export const TaskStatusBadge = ({ status, duplicateOfNumber, sx }: Props) => {
 				display: 'inline-flex',
 				alignItems: 'center',
 				gap: 0.75,
+				minWidth: 0,
+				maxWidth: '100%',
 				px: 1.25,
 				py: 1,
 				borderRadius: '999px',
@@ -39,8 +41,19 @@ export const TaskStatusBadge = ({ status, duplicateOfNumber, sx }: Props) => {
 				...sx,
 			}}
 		>
-			<Icon sx={{ fontSize: 14, color: textColor }} />
-			<Typography component='span' sx={{ fontSize: '0.75rem', fontWeight: 500, lineHeight: 1 }}>
+			<Icon sx={{ fontSize: 14, color: textColor, flexShrink: 0 }} />
+			<Typography
+				component='span'
+				sx={{
+					fontSize: '0.75rem',
+					fontWeight: 500,
+					lineHeight: 1,
+					minWidth: 0,
+					overflow: 'hidden',
+					textOverflow: 'ellipsis',
+					whiteSpace: 'nowrap',
+				}}
+			>
 				{label}
 			</Typography>
 		</Box>

@@ -22,6 +22,7 @@ export const TaskFilters: FC<TaskFiltersProps> = ({
 	hideFilters = false,
 	equipmentLabel,
 	isArchive = false,
+	tableSettings,
 }) => {
 	const canSeeEquipment = useCheckPermissions({ allOf: [PermRules.Equipment.Read] })
 	const [filterAnchorEl, setFilterAnchorEl] = useState<HTMLElement | null>(null)
@@ -92,6 +93,8 @@ export const TaskFilters: FC<TaskFiltersProps> = ({
 				onOpenFilter={handleOpenFilter}
 				onReset={onReset}
 				hideFilters={hideFilters}
+				isArchive={isArchive}
+				tableSettings={tableSettings}
 			/>
 
 			{!hideFilters && (

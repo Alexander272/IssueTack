@@ -1,5 +1,6 @@
 import type { TicketStatus, Priority } from '../../types/task'
 import type { GroupByField } from '../../constants/taskMaps'
+import type { TaskTableSettingsState } from '../Table/tableSettings'
 
 // Обычный вариант фильтра — id/подпись. У оборудования есть ещё вторая строка
 // (место и номера) и строка для поиска по ним.
@@ -44,4 +45,7 @@ export interface TaskFiltersProps {
 	equipmentLabel?: string
 	// isArchive — вкладка «Архив»: там показываем переключатель «только дубли».
 	isArchive?: boolean
+	// Настройки таблицы (скрытие/ширина колонок, доп. строка с описанием).
+	// Живут отдельно от фильтров, поэтому «Сбросить» их не трогает.
+	tableSettings?: TaskTableSettingsState
 }

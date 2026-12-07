@@ -13,7 +13,7 @@ import { useCan } from '@/features/access/utils/can'
 import { clampHiddenFields } from '../utils/clampFilters'
 import { getHasNoGroups, getIsManager } from '@/features/user/userSlice'
 import { TaskFilters } from '../components/filters'
-import { TaskListView } from '../components/Table'
+import { TaskListView, useTaskTableSettings } from '../components/Table'
 import { TaskCreateModal } from '../components/TaskCreateModal'
 
 type Mode = 'created' | 'created_or_owned' | 'assigned'
@@ -132,6 +132,9 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 	const [createOpen, setCreateOpen] = useState(false)
 	const [page, setPage] = useState(0)
 	const [tab, setTab] = useState<Tab>('active')
+	// Настройки таблицы (колонки/ширины/описание) живут отдельно от фильтров,
+	// поэтому «Сбросить фильтры» их не сбрасывает.
+	const tableSettings = useTaskTableSettings()
 
 	const isArchive = tab === 'archive'
 
@@ -304,6 +307,7 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 				statusOptions={statusOptions}
 				equipmentLabel={equipmentLabel}
 				isArchive={isArchive}
+				tableSettings={tableSettings}
 			/>
 
 			<TaskListView
@@ -315,6 +319,7 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 				onSortChange={sort => handleFilterChange({ sort })}
 				page={page}
 				onPageChange={handlePageChange}
+				settings={tableSettings.settings}
 			/>
 
 			<TaskCreateModal open={createOpen} onClose={() => setCreateOpen(false)} />

@@ -10,7 +10,7 @@ import { useAppSelector } from '@/hooks/redux'
 import { clampHiddenFields } from '@/features/tasks/utils/clampFilters'
 import { getHasNoGroups } from '@/features/user/userSlice'
 import { TaskFilters } from '@/features/tasks/components/filters'
-import { TaskListView } from '@/features/tasks/components/Table'
+import { TaskListView, useTaskTableSettings } from '@/features/tasks/components/Table'
 
 type FavoriteTab = 'temporary' | 'permanent'
 
@@ -68,6 +68,9 @@ export const FavoritesPage = () => {
 	const [filters, setFilters] = useState<FilterValues>(loadFilters)
 	const [page, setPage] = useState(0)
 	const [tab, setTab] = useState<FavoriteTab>('temporary')
+	// Настройки таблицы общие с «Заявками» (один ключ localStorage) и не сбрасываются
+	// вместе с фильтрами.
+	const tableSettings = useTaskTableSettings()
 
 	// Роль могла стать «без групп» при смене реалма — скрытые фильтры не вычищаем
 	// из состояния (иначе setState в эффекте), а отдаём производное значение.
@@ -154,6 +157,8 @@ export const FavoritesPage = () => {
 				onReset={handleReset}
 				hideGrouping={isArchive}
 				statusOptions={statusOptions}
+				isArchive={isArchive}
+				tableSettings={tableSettings}
 			/>
 
 			<TaskListView
@@ -165,6 +170,7 @@ export const FavoritesPage = () => {
 				onSortChange={sort => handleFilterChange({ sort })}
 				page={page}
 				onPageChange={handlePageChange}
+				settings={tableSettings.settings}
 			/>
 		</Box>
 	)

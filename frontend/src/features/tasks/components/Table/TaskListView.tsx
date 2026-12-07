@@ -8,6 +8,7 @@ import { Pagination } from '@/components/Pagination/Pagination'
 import { BoxFallback } from '@/components/Fallback/BoxFallback'
 import { TaskTable } from './TaskTable'
 import { useTaskListView } from './taskView'
+import type { TaskTableSettings } from './tableSettings'
 import { useGetTasksQuery } from '../../tasksApiSlice'
 import { AppRoutes } from '@/pages/router/routes'
 
@@ -20,6 +21,7 @@ interface Props {
 	onSortChange: (sort: string) => void
 	page: number
 	onPageChange: (page: number) => void
+	settings: TaskTableSettings
 }
 
 export const TaskListView = ({
@@ -31,13 +33,14 @@ export const TaskListView = ({
 	onSortChange,
 	page,
 	onPageChange,
+	settings,
 }: Props) => {
 	const { data, isFetching } = useGetTasksQuery(filters)
 	const navigate = useNavigate()
 
 	// Один объект представления на всю ветку таблицы/карточек: шапка, строки и
 	// карточки больше не получают isArchive/groupBy/флаги по отдельности.
-	const view = useTaskListView({ isArchive, groupBy, groupEnabled, sort, onSortChange })
+	const view = useTaskListView({ isArchive, groupBy, groupEnabled, sort, onSortChange }, settings)
 
 	const handleTaskClick = useCallback((task: ITask) => navigate(`${AppRoutes.Tasks}/${task.id}`), [navigate])
 

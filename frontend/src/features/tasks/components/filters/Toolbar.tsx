@@ -6,6 +6,8 @@ import type { GroupByField } from '../../constants/taskMaps'
 import { groupByOptionsFor } from '../../constants/taskMaps'
 import { useAppSelector } from '@/hooks/redux'
 import { getHasNoGroups } from '@/features/user/userSlice'
+import { TableSettings } from '../Table/TableSettings'
+import type { TaskTableSettingsState } from '../Table/tableSettings'
 
 interface Props {
 	search: string
@@ -14,6 +16,8 @@ interface Props {
 	activeCount: number
 	hideGrouping?: boolean
 	hideFilters?: boolean
+	isArchive?: boolean
+	tableSettings?: TaskTableSettingsState
 	onSearchChange: (value: string) => void
 	onGroupChange: (option?: GroupByField) => void
 	onOpenFilter: (e: React.MouseEvent<HTMLElement>) => void
@@ -36,6 +40,8 @@ export const Toolbar: FC<Props> = ({
 	activeCount,
 	hideGrouping = false,
 	hideFilters = false,
+	isArchive = false,
+	tableSettings,
 	onSearchChange,
 	onGroupChange,
 	onOpenFilter,
@@ -149,6 +155,16 @@ export const Toolbar: FC<Props> = ({
 						</Box>
 					)}
 				</Button>
+			)}
+
+			{tableSettings && (
+				<TableSettings
+					isArchive={isArchive}
+					groupBy={groupBy}
+					groupEnabled={!isArchive && groupEnabled}
+					hasNoGroups={hasNoGroups}
+					state={tableSettings}
+				/>
 			)}
 
 			{!hideFilters && (

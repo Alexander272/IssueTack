@@ -17,7 +17,7 @@ import { TaskTableEmpty } from './TaskTableEmpty'
 import { TaskTableGrouped } from './TaskTableGrouped'
 import { TaskCardList } from './TaskCardList'
 import { TaskRow } from './TaskRow'
-import { TASK_COLUMNS, type TaskColumn, type TaskListViewState } from './taskView'
+import { TASK_COLUMNS, TITLE_MIN_WIDTH, type TaskColumn, type TaskListViewState } from './taskView'
 
 interface Props {
 	tasks: ITask[]
@@ -30,7 +30,13 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 	const isMobile = useMediaQuery(theme.breakpoints.down('md'))
 
 	const columns: TaskColumn[] = TASK_COLUMNS.filter(col => view.columns.has(col.field))
-	const tableMinWidth = columns.reduce((sum, col) => sum + (col.width ?? 240), 0)
+	// У «Темы» нет ширины: она забирает остаток, но не уже TITLE_MIN_WIDTH.
+	const columnWidth = (col: TaskColumn) => view.widths[col.field as keyof typeof view.widths]
+	const showDescription = view.showDescription
+	const expandColumnWidth = 34
+	const tableMinWidth =
+		columns.reduce((sum, col) => sum + (columnWidth(col) ?? TITLE_MIN_WIDTH), 0) +
+		(showDescription ? expandColumnWidth : 0)
 
 	const currentBase = view.sort.replace(/_(asc|desc)$/, '')
 	const isDesc = view.sort.endsWith('_desc')
@@ -49,15 +55,18 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 
 	const headRow = (
 		<TableRow sx={{ borderBottom: '1px solid #f3f4f6' }}>
+			{showDescription && <TableCell sx={{ width: expandColumnWidth, minWidth: expandColumnWidth, p: 0 }} />}
 			{columns.map(col => {
 				const cellSx: Record<string, unknown> = {
 					color: 'text.secondary',
 					fontSize: '0.875rem',
 				}
 
-				if (col.width) {
-					cellSx.width = col.width
-					cellSx.minWidth = col.width
+				const width = columnWidth(col)
+				if (width) {
+					cellSx.width = width
+					cellSx.minWidth = width
+					cellSx.px = view.cellPaddingX(col.field as keyof typeof view.widths)
 				}
 
 				if (!col.sortable) {
@@ -96,7 +105,7 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 		</TableRow>
 	)
 
-	const columnsCount = columns.length
+	const columnsCount = columns.length + (showDescription ? 1 : 0)
 
 	const body = !tasks.length ? (
 		<TaskTableEmpty columnsCount={columnsCount} />
@@ -112,7 +121,7 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 			elevation={0}
 			sx={{ borderRadius: 3, border: '1px solid #f3f4f6', overflow: 'hidden', overflowX: 'auto' }}
 		>
-			<Table sx={{ tableLayout: 'fixed', minWidth: tableMinWidth }}>
+			<Table sx={{ tableLayout: 'fixed', width: '100%', minWidth: tableMinWidth }}>
 				<TableHead>{headRow}</TableHead>
 				<TableBody>{body}</TableBody>
 			</Table>

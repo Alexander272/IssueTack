@@ -1,4 +1,4 @@
-import { Box, type SxProps, type Theme } from '@mui/material'
+import { Box, Typography, type SxProps, type Theme } from '@mui/material'
 import type { Priority } from '../types/task'
 import { PRIORITY_MAP } from '../constants/taskMaps'
 import { UrgencyBars } from './UrgencyBars'
@@ -17,6 +17,8 @@ export const TaskPriorityBadge = ({ priority, sx }: Props) => {
 				display: 'inline-flex',
 				alignItems: 'center',
 				gap: 1,
+				minWidth: 0,
+				maxWidth: '100%',
 				bgcolor: info.bgColor,
 				color: info.textColor,
 				px: 2,
@@ -28,7 +30,19 @@ export const TaskPriorityBadge = ({ priority, sx }: Props) => {
 			}}
 		>
 			<UrgencyBars level={info.barCount} color={info.barColor} />
-			{info.label}
+			<Typography
+				component='span'
+				sx={{
+					fontSize: '0.875rem',
+					fontWeight: 500,
+					minWidth: 0,
+					overflow: 'hidden',
+					textOverflow: 'ellipsis',
+					whiteSpace: 'nowrap',
+				}}
+			>
+				{info.label}
+			</Typography>
 		</Box>
 	)
 }
