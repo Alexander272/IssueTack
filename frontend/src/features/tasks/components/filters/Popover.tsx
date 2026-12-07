@@ -25,6 +25,7 @@ import { useAppSelector } from '@/hooks/redux'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { getHasNoGroups } from '@/features/user/userSlice'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
+import { dueDateMax, filterDateMin } from '../../utils/dueDateBounds'
 
 interface Props {
 	open: boolean
@@ -221,6 +222,8 @@ export const Popover: FC<Props> = ({
 								label='С'
 								value={local.dueDateFrom ? dayjs(local.dueDateFrom) : null}
 								onChange={date => update('dueDateFrom', date ? date.format('YYYY-MM-DD') : '')}
+								minDate={filterDateMin()}
+								maxDate={dueDateMax()}
 								slots={{ textField: DateTextField }}
 								slotProps={{ textField: { fullWidth: true, size: 'small' } }}
 							/>
@@ -228,6 +231,8 @@ export const Popover: FC<Props> = ({
 								label='По'
 								value={local.dueDateTo ? dayjs(local.dueDateTo) : null}
 								onChange={date => update('dueDateTo', date ? date.format('YYYY-MM-DD') : '')}
+								minDate={filterDateMin()}
+								maxDate={dueDateMax()}
 								slots={{ textField: DateTextField }}
 								slotProps={{ textField: { fullWidth: true, size: 'small' } }}
 							/>

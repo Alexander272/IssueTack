@@ -16,6 +16,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
 
 import { DateTextField } from '@/components/DatePicker/DatePicker'
+import { dueDateMax } from '../../utils/dueDateBounds'
 import { useCreateDueDateRequestMutation } from '../../tasksApiSlice'
 import type { ITask } from '../../types/task'
 
@@ -85,6 +86,7 @@ export const DueDateRequestDialog = ({ open, task, onClose }: Props) => {
 							slots={{ textField: DateTextField }}
 							slotProps={{ textField: { fullWidth: true, size: 'small' } }}
 							disablePast
+							maxDate={dueDateMax()}
 							shouldDisableDate={date =>
 								currentDueDate ? date.startOf('day').isBefore(currentDueDate.startOf('day')) : false
 							}

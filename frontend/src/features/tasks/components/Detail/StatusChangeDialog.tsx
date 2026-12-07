@@ -4,6 +4,7 @@ import { DateTimePicker } from '@mui/x-date-pickers'
 import dayjs, { Dayjs } from 'dayjs'
 
 import { DateTextField } from '@/components/DatePicker/DatePicker'
+import { dueDateMax } from '../../utils/dueDateBounds'
 
 interface Props {
 	open: boolean
@@ -80,6 +81,7 @@ export const StatusChangeDialog = ({
 						value={dueDateIso ? dayjs(dueDateIso) : null}
 						onChange={handleDateChange}
 						minDateTime={dayjs()}
+						maxDateTime={dueDateMax()}
 						slots={{ textField: DateTextField }}
 						slotProps={{ textField: { fullWidth: true, size: 'small' } }}
 					/>

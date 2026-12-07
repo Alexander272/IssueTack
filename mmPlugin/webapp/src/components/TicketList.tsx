@@ -1,6 +1,7 @@
 import React from 'react'
 
 import type { PluginTicketShort } from '../types'
+import { ARCHIVE_DATE_MIN, archiveDateMax, clampArchiveDate } from '../dateBounds'
 import { formatDate, statusMeta } from '../labels'
 import { EyeIcon } from './icons'
 
@@ -74,9 +75,14 @@ export default function TicketList({
 							<input
 								className='it-archive-filters__input'
 								type='date'
-								max='9999-12-31'
+								min={ARCHIVE_DATE_MIN}
+								max={archiveDateMax()}
 								value={filters.closedAtFrom}
 								onChange={e => onFiltersChange({ closedAtFrom: e.target.value })}
+								onBlur={e => {
+									const value = clampArchiveDate(e.target.value)
+									if (value !== e.target.value) onFiltersChange({ closedAtFrom: value })
+								}}
 								disabled={!!filters.search}
 							/>
 						</span>
@@ -84,9 +90,14 @@ export default function TicketList({
 							<input
 								className='it-archive-filters__input'
 								type='date'
-								max='9999-12-31'
+								min={ARCHIVE_DATE_MIN}
+								max={archiveDateMax()}
 								value={filters.closedAtTo}
 								onChange={e => onFiltersChange({ closedAtTo: e.target.value })}
+								onBlur={e => {
+									const value = clampArchiveDate(e.target.value)
+									if (value !== e.target.value) onFiltersChange({ closedAtTo: value })
+								}}
 								disabled={!!filters.search}
 							/>
 						</span>

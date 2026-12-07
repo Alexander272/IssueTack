@@ -12,6 +12,7 @@ import { CustomerSelector } from './CustomerSelector'
 import { NotifierSelector } from './NotifierSelector'
 import { SectionCard } from './SectionCard'
 import { useTaskFormSettings } from './taskFormMode'
+import { dueDateMax, dueDateMin } from '../../utils/dueDateBounds'
 
 type Props = {
 	number?: number
@@ -93,6 +94,8 @@ export const CustomerAndDateSection = ({
 									field.onChange(date ? (field.value ? date : date.endOf('day')).toISOString() : null)
 								}
 								disabled={dueDateDisabled}
+								minDateTime={dueDateMin()}
+								maxDateTime={dueDateMax()}
 								slots={{ textField: DateTextField }}
 								slotProps={{ textField: { fullWidth: true } }}
 							/>

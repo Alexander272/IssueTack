@@ -6,6 +6,7 @@ import dayjs, { Dayjs } from 'dayjs'
 
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { ActionButton } from '@/components/Period/Button'
+import { dueDateMax } from '../../utils/dueDateBounds'
 
 type Props = {
 	onSetDueDate: (iso: string) => void
@@ -153,6 +154,7 @@ export const DeadlinePopover: FC<Props> = ({ onSetDueDate }) => {
 							slots={{ textField: DateTextField }}
 							slotProps={{ textField: { fullWidth: true, size: 'small' } }}
 							disablePast
+							maxDate={dueDateMax()}
 						/>
 					</Stack>
 

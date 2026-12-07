@@ -10,6 +10,7 @@ import type { FormValues } from './types'
 import { PRIORITY_MAP } from '../../constants/taskMaps'
 import { fieldLabelSx } from './styles'
 import { autoDueDateISO } from '../../utils/workDays'
+import { dueDateMax, dueDateMin } from '../../utils/dueDateBounds'
 import { useGetAllCategoriesQuery } from '@/features/categories/categoriesApiSlice'
 import { useGetAllGroupsQuery } from '@/features/groups/groupsApiSlice'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
@@ -287,6 +288,8 @@ export const AdvancedSettingsSection = ({ number = 4, title = 'Расширен�
 										)
 									}
 									disabled={!canEditDueDate || dueDateDisabled}
+									minDateTime={dueDateMin()}
+									maxDateTime={dueDateMax()}
 									slots={{ textField: DateTextField }}
 									slotProps={{ textField: { fullWidth: true, size: 'small' } }}
 								/>
