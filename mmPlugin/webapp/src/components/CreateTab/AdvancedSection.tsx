@@ -189,9 +189,13 @@ export function AdvancedSection({
 					<div style={{gridColumn: '1 / -1'}}>
 						<label className='it-f-label'>
 							<span className='it-f-label__text'>Срок выполнения</span>
+							{/* max держит год в 4 цифрах: без него Chromium разрешает
+							    расширенные годы (до 275760), и ручной ввод «202612» даёт
+							    срок, который бэкенд не разберёт. */}
 							<input
 								className='it-f'
 								type='datetime-local'
+								max='9999-12-31T23:59'
 								value={dueDate}
 								onChange={e => onChange({dueDate: e.target.value})}
 							/>

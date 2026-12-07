@@ -74,6 +74,7 @@ export default function TicketList({
 							<input
 								className='it-archive-filters__input'
 								type='date'
+								max='9999-12-31'
 								value={filters.closedAtFrom}
 								onChange={e => onFiltersChange({ closedAtFrom: e.target.value })}
 								disabled={!!filters.search}
@@ -83,6 +84,7 @@ export default function TicketList({
 							<input
 								className='it-archive-filters__input'
 								type='date'
+								max='9999-12-31'
 								value={filters.closedAtTo}
 								onChange={e => onFiltersChange({ closedAtTo: e.target.value })}
 								disabled={!!filters.search}
