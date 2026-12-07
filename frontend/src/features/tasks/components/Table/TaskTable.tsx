@@ -7,16 +7,19 @@ import {
 	TableCell,
 	Paper,
 	Box,
+	IconButton,
+	Tooltip,
 	useTheme,
 	useMediaQuery,
 } from '@mui/material'
-import { ArrowDownAZ, ArrowUpAZ } from 'lucide-mui'
+import { ArrowDownAZ, ArrowUpAZ, ChevronsDownUp, ChevronsUpDown } from 'lucide-mui'
 
 import type { ITask } from '../../types/task'
 import { TaskTableEmpty } from './TaskTableEmpty'
 import { TaskTableGrouped } from './TaskTableGrouped'
 import { TaskCardList } from './TaskCardList'
 import { TaskRow } from './TaskRow'
+import { useDescriptionExpansion } from './useDescriptionExpansion'
 import { TASK_COLUMNS, TITLE_MIN_WIDTH, type TaskColumn, type TaskListViewState } from './taskView'
 
 interface Props {
@@ -33,6 +36,7 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 	// У «Темы» нет ширины: она забирает остаток, но не уже TITLE_MIN_WIDTH.
 	const columnWidth = (col: TaskColumn) => view.widths[col.field as keyof typeof view.widths]
 	const showDescription = view.showDescription
+	const descriptionExpansion = useDescriptionExpansion(tasks)
 	const expandColumnWidth = 34
 	const tableMinWidth =
 		columns.reduce((sum, col) => sum + (columnWidth(col) ?? TITLE_MIN_WIDTH), 0) +
@@ -55,7 +59,37 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 
 	const headRow = (
 		<TableRow sx={{ borderBottom: '1px solid #f3f4f6' }}>
-			{showDescription && <TableCell sx={{ width: expandColumnWidth, minWidth: expandColumnWidth, p: 0 }} />}
+			{showDescription && (
+				<TableCell sx={{ width: expandColumnWidth, minWidth: expandColumnWidth, p: 0, textAlign: 'center' }}>
+					<Tooltip
+						title={
+							descriptionExpansion.hasDescriptions
+								? descriptionExpansion.allExpanded
+									? 'Свернуть все описания'
+									: 'Развернуть все описания'
+								: 'Нет описаний'
+						}
+					>
+						<span>
+							<IconButton
+								size='small'
+								disabled={!descriptionExpansion.hasDescriptions}
+								aria-label={
+									descriptionExpansion.allExpanded ? 'Свернуть все описания' : 'Развернуть все описания'
+								}
+								onClick={descriptionExpansion.allExpanded ? descriptionExpansion.collapseAll : descriptionExpansion.expandAll}
+								sx={{ color: '#6b7280' }}
+							>
+								{descriptionExpansion.allExpanded ? (
+									<ChevronsDownUp sx={{ fontSize: 18 }} />
+								) : (
+									<ChevronsUpDown sx={{ fontSize: 18 }} />
+								)}
+							</IconButton>
+						</span>
+					</Tooltip>
+				</TableCell>
+			)}
 			{columns.map(col => {
 				const cellSx: Record<string, unknown> = {
 					color: 'text.secondary',
@@ -110,9 +144,25 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 	const body = !tasks.length ? (
 		<TaskTableEmpty columnsCount={columnsCount} />
 	) : view.groupEnabled ? (
-		<TaskTableGrouped tasks={tasks} view={view} onTaskClick={onTaskClick} columnsCount={columnsCount} />
+		<TaskTableGrouped
+			tasks={tasks}
+			view={view}
+			onTaskClick={onTaskClick}
+			columnsCount={columnsCount}
+			isDescriptionExpanded={descriptionExpansion.isExpanded}
+			onToggleDescription={descriptionExpansion.toggle}
+		/>
 	) : (
-		tasks.map(task => <TaskRow key={task.id} task={task} view={view} onClick={onTaskClick} />)
+		tasks.map(task => (
+			<TaskRow
+				key={task.id}
+				task={task}
+				view={view}
+				onClick={onTaskClick}
+				expanded={descriptionExpansion.isExpanded(task.id)}
+				onToggleDescription={descriptionExpansion.toggle}
+			/>
+		))
 	)
 
 	return (

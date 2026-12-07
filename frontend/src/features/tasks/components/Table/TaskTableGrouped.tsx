@@ -13,6 +13,10 @@ interface Props {
 	view: TaskListViewState
 	onTaskClick: (task: ITask) => void
 	columnsCount: number
+	/** Раскрыто ли описание заявки (общее состояние на всю таблицу). */
+	isDescriptionExpanded: (id: string) => boolean
+	/** Переключение раскрытия; стабильный колбэк — строки мемоизированы. */
+	onToggleDescription: (id: string) => void
 }
 
 const STORAGE_KEY = '@issueTrack/tasksCollapsedGroups'
@@ -30,7 +34,14 @@ const getInitialCollapsed = (): CollapsedState => {
 // Мемоизируем строку задачи
 const MemoizedTaskRow = memo(TaskRow)
 
-export const TaskTableGrouped = ({ tasks, view, onTaskClick, columnsCount }: Props) => {
+export const TaskTableGrouped = ({
+	tasks,
+	view,
+	onTaskClick,
+	columnsCount,
+	isDescriptionExpanded,
+	onToggleDescription,
+}: Props) => {
 	const [collapsedMap, setCollapsedMap] = useState<CollapsedState>(getInitialCollapsed)
 
 	// Дебаунс для записи в localStorage (предотвращает фризы при частых кликах)
@@ -139,7 +150,14 @@ export const TaskTableGrouped = ({ tasks, view, onTaskClick, columnsCount }: Pro
 					...(isCollapsed
 						? []
 						: groupTasks.map(task => (
-								<MemoizedTaskRow key={task.id} task={task} view={view} onClick={onTaskClick} />
+								<MemoizedTaskRow
+									key={task.id}
+									task={task}
+									view={view}
+									onClick={onTaskClick}
+									expanded={isDescriptionExpanded(task.id)}
+									onToggleDescription={onToggleDescription}
+								/>
 							))),
 				]
 			})}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { TableRow, TableCell, Typography, Box, Tooltip, IconButton, type SxProps, type Theme } from '@mui/material'
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-mui'
 import dayjs from 'dayjs'
@@ -44,11 +44,14 @@ interface Props {
 	task: ITask
 	view: TaskListViewState
 	onClick: (task: ITask) => void
+	/** Раскрыто ли описание строки. Состояние общее — живёт в TaskTable. */
+	expanded: boolean
+	/** Переключение раскрытия; колбэк стабильный, чтобы мемоизация строк работала. */
+	onToggleDescription: (id: string) => void
 	sx?: SxProps<Theme>
 }
 
-export const TaskRow = ({ task, view, onClick, sx }: Props) => {
-	const [expanded, setExpanded] = useState(false)
+export const TaskRow = ({ task, view, onClick, expanded, onToggleDescription, sx }: Props) => {
 	const show = (field: TaskColumnField) => view.columns.has(field)
 	const cellPaddingX = (field: TaskColumnField) =>
 		field === 'title' ? undefined : view.cellPaddingX(field as keyof typeof view.widths)
@@ -121,7 +124,7 @@ export const TaskRow = ({ task, view, onClick, sx }: Props) => {
 						// Клик по колонке не должен открывать заявку: это управление строкой.
 						onClick={e => {
 							e.stopPropagation()
-							if (hasDescription) setExpanded(value => !value)
+							if (hasDescription) onToggleDescription(task.id)
 						}}
 					>
 						<Tooltip
