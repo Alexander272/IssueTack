@@ -14,6 +14,7 @@ import { clampHiddenFields } from '../utils/clampFilters'
 import { getHasNoGroups, getIsManager } from '@/features/user/userSlice'
 import { TaskFilters } from '../components/filters'
 import { TaskListView, useTaskTableSettings } from '../components/Table'
+import { clampSort } from '../components/Table/sort'
 import { TaskCreateModal } from '../components/TaskCreateModal'
 
 type Mode = 'created' | 'created_or_owned' | 'assigned'
@@ -118,7 +119,10 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 	const loadFilters = (): FilterValues => {
 		try {
 			const saved = localStorage.getItem(STORAGE_KEY)
-			if (saved) return clampFilters(clampStatuses({ ...DEFAULT_FILTERS, ...JSON.parse(saved) }, false))
+			if (saved) {
+				const parsed = { ...DEFAULT_FILTERS, ...JSON.parse(saved) } as FilterValues
+				return clampFilters(clampStatuses({ ...parsed, sort: clampSort(parsed.sort) }, false))
+			}
 		} catch {
 			/* ignore */
 		}

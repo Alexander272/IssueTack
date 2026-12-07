@@ -19,6 +19,7 @@ import { TaskTableEmpty } from './TaskTableEmpty'
 import { TaskTableGrouped } from './TaskTableGrouped'
 import { TaskCardList } from './TaskCardList'
 import { TaskRow } from './TaskRow'
+import { parseSort, toggleSortKey } from './sort'
 import { useDescriptionExpansion } from './useDescriptionExpansion'
 import { TASK_COLUMNS, TITLE_MIN_WIDTH, type TaskColumn, type TaskListViewState } from './taskView'
 
@@ -42,16 +43,8 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 		columns.reduce((sum, col) => sum + (columnWidth(col) ?? TITLE_MIN_WIDTH), 0) +
 		(showDescription ? expandColumnWidth : 0)
 
-	const currentBase = view.sort.replace(/_(asc|desc)$/, '')
-	const isDesc = view.sort.endsWith('_desc')
-
-	const handleSort = (field: string) => {
-		if (currentBase === field) {
-			view.onSortChange(`${field}_${isDesc ? 'asc' : 'desc'}`)
-		} else {
-			view.onSortChange(`${field}_asc`)
-		}
-	}
+	const sortKeys = parseSort(view.sort)
+	const showSortOrder = sortKeys.length > 1
 
 	if (isMobile) {
 		return <TaskCardList tasks={tasks} view={view} onTaskClick={onTaskClick} />
@@ -111,25 +104,34 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 					)
 				}
 
-				const isActive = currentBase === col.field
+				const key = sortKeys.find(item => item.field === col.field)
 				return (
 					<TableCell
 						key={col.field}
+						title='Клик — сортировать, повторный — направление, третий — убрать'
 						sx={{
 							...cellSx,
 							cursor: 'pointer',
 							userSelect: 'none',
 							'&:hover': { color: 'text.primary' },
 						}}
-						onClick={() => handleSort(col.field)}
+						onClick={() => view.onSortChange(toggleSortKey(view.sort, col.field))}
 					>
 						{col.label}
-						{isActive && (
-							<Box component='span' sx={{ ml: 0.5 }}>
-								{isDesc ? (
+						{key && (
+							<Box
+								component='span'
+								sx={{ display: 'inline-flex', alignItems: 'center', ml: 0.5, gap: 0.25 }}
+							>
+								{key.direction === 'desc' ? (
 									<ArrowDownAZ sx={{ fontSize: 16, mb: -0.5 }} />
 								) : (
 									<ArrowUpAZ sx={{ fontSize: 16, mb: -0.5 }} />
+								)}
+								{showSortOrder && (
+									<Box component='span' sx={{ fontSize: 10, fontWeight: 600, lineHeight: 1 }}>
+										{sortKeys.indexOf(key) + 1}
+									</Box>
 								)}
 							</Box>
 						)}

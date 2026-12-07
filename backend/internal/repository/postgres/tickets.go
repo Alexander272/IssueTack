@@ -25,6 +25,60 @@ var sortMapping = map[string]string{
 	"createdAt":    "t.created_at",
 }
 
+// maxSortKeys — тот же предел, что и во фронтенде: больше трёх ключей на практике
+// не нужно, а лишние молча отбрасываются (как и неизвестные поля).
+const maxSortKeys = 3
+
+// buildOrderBy собирает ORDER BY из строки вида "priority_desc,dueDate_asc".
+// Формат обратно совместим с одиночным ключом ("dueDate_asc").
+//
+// t.id добавляется всегда: при сортировке по статусу/приоритету равные значения
+// иначе идут в произвольном порядке, и offset-пагинация архива может терять или
+// дублировать строки между страницами.
+func buildOrderBy(sort string) string {
+	parts := strings.Split(sort, ",")
+	order := make([]string, 0, maxSortKeys)
+	seen := make(map[string]struct{}, maxSortKeys)
+
+	for _, part := range parts {
+		if len(order) == maxSortKeys {
+			break
+		}
+
+		field, dir := parseSortKey(strings.TrimSpace(part))
+		if field == "" {
+			continue
+		}
+		if _, ok := seen[field]; ok {
+			continue
+		}
+		col, ok := sortMapping[field]
+		if !ok {
+			continue
+		}
+
+		seen[field] = struct{}{}
+		order = append(order, col+" "+dir)
+	}
+
+	if len(order) == 0 {
+		return " ORDER BY t.created_at DESC, t.id ASC"
+	}
+
+	return " ORDER BY " + strings.Join(order, ", ") + ", t.id ASC"
+}
+
+// parseSortKey разбирает "field_asc"/"field_desc"; без суффикса — ASC.
+func parseSortKey(key string) (field, dir string) {
+	if rest, ok := strings.CutSuffix(key, "_desc"); ok {
+		return rest, "DESC"
+	}
+	if rest, ok := strings.CutSuffix(key, "_asc"); ok {
+		return rest, "ASC"
+	}
+	return key, "ASC"
+}
+
 type TicketRepo struct {
 	db *pgxpool.Pool
 	Transaction
@@ -233,23 +287,11 @@ func (r *TicketRepo) Get(ctx context.Context, req *models.TicketFilter) ([]*mode
 		query += " WHERE " + strings.Join(w.clauses, " AND ")
 	}
 
-	if req.Sort != nil && *req.Sort != "" {
-		field := *req.Sort
-		dir := "ASC"
-		if rest, ok := strings.CutSuffix(field, "_desc"); ok {
-			field = rest
-			dir = "DESC"
-		} else if rest, ok := strings.CutSuffix(field, "_asc"); ok {
-			field = rest
-		}
-		if col, ok := sortMapping[field]; ok {
-			query += fmt.Sprintf(" ORDER BY %s %s", col, dir)
-		} else {
-			query += " ORDER BY t.created_at DESC"
-		}
-	} else {
-		query += " ORDER BY t.created_at DESC"
+	sort := ""
+	if req.Sort != nil {
+		sort = *req.Sort
 	}
+	query += buildOrderBy(sort)
 
 	if req.Archived != nil && *req.Archived {
 		limit := req.Limit
