@@ -40,7 +40,7 @@ func (s *NotificationService) NotifyDuplicate(ctx context.Context, ticket, prima
 		return nil
 	}
 
-	dupRef, primaryRef := ticketRef(ticket), ticketRef(primary)
+	dupRef, primaryRef := ticket.Ref(), primary.Ref()
 	event := models.NotificationDuplicateLinked
 	title := fmt.Sprintf("Заявка %s отмечена дублем заявки %s", dupRef, primaryRef)
 	if !linked {

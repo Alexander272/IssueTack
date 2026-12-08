@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-// formatFieldValue приводит значение поля к строке для журнала/уведомлений.
+// FormatFieldValue приводит значение поля к строке для журнала/уведомлений.
 // nil и nil-указатели — "none" (во фронте это «—»), время — RFC3339, чтобы
 // потребитель мог его разобрать и отформатировать; иначе %v.
-func formatFieldValue(v any) string {
+func FormatFieldValue(v any) string {
 	if v == nil {
 		return "none"
 	}

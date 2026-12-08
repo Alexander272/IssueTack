@@ -5,16 +5,17 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
 func TestNotificationService_TicketCommented_NotSelf(t *testing.T) {
-	mockRepo := new(MockNotificationsRepo)
-	mockSubs := new(MockTicketSubscriptionOps)
-	mockUserRealms := new(MockUserRealmsService)
-	mockNotifier := new(MockNotifier)
+	mockRepo := new(mocks.MockNotificationsRepo)
+	mockSubs := new(mocks.MockTicketSubscriptionOps)
+	mockUserRealms := new(mocks.MockUserRealmsService)
+	mockNotifier := new(mocks.MockNotifier)
 
 	mockUserRealms.On("GetRealmSupervisors", mock.Anything, mock.Anything).Return([]uuid.UUID{}, nil).Maybe()
 	mockSubs.On("GetByTicket", mock.Anything, mock.Anything).Return([]uuid.UUID{}, nil).Maybe()
@@ -24,7 +25,7 @@ func TestNotificationService_TicketCommented_NotSelf(t *testing.T) {
 		repo:          mockRepo,
 		subscriptions: mockSubs,
 		userRealms:    mockUserRealms,
-		txManager:     &mockTransactionManager{},
+		txManager:     &mocks.MockTransactionManager{},
 		channels:      []Notifier{mockNotifier},
 	}
 
@@ -52,9 +53,9 @@ func TestNotificationService_TicketCommented_NotSelf(t *testing.T) {
 }
 
 func TestNotificationService_TicketCommented_SelfIsAssignee(t *testing.T) {
-	mockRepo := new(MockNotificationsRepo)
-	mockSubs := new(MockTicketSubscriptionOps)
-	mockUserRealms := new(MockUserRealmsService)
+	mockRepo := new(mocks.MockNotificationsRepo)
+	mockSubs := new(mocks.MockTicketSubscriptionOps)
+	mockUserRealms := new(mocks.MockUserRealmsService)
 
 	mockUserRealms.On("GetRealmSupervisors", mock.Anything, mock.Anything).Return([]uuid.UUID{}, nil).Maybe()
 	mockSubs.On("GetByTicket", mock.Anything, mock.Anything).Return([]uuid.UUID{}, nil).Maybe()
@@ -63,7 +64,7 @@ func TestNotificationService_TicketCommented_SelfIsAssignee(t *testing.T) {
 		repo:          mockRepo,
 		subscriptions: mockSubs,
 		userRealms:    mockUserRealms,
-		txManager:     &mockTransactionManager{},
+		txManager:     &mocks.MockTransactionManager{},
 	}
 
 	ticketID := uuid.New()

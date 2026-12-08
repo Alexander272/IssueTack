@@ -6,16 +6,17 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
-func accessServiceFixtures() (*MockGroupsRepo, *MockAccessPolicies, *TicketAccessService) {
-	mockRepo := new(MockTicketsRepo)
-	mockGroups := new(MockGroupsRepo)
-	mockPolicies := new(MockAccessPolicies)
+func accessServiceFixtures() (*mocks.MockGroupsRepo, *mocks.MockAccessPolicies, *TicketAccessService) {
+	mockRepo := new(mocks.MockTicketsRepo)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 	return mockGroups, mockPolicies, svc
 }
@@ -249,13 +250,13 @@ func TestTicketAccessService_IsCustomer(t *testing.T) {
 	realmID := uuid.New()
 	groupID := uuid.New()
 
-	newSvc := func() (*MockGroupsRepo, *MockAccessPolicies, *TicketAccessService) {
-		mockRepo := new(MockTicketsRepo)
-		mockGroups := new(MockGroupsRepo)
-		mockPolicies := new(MockAccessPolicies)
+	newSvc := func() (*mocks.MockGroupsRepo, *mocks.MockAccessPolicies, *TicketAccessService) {
+		mockRepo := new(mocks.MockTicketsRepo)
+		mockGroups := new(mocks.MockGroupsRepo)
+		mockPolicies := new(mocks.MockAccessPolicies)
 		return mockGroups, mockPolicies, NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 	}
-	denySupervisor := func(m *MockAccessPolicies) {
+	denySupervisor := func(m *mocks.MockAccessPolicies) {
 		m.On("Enforce", userID.String(), realmID.String(), string(access.ResourceCategory), string(access.Write)).Return(false, nil)
 		m.On("Enforce", userID.String(), realmID.String(), string(access.ResourceSite), string(access.Write)).Return(false, nil)
 	}
@@ -314,9 +315,9 @@ func TestTicketAccessService_CanAttachToTicket(t *testing.T) {
 	ticketID := uuid.New()
 
 	t.Run("customer creator allowed on active ticket", func(t *testing.T) {
-		mockRepo := new(MockTicketsRepo)
-		mockGroups := new(MockGroupsRepo)
-		mockPolicies := new(MockAccessPolicies)
+		mockRepo := new(mocks.MockTicketsRepo)
+		mockGroups := new(mocks.MockGroupsRepo)
+		mockPolicies := new(mocks.MockAccessPolicies)
 		svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 
 		ticket := &models.Ticket{ID: ticketID, Status: models.StatusOpen, Creator: models.UserShort{ID: userID}}
@@ -331,9 +332,9 @@ func TestTicketAccessService_CanAttachToTicket(t *testing.T) {
 	})
 
 	t.Run("owner allowed on active ticket", func(t *testing.T) {
-		mockRepo := new(MockTicketsRepo)
-		mockGroups := new(MockGroupsRepo)
-		mockPolicies := new(MockAccessPolicies)
+		mockRepo := new(mocks.MockTicketsRepo)
+		mockGroups := new(mocks.MockGroupsRepo)
+		mockPolicies := new(mocks.MockAccessPolicies)
 		svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 
 		ticket := &models.Ticket{ID: ticketID, Status: models.StatusOpen, Creator: models.UserShort{ID: uuid.New()}, Owner: &models.UserShort{ID: userID}}
@@ -346,9 +347,9 @@ func TestTicketAccessService_CanAttachToTicket(t *testing.T) {
 	})
 
 	t.Run("stranger denied", func(t *testing.T) {
-		mockRepo := new(MockTicketsRepo)
-		mockGroups := new(MockGroupsRepo)
-		mockPolicies := new(MockAccessPolicies)
+		mockRepo := new(mocks.MockTicketsRepo)
+		mockGroups := new(mocks.MockGroupsRepo)
+		mockPolicies := new(mocks.MockAccessPolicies)
 		svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 
 		ticket := &models.Ticket{ID: ticketID, Status: models.StatusOpen, Creator: models.UserShort{ID: uuid.New()}}
@@ -361,9 +362,9 @@ func TestTicketAccessService_CanAttachToTicket(t *testing.T) {
 	})
 
 	t.Run("frozen ticket denied even for creator", func(t *testing.T) {
-		mockRepo := new(MockTicketsRepo)
-		mockGroups := new(MockGroupsRepo)
-		mockPolicies := new(MockAccessPolicies)
+		mockRepo := new(mocks.MockTicketsRepo)
+		mockGroups := new(mocks.MockGroupsRepo)
+		mockPolicies := new(mocks.MockAccessPolicies)
 		svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 
 		ticket := &models.Ticket{ID: ticketID, Status: models.StatusClosed, Creator: models.UserShort{ID: userID}}
@@ -380,10 +381,10 @@ func TestTicketAccessService_CanCreateSubtask_CustomerDenied(t *testing.T) {
 	userID := uuid.New()
 	ticketID := uuid.New()
 
-	setup := func() (*MockTicketsRepo, *MockGroupsRepo, *MockAccessPolicies, *TicketAccessService) {
-		mockRepo := new(MockTicketsRepo)
-		mockGroups := new(MockGroupsRepo)
-		mockPolicies := new(MockAccessPolicies)
+	setup := func() (*mocks.MockTicketsRepo, *mocks.MockGroupsRepo, *mocks.MockAccessPolicies, *TicketAccessService) {
+		mockRepo := new(mocks.MockTicketsRepo)
+		mockGroups := new(mocks.MockGroupsRepo)
+		mockPolicies := new(mocks.MockAccessPolicies)
 		return mockRepo, mockGroups, mockPolicies, NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 	}
 
@@ -417,9 +418,9 @@ func TestTicketAccessService_CanCreateSubtask_CustomerDenied(t *testing.T) {
 }
 
 func TestTicketAccessService_CheckAccessOnTicket_NotifierReadAllowed(t *testing.T) {
-	mockRepo := new(MockTicketsRepo)
-	mockGroups := new(MockGroupsRepo)
-	mockPolicies := new(MockAccessPolicies)
+	mockRepo := new(mocks.MockTicketsRepo)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 
 	userID := uuid.New()
@@ -441,9 +442,9 @@ func TestTicketAccessService_CheckAccessOnTicket_NotifierReadAllowed(t *testing.
 }
 
 func TestTicketAccessService_CheckAccessOnTicket_DuplicateNotifierReadAllowed(t *testing.T) {
-	mockRepo := new(MockTicketsRepo)
-	mockGroups := new(MockGroupsRepo)
-	mockPolicies := new(MockAccessPolicies)
+	mockRepo := new(mocks.MockTicketsRepo)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 
 	userID := uuid.New()
@@ -466,9 +467,9 @@ func TestTicketAccessService_CheckAccessOnTicket_DuplicateNotifierReadAllowed(t 
 }
 
 func TestTicketAccessService_CheckAccessOnTicket_NotifierWriteDenied(t *testing.T) {
-	mockRepo := new(MockTicketsRepo)
-	mockGroups := new(MockGroupsRepo)
-	mockPolicies := new(MockAccessPolicies)
+	mockRepo := new(mocks.MockTicketsRepo)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 
 	userID := uuid.New()
@@ -492,9 +493,9 @@ func TestTicketAccessService_CheckAccessOnTicket_NotifierWriteDenied(t *testing.
 }
 
 func TestTicketAccessService_CanAttachToTicket_NotifierAllowedOnActive(t *testing.T) {
-	mockRepo := new(MockTicketsRepo)
-	mockGroups := new(MockGroupsRepo)
-	mockPolicies := new(MockAccessPolicies)
+	mockRepo := new(mocks.MockTicketsRepo)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 
 	userID := uuid.New()
@@ -520,9 +521,9 @@ func TestTicketAccessService_CanAttachToTicket_NotifierAllowedOnActive(t *testin
 }
 
 func TestTicketAccessService_CanCreateSubtask_NotifierOnlyDenied(t *testing.T) {
-	mockRepo := new(MockTicketsRepo)
-	mockGroups := new(MockGroupsRepo)
-	mockPolicies := new(MockAccessPolicies)
+	mockRepo := new(mocks.MockTicketsRepo)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 
 	userID := uuid.New()
@@ -547,9 +548,9 @@ func TestTicketAccessService_CanCreateSubtask_NotifierOnlyDenied(t *testing.T) {
 }
 
 func TestTicketAccessService_NotifierReadOnly(t *testing.T) {
-	mockRepo := new(MockTicketsRepo)
-	mockGroups := new(MockGroupsRepo)
-	mockPolicies := new(MockAccessPolicies)
+	mockRepo := new(mocks.MockTicketsRepo)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
 
 	userID := uuid.New()
@@ -564,7 +565,7 @@ func TestTicketAccessService_NotifierReadOnly(t *testing.T) {
 	mockPolicies.On("Enforce", userID.String(), realmID.String(), "category", "write").Return(false, nil)
 	mockPolicies.On("Enforce", userID.String(), realmID.String(), "site", "write").Return(false, nil)
 
-	ro, err := svc.notifierReadOnly(context.Background(), ticket, userID)
+	ro, err := svc.NotifierReadOnly(context.Background(), ticket, userID)
 	require.NoError(t, err)
 	assert.True(t, ro)
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	json "github.com/goccy/go-json"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -20,12 +21,12 @@ type notificationFixtureSubs struct {
 	categorySubs []uuid.UUID // подписка на события категории
 }
 
-func notificationServiceFixtures(subs ...notificationFixtureSubs) (*MockNotificationsRepo, *MockNotifier, *NotificationService) {
-	mockRepo := new(MockNotificationsRepo)
-	mockSubs := new(MockTicketSubscriptionOps)
-	mockUserRealms := new(MockUserRealmsService)
-	mockGroups := new(MockGroupsRepo)
-	mockNotifier := new(MockNotifier)
+func notificationServiceFixtures(subs ...notificationFixtureSubs) (*mocks.MockNotificationsRepo, *mocks.MockNotifier, *NotificationService) {
+	mockRepo := new(mocks.MockNotificationsRepo)
+	mockSubs := new(mocks.MockTicketSubscriptionOps)
+	mockUserRealms := new(mocks.MockUserRealmsService)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockNotifier := new(mocks.MockNotifier)
 
 	fixtureSubs := notificationFixtureSubs{}
 	if len(subs) > 0 {
@@ -55,13 +56,13 @@ func notificationServiceFixtures(subs ...notificationFixtureSubs) (*MockNotifica
 		subscriptions: mockSubs,
 		userRealms:    mockUserRealms,
 		groups:        mockGroups,
-		txManager:     &mockTransactionManager{},
+		txManager:     &mocks.MockTransactionManager{},
 		channels:      []Notifier{mockNotifier},
 	}
 	return mockRepo, mockNotifier, svc
 }
 
-func expectDeliverAndPersist(mockRepo *MockNotificationsRepo, mockNotifier *MockNotifier, userIDs ...uuid.UUID) {
+func expectDeliverAndPersist(mockRepo *mocks.MockNotificationsRepo, mockNotifier *mocks.MockNotifier, userIDs ...uuid.UUID) {
 	for _, userID := range userIDs {
 		mockNotifier.On("Notify", mock.Anything, userID, mock.Anything, mock.Anything).Return(true, nil).Once()
 		mockRepo.On("Create", mock.Anything, nil, mock.Anything).Return(nil).Once()
@@ -161,11 +162,11 @@ func TestNotificationService_TicketCreated_NotifiesWithType(t *testing.T) {
 // GetRealmSupervisors поднимал по роли user вышестоящих ролей как «надзителей», и менеджер,
 // входящий в user, уведомлялся повторно плюс без дедупликации двойной рассылки.
 func TestNotificationService_TicketCreated_DedupSupervisorResponsibleManager(t *testing.T) {
-	mockRepo := new(MockNotificationsRepo)
-	mockSubs := new(MockTicketSubscriptionOps)
-	mockUserRealms := new(MockUserRealmsService)
-	mockGroups := new(MockGroupsRepo)
-	mockNotifier := new(MockNotifier)
+	mockRepo := new(mocks.MockNotificationsRepo)
+	mockSubs := new(mocks.MockTicketSubscriptionOps)
+	mockUserRealms := new(mocks.MockUserRealmsService)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockNotifier := new(mocks.MockNotifier)
 
 	x := uuid.New()
 	assigneeID := uuid.New()
@@ -199,7 +200,7 @@ func TestNotificationService_TicketCreated_DedupSupervisorResponsibleManager(t *
 		subscriptions: mockSubs,
 		userRealms:    mockUserRealms,
 		groups:        mockGroups,
-		txManager:     &mockTransactionManager{},
+		txManager:     &mocks.MockTransactionManager{},
 		channels:      []Notifier{mockNotifier},
 	}
 
@@ -216,11 +217,11 @@ func TestNotificationService_TicketCreated_DedupSupervisorResponsibleManager(t *
 // Дедупликация в TicketUpdated: менеджер заявки == исполнитель == подписчик события «статус» —
 // всё ещё одно уведомление.
 func TestNotificationService_TicketUpdated_DedupAssigneeManagerSubscriber(t *testing.T) {
-	mockRepo := new(MockNotificationsRepo)
-	mockSubs := new(MockTicketSubscriptionOps)
-	mockUserRealms := new(MockUserRealmsService)
-	mockGroups := new(MockGroupsRepo)
-	mockNotifier := new(MockNotifier)
+	mockRepo := new(mocks.MockNotificationsRepo)
+	mockSubs := new(mocks.MockTicketSubscriptionOps)
+	mockUserRealms := new(mocks.MockUserRealmsService)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockNotifier := new(mocks.MockNotifier)
 
 	x := uuid.New()
 	actorID := uuid.New()
@@ -247,7 +248,7 @@ func TestNotificationService_TicketUpdated_DedupAssigneeManagerSubscriber(t *tes
 		subscriptions: mockSubs,
 		userRealms:    mockUserRealms,
 		groups:        mockGroups,
-		txManager:     &mockTransactionManager{},
+		txManager:     &mocks.MockTransactionManager{},
 		channels:      []Notifier{mockNotifier},
 	}
 
@@ -936,9 +937,9 @@ func TestNotificationService_SaveSettingsPayload_PreservesDeadlineReminders(t *t
 	mockRepo.AssertExpectations(t)
 }
 
-func mockGroupsForMembership(t *testing.T, userID, realmID uuid.UUID, groupIDs []uuid.UUID) *MockGroupsRepo {
+func mockGroupsForMembership(t *testing.T, userID, realmID uuid.UUID, groupIDs []uuid.UUID) *mocks.MockGroupsRepo {
 	t.Helper()
-	mockGroups := new(MockGroupsRepo)
+	mockGroups := new(mocks.MockGroupsRepo)
 	mockGroups.On("GetByID", mock.Anything, mock.Anything).Return(&models.Group{}, nil).Maybe()
 	mockGroups.On("GetMemberGroups", mock.Anything, userID, &realmID).Return(groupIDs, nil).Once()
 	return mockGroups
@@ -987,7 +988,7 @@ func TestNotificationService_NotifyReminderHigh_AutoSubscribedManagerExcluded(t 
 
 	require.NoError(t, err)
 	// Напоминания не должны падать на общий GetByTicket: автоподписка не равна opt-in.
-	mockSubs := svc.subscriptions.(*MockTicketSubscriptionOps)
+	mockSubs := svc.subscriptions.(*mocks.MockTicketSubscriptionOps)
 	mockSubs.AssertNotCalled(t, "GetByTicket", mock.Anything, ticket.ID)
 	mockRepo.AssertExpectations(t)
 	mockNotifier.AssertExpectations(t)
@@ -1013,7 +1014,7 @@ func TestNotificationService_NotifyReminderHigh_ManagerOptedIn_Notified(t *testi
 	err := svc.NotifyReminderHigh(context.Background(), ticket, 3*time.Hour)
 
 	require.NoError(t, err)
-	mockSubs := svc.subscriptions.(*MockTicketSubscriptionOps)
+	mockSubs := svc.subscriptions.(*mocks.MockTicketSubscriptionOps)
 	mockSubs.AssertCalled(t, "GetSubscribersByEvent", mock.Anything, ticket.ID, categoryID, models.EventFieldName(models.EventReminderHigh))
 	mockRepo.AssertExpectations(t)
 	mockNotifier.AssertExpectations(t)

@@ -33,7 +33,7 @@ func (s *TicketService) Update(ctx context.Context, dto *models.TicketDTO) error
 	// Завершение заявки, порожденной периодической задачей, может планировать
 	// следующий запуск (base_mode = completion). Ошибка хука не откатывает уже
 	// сохранённую заявку: это фоновая цепочка, а не часть транзакции статуса.
-	if s.periodicHook != nil && dto.ID != nil && dto.HasField("status") && isTicketInactive(dto.Status) {
+	if s.periodicHook != nil && dto.ID != nil && dto.HasField("status") && dto.Status.IsInactive() {
 		if hookErr := s.periodicHook.OnTicketCompleted(ctx, *dto.ID, time.Now().UTC()); hookErr != nil {
 			logger.Warn("failed to schedule next periodic task after ticket completion",
 				logger.StringAttr("ticket_id", dto.ID.String()),
@@ -272,7 +272,7 @@ func (s *TicketService) updateTicket(
 		// разрешено только сам статус (resolved→closed, resolved→in_progress и т.п.).
 		// Все прочие поля (срок, приоритет, исполнитель, заголовок и др.) изменить нельзя.
 		// Исключение: при возврате из resolved в in_progress менеджер может указать новый срок.
-		if isTicketInactive(oldTicket.Status) {
+		if oldTicket.Status.IsInactive() {
 			for _, change := range changes {
 				// При возврате из resolved разрешены: смена статуса, срок (dueDate), закрытие.
 				if change.Tag != models.ActionStatusChanged && change.Tag != models.ActionClosed && change.Tag != models.ActionDueDateChanged {
@@ -457,7 +457,7 @@ func (s *TicketService) updateTicket(
 		// пин на ней не имеет смысла, а снять его из UI нельзя (кнопка скрыта).
 		// Поэтому temporary снимаются у всех пользователей в той же транзакции, что
 		// и смена статуса. Ошибка откатывает и статус — иначе пин остался бы навсегда.
-		if dto.HasField("status") && dto.Status != oldTicket.Status && isTicketInactive(dto.Status) {
+		if dto.HasField("status") && dto.Status != oldTicket.Status && dto.Status.IsInactive() {
 			if err := s.favorites.DeleteTemporaryByTickets(ctx, newTx, []uuid.UUID{*dto.ID}); err != nil {
 				return fmt.Errorf("failed to cleanup ticket favorites: %w", err)
 			}

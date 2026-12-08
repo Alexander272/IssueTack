@@ -5,13 +5,14 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
 func TestCategoryGroupService_Delete_CategoriesInSectionBlocked(t *testing.T) {
-	mockRepo := new(MockCategoryGroupsRepo)
+	mockRepo := new(mocks.MockCategoryGroupsRepo)
 	svc := &CategoryGroupService{repo: mockRepo}
 
 	sectionID := uuid.New()
@@ -26,7 +27,7 @@ func TestCategoryGroupService_Delete_CategoriesInSectionBlocked(t *testing.T) {
 }
 
 func TestCategoryGroupService_Delete_EmptySection(t *testing.T) {
-	mockRepo := new(MockCategoryGroupsRepo)
+	mockRepo := new(mocks.MockCategoryGroupsRepo)
 	svc := &CategoryGroupService{repo: mockRepo}
 
 	sectionID := uuid.New()
@@ -41,7 +42,7 @@ func TestCategoryGroupService_Delete_EmptySection(t *testing.T) {
 }
 
 func TestCategoryGroupService_Delete_CountError(t *testing.T) {
-	mockRepo := new(MockCategoryGroupsRepo)
+	mockRepo := new(mocks.MockCategoryGroupsRepo)
 	svc := &CategoryGroupService{repo: mockRepo}
 
 	sectionID := uuid.New()
@@ -55,7 +56,7 @@ func TestCategoryGroupService_Delete_CountError(t *testing.T) {
 }
 
 func TestCategoryGroupService_Get_And_Create(t *testing.T) {
-	mockRepo := new(MockCategoryGroupsRepo)
+	mockRepo := new(mocks.MockCategoryGroupsRepo)
 	svc := NewCategoryGroupService(mockRepo, nil)
 
 	realmID := uuid.New()

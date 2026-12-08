@@ -68,7 +68,7 @@ func (s *EquipmentService) AddComponents(ctx context.Context, dto *models.KitCom
 func (s *EquipmentService) openComponents(ctx context.Context, tx repository.Tx, dto *models.OpenComponentsDTO) error {
 	opID := uuid.New()
 	now := time.Now()
-	actor := actorID(dto.Actor)
+	actor := models.ActorID(dto.Actor)
 
 	for _, comp := range dto.Components {
 		if comp.ComponentID == dto.KitID {
@@ -124,7 +124,7 @@ func (s *EquipmentService) AttachComponents(ctx context.Context, dto *models.Phy
 
 	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		opID := uuid.New()
-		actor := actorID(dto.Actor)
+		actor := models.ActorID(dto.Actor)
 
 		host, err := s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: dto.ID, RealmID: dto.RealmID})
 		if err != nil {
@@ -178,7 +178,7 @@ func (s *EquipmentService) DetachComponents(ctx context.Context, dto *models.Phy
 
 	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		opID := uuid.New()
-		actor := actorID(dto.Actor)
+		actor := models.ActorID(dto.Actor)
 
 		for _, comp := range dto.Components {
 			item, err := s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: comp.ComponentID, RealmID: dto.RealmID})
@@ -234,7 +234,7 @@ func (s *EquipmentService) RemoveComponents(ctx context.Context, dto *models.Kit
 
 	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		opID := uuid.New()
-		actorID := actorID(dto.Actor)
+		actorID := models.ActorID(dto.Actor)
 
 		for _, comp := range dto.Components {
 			open, err := s.repo.GetOpenByComponent(ctx, comp.ComponentID)

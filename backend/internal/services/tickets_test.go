@@ -9,42 +9,43 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
-func ticketServiceFixtures() (*MockTicketsRepo, *MockActivityLogService, *MockSubtaskService, *MockAttachmentService, *MockNotificationService, *MockGroupsRepo, *MockAccessPolicies, *TicketService) {
+func ticketServiceFixtures() (*mocks.MockTicketsRepo, *mocks.MockActivityLogService, *mocks.MockSubtaskService, *mocks.MockAttachmentService, *mocks.MockNotificationService, *mocks.MockGroupsRepo, *mocks.MockAccessPolicies, *TicketService) {
 	repo, logs, subtasks, attachments, notifications, groups, policies, svc, _ := ticketServiceFixturesWithFavorites()
 	return repo, logs, subtasks, attachments, notifications, groups, policies, svc
 }
 
 // ticketServiceFixturesWithFavorites — те же зависимости плюс записывающий двойник
 // очистки избранного: тестам заморозки нужно проверить, что temporary-пины сняты.
-func ticketServiceFixturesWithFavorites() (*MockTicketsRepo, *MockActivityLogService, *MockSubtaskService, *MockAttachmentService, *MockNotificationService, *MockGroupsRepo, *MockAccessPolicies, *TicketService, *fakeFavoriteCleaner) {
-	mockRepo := new(MockTicketsRepo)
-	mockLogs := new(MockActivityLogService)
-	mockSubtasks := new(MockSubtaskService)
-	mockAttachments := new(MockAttachmentService)
-	mockNotifications := new(MockNotificationService)
-	mockGroups := new(MockGroupsRepo)
-	mockPolicies := new(MockAccessPolicies)
-	mockUsers := new(MockUserService)
+func ticketServiceFixturesWithFavorites() (*mocks.MockTicketsRepo, *mocks.MockActivityLogService, *mocks.MockSubtaskService, *mocks.MockAttachmentService, *mocks.MockNotificationService, *mocks.MockGroupsRepo, *mocks.MockAccessPolicies, *TicketService, *fakeFavoriteCleaner) {
+	mockRepo := new(mocks.MockTicketsRepo)
+	mockLogs := new(mocks.MockActivityLogService)
+	mockSubtasks := new(mocks.MockSubtaskService)
+	mockAttachments := new(mocks.MockAttachmentService)
+	mockNotifications := new(mocks.MockNotificationService)
+	mockGroups := new(mocks.MockGroupsRepo)
+	mockPolicies := new(mocks.MockAccessPolicies)
+	mockUsers := new(mocks.MockUserService)
 	favorites := &fakeFavoriteCleaner{}
 
 	svc := NewTicketService(&TicketDeps{
 		Repo:          mockRepo,
-		TxManager:     &mockTransactionManager{},
+		TxManager:     &mocks.MockTransactionManager{},
 		Logs:          mockLogs,
 		Subtasks:      mockSubtasks,
 		Attachments:   mockAttachments,
 		Notifications: mockNotifications,
 		Groups:        mockGroups,
-		Categories:    new(MockCategoriesRepo),
+		Categories:    new(mocks.MockCategoriesRepo),
 		Access:        NewTicketAccessService(mockRepo, mockGroups, mockPolicies),
 		Users:         mockUsers,
-		Sites:         new(MockSitesRepo),
+		Sites:         new(mocks.MockSitesRepo),
 		Favorites:     favorites,
 	})
 	return mockRepo, mockLogs, mockSubtasks, mockAttachments, mockNotifications, mockGroups, mockPolicies, svc, favorites
@@ -54,7 +55,7 @@ func ticketServiceFixturesWithFavorites() (*MockTicketsRepo, *MockActivityLogSer
 // группа, поэтому IsCustomer=false и он сохраняет write/work-доступ к заявке.
 // Нужно тестам, где автор/исполнитель — сотрудник, а не внешний заказчик
 // (у заказчика групп нет, и он намеренно лишается write-доступа).
-func markUserAsEmployee(m *MockGroupsRepo, userID uuid.UUID) {
+func markUserAsEmployee(m *mocks.MockGroupsRepo, userID uuid.UUID) {
 	m.On("GetManagedGroups", mock.Anything, userID, (*uuid.UUID)(nil)).Return([]uuid.UUID{}, nil)
 	m.On("GetMemberGroups", mock.Anything, userID, (*uuid.UUID)(nil)).Return([]uuid.UUID{uuid.New()}, nil)
 }
@@ -442,7 +443,7 @@ func TestTicketService_Create_Success(t *testing.T) {
 // срок не задан явно.
 func TestTicketService_Create_CategoryDefaultDueDays(t *testing.T) {
 	mockRepo, mockLogs, _, _, mockNotifications, mockGroups, mockPolicies, svc := ticketServiceFixtures()
-	mockCategories := new(MockCategoriesRepo)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.categories = mockCategories
 
 	actorID := uuid.New()
@@ -489,7 +490,7 @@ func TestTicketService_Create_CategoryDefaultDueDays(t *testing.T) {
 // категории, а не право пользователя). canSetDueDate гейтит только ручную установку.
 func TestTicketService_Create_CategoryDefaultDueDays_NotManager(t *testing.T) {
 	mockRepo, mockLogs, _, _, mockNotifications, mockGroups, mockPolicies, svc := ticketServiceFixtures()
-	mockCategories := new(MockCategoriesRepo)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.categories = mockCategories
 
 	actorID := uuid.New()
@@ -692,7 +693,7 @@ func TestTicketService_Create_DueDate_ExecutorAllowed(t *testing.T) {
 // вручную, поэтому дефолт категории ему не навязывается в обход прав.
 func TestTicketService_Create_CategoryDefaultDueDays_Executor(t *testing.T) {
 	mockRepo, mockLogs, _, _, mockNotifications, mockGroups, mockPolicies, svc := ticketServiceFixtures()
-	mockCategories := new(MockCategoriesRepo)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.categories = mockCategories
 
 	actorID := uuid.New()
@@ -781,7 +782,7 @@ func TestTicketService_Create_Executor_OwnerDefaultsToCreator(t *testing.T) {
 		ID:                groupID,
 		DefaultAssigneeID: &assigneeID,
 	}, nil)
-	mockCategories := new(MockCategoriesRepo)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.categories = mockCategories
 	mockCategories.On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: categoryID, RealmID: realmID}).Return(&models.Category{ID: categoryID, GroupID: groupID}, nil)
 	mockRepo.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
@@ -814,7 +815,7 @@ func TestTicketService_Create_Executor_OwnGroup(t *testing.T) {
 		CreatorID:  actorID,
 	}
 
-	mockCategories := new(MockCategoriesRepo)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.categories = mockCategories
 
 	mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceTicket), string(access.Write)).Return(false, nil)
@@ -823,7 +824,7 @@ func TestTicketService_Create_Executor_OwnGroup(t *testing.T) {
 	mockGroups.On("GetManagedGroups", mock.Anything, actorID, (*uuid.UUID)(nil)).Return([]uuid.UUID{}, nil)
 	mockGroups.On("GetManagedGroups", mock.Anything, actorID, &realmID).Return([]uuid.UUID{}, nil)
 	mockGroups.On("GetMemberGroups", mock.Anything, actorID, &realmID).Return([]uuid.UUID{groupID}, nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{
 		ID: ownerID, IsActive: true,
 		Realms: []*models.UserRealm{{RealmID: realmID, IsActive: true}},
 	}, nil)
@@ -871,7 +872,7 @@ func TestTicketService_Create_Executor_SelfAssignForeignGroup(t *testing.T) {
 		AssigneeID: &actorID,
 	}
 
-	mockCategories := new(MockCategoriesRepo)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.categories = mockCategories
 
 	mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceTicket), string(access.Write)).Return(false, nil)
@@ -883,11 +884,11 @@ func TestTicketService_Create_Executor_SelfAssignForeignGroup(t *testing.T) {
 	mockGroups.On("GetByID", mock.Anything, &models.GetGroupDTO{ID: foreignGroupID, RealmID: &realmID}).Return(&models.Group{
 		ID: foreignGroupID,
 	}, nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{
 		ID: ownerID, IsActive: true,
 		Realms: []*models.UserRealm{{RealmID: realmID, IsActive: true}},
 	}, nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{
 		ID: actorID, IsActive: true,
 		Realms: []*models.UserRealm{{RealmID: realmID, IsActive: true}},
 	}, nil)
@@ -932,7 +933,7 @@ func TestTicketService_Create_Executor_AnyRealmAssignee(t *testing.T) {
 		AssigneeID: &foreignAssigneeID,
 	}
 
-	mockCategories := new(MockCategoriesRepo)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.categories = mockCategories
 
 	mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceTicket), string(access.Write)).Return(false, nil)
@@ -944,11 +945,11 @@ func TestTicketService_Create_Executor_AnyRealmAssignee(t *testing.T) {
 	mockGroups.On("GetByID", mock.Anything, &models.GetGroupDTO{ID: foreignGroupID, RealmID: &realmID}).Return(&models.Group{
 		ID: foreignGroupID,
 	}, nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{
 		ID: ownerID, IsActive: true,
 		Realms: []*models.UserRealm{{RealmID: realmID, IsActive: true}},
 	}, nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, foreignAssigneeID).Return(&models.UserData{
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, foreignAssigneeID).Return(&models.UserData{
 		ID: foreignAssigneeID, IsActive: true,
 		Realms: []*models.UserRealm{{RealmID: realmID, IsActive: true}},
 	}, nil)
@@ -995,7 +996,7 @@ func TestTicketService_Create_Executor_NonExecutorAssignee_Denied(t *testing.T) 
 		AssigneeID: &inactiveAssigneeID,
 	}
 
-	mockCategories := new(MockCategoriesRepo)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.categories = mockCategories
 
 	mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceTicket), string(access.Write)).Return(false, nil)
@@ -1007,11 +1008,11 @@ func TestTicketService_Create_Executor_NonExecutorAssignee_Denied(t *testing.T) 
 	mockGroups.On("GetByID", mock.Anything, &models.GetGroupDTO{ID: foreignGroupID, RealmID: &realmID}).Return(&models.Group{
 		ID: foreignGroupID,
 	}, nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{
 		ID: ownerID, IsActive: true,
 		Realms: []*models.UserRealm{{RealmID: realmID, IsActive: true}},
 	}, nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, inactiveAssigneeID).Return(&models.UserData{
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, inactiveAssigneeID).Return(&models.UserData{
 		ID: inactiveAssigneeID, IsActive: false,
 		Realms: []*models.UserRealm{{RealmID: realmID, IsActive: true}},
 	}, nil)
@@ -1052,7 +1053,7 @@ func TestTicketService_Create_OwnerInactive_Denied(t *testing.T) {
 		CreatorID:  actorID,
 	}
 
-	mockCategories := new(MockCategoriesRepo)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.categories = mockCategories
 
 	mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceTicket), string(access.Write)).Return(false, nil)
@@ -1064,7 +1065,7 @@ func TestTicketService_Create_OwnerInactive_Denied(t *testing.T) {
 	mockGroups.On("GetByID", mock.Anything, &models.GetGroupDTO{ID: groupID, RealmID: &realmID}).Return(&models.Group{
 		ID: groupID,
 	}, nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{ID: ownerID, IsActive: false}, nil)
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{ID: ownerID, IsActive: false}, nil)
 	mockCategories.On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: categoryID, RealmID: realmID}).Return(&models.Category{
 		ID:       categoryID,
 		GroupID:  groupID,
@@ -1104,7 +1105,7 @@ func TestTicketService_Create_OwnerForeignRealm_Denied(t *testing.T) {
 		CreatorID:  actorID,
 	}
 
-	mockCategories := new(MockCategoriesRepo)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.categories = mockCategories
 
 	mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceTicket), string(access.Write)).Return(false, nil)
@@ -1116,7 +1117,7 @@ func TestTicketService_Create_OwnerForeignRealm_Denied(t *testing.T) {
 	mockGroups.On("GetByID", mock.Anything, &models.GetGroupDTO{ID: groupID, RealmID: &realmID}).Return(&models.Group{
 		ID: groupID,
 	}, nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, ownerID).Return(&models.UserData{
 		ID: ownerID, IsActive: true,
 		Realms: []*models.UserRealm{{RealmID: foreignRealmID, IsActive: true}},
 	}, nil)
@@ -1228,7 +1229,7 @@ func TestTicketService_Update_SameOwner_NotValidated(t *testing.T) {
 
 	err := svc.Update(context.Background(), dto)
 	assert.NoError(t, err)
-	svc.users.(*MockUserService).AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
+	svc.users.(*mocks.MockUserService).AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
 }
 
 // TestTicketService_Update_ClearOwner_DefaultsToCreator — снятый в форме заказчик не
@@ -1261,7 +1262,7 @@ func TestTicketService_Update_ClearOwner_DefaultsToCreator(t *testing.T) {
 	mockRepo.On("Update", mock.Anything, nil, dto).Return(nil)
 	mockLogs.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
 	mockNotifications.On("TicketUpdated", mock.Anything, mock.AnythingOfType("*models.Ticket"), actorID, mock.Anything).Return(nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
 
 	err := svc.Update(context.Background(), dto)
 	assert.NoError(t, err)
@@ -1911,7 +1912,7 @@ func TestTicketService_Update_CreatorWithoutOwner_Cancel_Success(t *testing.T) {
 	mockRepo.On("Update", mock.Anything, nil, dto).Return(nil)
 	mockLogs.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
 	mockNotifications.On("TicketUpdated", mock.Anything, mock.AnythingOfType("*models.Ticket"), actorID, mock.Anything).Return(nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
 
 	err := svc.Update(context.Background(), dto)
 	assert.NoError(t, err)
@@ -2471,7 +2472,7 @@ func TestTicketService_Update_Assignee_GroupManager_Success(t *testing.T) {
 	mockRepo.On("Update", mock.Anything, nil, dto).Return(nil)
 	mockLogs.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
 	mockNotifications.On("TicketUpdated", mock.Anything, mock.AnythingOfType("*models.Ticket"), actorID, mock.Anything).Return(nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, newAssigneeID).Return(&models.UserData{ID: newAssigneeID, IsActive: true}, nil)
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, newAssigneeID).Return(&models.UserData{ID: newAssigneeID, IsActive: true}, nil)
 
 	err := svc.Update(context.Background(), dto)
 	assert.NoError(t, err)
@@ -2880,7 +2881,7 @@ func TestTicketService_Take_NoAssignee_Success(t *testing.T) {
 	})
 	mockLogs.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
 	mockNotifications.On("TicketUpdated", mock.Anything, mock.AnythingOfType("*models.Ticket"), actorID, mock.Anything).Return(nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
 
 	err := svc.Take(context.Background(), dto)
 	assert.NoError(t, err)
@@ -2911,7 +2912,7 @@ func TestTicketService_Take_OtherAssignee_Open_Success(t *testing.T) {
 	mockRepo.On("Update", mock.Anything, nil, mock.Anything).Return(nil)
 	mockLogs.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
 	mockNotifications.On("TicketUpdated", mock.Anything, mock.AnythingOfType("*models.Ticket"), actorID, mock.Anything).Return(nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
 
 	err := svc.Take(context.Background(), dto)
 	assert.NoError(t, err)
@@ -3061,7 +3062,7 @@ func TestTicketService_Take_OwnerAndMember_Success(t *testing.T) {
 	mockRepo.On("Update", mock.Anything, nil, mock.Anything).Return(nil)
 	mockLogs.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
 	mockNotifications.On("TicketUpdated", mock.Anything, mock.AnythingOfType("*models.Ticket"), actorID, mock.Anything).Return(nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
 
 	err := svc.Take(context.Background(), dto)
 	assert.NoError(t, err)
@@ -3098,7 +3099,7 @@ func TestTicketService_Transfer_Success(t *testing.T) {
 	})
 	mockLogs.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
 	mockNotifications.On("TicketUpdated", mock.Anything, mock.AnythingOfType("*models.Ticket"), actorID, mock.Anything).Return(nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, newAssigneeID).Return(&models.UserData{ID: newAssigneeID, IsActive: true}, nil)
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, newAssigneeID).Return(&models.UserData{ID: newAssigneeID, IsActive: true}, nil)
 
 	err := svc.Transfer(context.Background(), dto)
 	assert.NoError(t, err)
@@ -3692,14 +3693,14 @@ func TestTicketService_Update_Supervisor_MultiField_Allowed(t *testing.T) {
 	mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceCategory), string(access.Write)).Return(true, nil)
 	mockRepo.On("GetByID", mock.Anything, &models.GetTicketByIdDTO{ID: ticketID}).Return(oldTicket, nil)
 	// Резолв имени категории для снапшота журнала (хьюманизация лога).
-	svc.categories.(*MockCategoriesRepo).On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: newCategoryID, RealmID: realmID}).
+	svc.categories.(*mocks.MockCategoriesRepo).On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: newCategoryID, RealmID: realmID}).
 		Return(&models.Category{ID: newCategoryID, Name: "New Category"}, nil)
-	svc.sites.(*MockSitesRepo).On("GetByID", mock.Anything, &models.GetSiteByIdDTO{ID: newSiteID}).
+	svc.sites.(*mocks.MockSitesRepo).On("GetByID", mock.Anything, &models.GetSiteByIdDTO{ID: newSiteID}).
 		Return(&models.Site{ID: newSiteID, Name: "New Site"}, nil)
 	mockRepo.On("Update", mock.Anything, nil, dto).Return(nil)
 	mockLogs.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
 	mockNotifications.On("TicketUpdated", mock.Anything, mock.AnythingOfType("*models.Ticket"), actorID, mock.Anything).Return(nil)
-	svc.users.(*MockUserService).On("GetByID", mock.Anything, newOwnerID).Return(&models.UserData{
+	svc.users.(*mocks.MockUserService).On("GetByID", mock.Anything, newOwnerID).Return(&models.UserData{
 		ID: newOwnerID, IsActive: true,
 		Realms: []*models.UserRealm{{RealmID: realmID, IsActive: true}},
 	}, nil)
@@ -3785,8 +3786,8 @@ func TestTicketService_Update_Supervisor_Description_Denied(t *testing.T) {
 // и не должна сломаться.
 func TestTicketService_Update_LogValues_Humanized(t *testing.T) {
 	mockRepo, mockLogs, _, _, mockNotifications, mockGroups, mockPolicies, svc := ticketServiceFixtures()
-	mockUsers := new(MockUserService)
-	mockSites := new(MockSitesRepo)
+	mockUsers := new(mocks.MockUserService)
+	mockSites := new(mocks.MockSitesRepo)
 	svc.users = mockUsers
 	svc.sites = mockSites
 
@@ -3841,7 +3842,7 @@ func TestTicketService_Update_LogValues_Humanized(t *testing.T) {
 	// тот же GetGroupDTO{ID, RealmID} используется и checkGroupRealm, и резолвом.
 	mockGroups.On("GetByID", mock.Anything, &models.GetGroupDTO{ID: newGroupID, RealmID: &realmID}).
 		Return(&models.Group{ID: newGroupID, Name: "Support"}, nil)
-	svc.categories.(*MockCategoriesRepo).On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: newCategoryID, RealmID: realmID}).
+	svc.categories.(*mocks.MockCategoriesRepo).On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: newCategoryID, RealmID: realmID}).
 		Return(&models.Category{ID: newCategoryID, Name: "Feature"}, nil)
 	mockSites.On("GetByID", mock.Anything, &models.GetSiteByIdDTO{ID: newSiteID}).
 		Return(&models.Site{ID: newSiteID, Name: "Site B"}, nil)
@@ -3885,7 +3886,7 @@ func TestTicketService_Update_LogValues_Humanized(t *testing.T) {
 // проваливает операцию: в лог уходит исходный id, а "none" остаётся "none".
 func TestTicketService_Update_LogValues_ResolverFallback(t *testing.T) {
 	mockRepo, mockLogs, _, _, mockNotifications, mockGroups, mockPolicies, svc := ticketServiceFixtures()
-	mockUsers := new(MockUserService)
+	mockUsers := new(mocks.MockUserService)
 	svc.users = mockUsers
 
 	actorID := uuid.New()
@@ -3936,7 +3937,7 @@ func TestTicketService_Update_LogValues_ResolverFallback(t *testing.T) {
 // получает ФИО нового исполнителя вместо id (старое значение — "none").
 func TestTicketService_Take_LogValue_AssigneeName(t *testing.T) {
 	mockRepo, mockLogs, _, _, mockNotifications, mockGroups, mockPolicies, svc := ticketServiceFixtures()
-	mockUsers := new(MockUserService)
+	mockUsers := new(mocks.MockUserService)
 	svc.users = mockUsers
 
 	actorID := uuid.New()
@@ -3981,7 +3982,7 @@ func TestTicketService_Take_LogValue_AssigneeName(t *testing.T) {
 // пишет ФИО исполнителя вместо id.
 func TestTicketService_Delete_LogValue_AssigneeName(t *testing.T) {
 	mockRepo, mockLogs, mockSubtasks, mockAttachments, mockNotifications, _, mockPolicies, svc := ticketServiceFixtures()
-	mockUsers := new(MockUserService)
+	mockUsers := new(mocks.MockUserService)
 	svc.users = mockUsers
 
 	actorID := uuid.New()
@@ -4030,8 +4031,8 @@ func activeRealmMembership(realmID uuid.UUID) *models.UserRealm {
 
 func TestTicketService_Create_WithNotifiers_Syncs(t *testing.T) {
 	mockRepo, mockLogs, _, _, mockNotifications, mockGroups, mockPolicies, svc := ticketServiceFixtures()
-	mockUsers := new(MockUserService)
-	mockCategories := new(MockCategoriesRepo)
+	mockUsers := new(mocks.MockUserService)
+	mockCategories := new(mocks.MockCategoriesRepo)
 	svc.users = mockUsers
 	svc.categories = mockCategories
 
@@ -4069,7 +4070,7 @@ func TestTicketService_Create_WithNotifiers_Syncs(t *testing.T) {
 	mockGroups.On("GetManagedGroups", mock.Anything, actorID, (*uuid.UUID)(nil)).Return([]uuid.UUID{}, nil)
 	mockGroups.On("GetByID", mock.Anything, &models.GetGroupDTO{ID: groupID, RealmID: &realmID}).Return(&models.Group{ID: groupID}, nil)
 	mockCategories.On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: categoryID, RealmID: realmID}).Return(&models.Category{ID: categoryID}, nil)
-	svc.sites.(*MockSitesRepo).On("GetByID", mock.Anything, &models.GetSiteByIdDTO{ID: siteID}).Return(&models.Site{ID: siteID}, nil)
+	svc.sites.(*mocks.MockSitesRepo).On("GetByID", mock.Anything, &models.GetSiteByIdDTO{ID: siteID}).Return(&models.Site{ID: siteID}, nil)
 	mockUsers.On("GetByID", mock.Anything, notifierID).Return(&models.UserData{ID: notifierID, IsActive: true, Realms: []*models.UserRealm{activeRealmMembership(realmID)}}, nil)
 	createdID := uuid.New()
 	mockRepo.On("Create", mock.Anything, nil, mock.Anything).Return(nil).Run(func(args mock.Arguments) {
@@ -4094,7 +4095,7 @@ func TestTicketService_Create_WithNotifiers_Syncs(t *testing.T) {
 
 func TestTicketService_Create_WithNotifiers_GrouplessCustomerDenied(t *testing.T) {
 	mockRepo, _, _, _, _, mockGroups, mockPolicies, svc := ticketServiceFixtures()
-	mockUsers := new(MockUserService)
+	mockUsers := new(mocks.MockUserService)
 	svc.users = mockUsers
 
 	realmID := uuid.New()
@@ -4127,7 +4128,7 @@ func TestTicketService_Create_WithNotifiers_GrouplessCustomerDenied(t *testing.T
 
 func TestTicketService_Update_WithNotifiers_Syncs(t *testing.T) {
 	mockRepo, mockLogs, _, _, mockNotifications, mockGroups, mockPolicies, svc := ticketServiceFixtures()
-	mockUsers := new(MockUserService)
+	mockUsers := new(mocks.MockUserService)
 	svc.users = mockUsers
 
 	realmID := uuid.New()

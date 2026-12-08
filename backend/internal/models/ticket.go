@@ -1,6 +1,7 @@
 package models
 
 import (
+	"fmt"
 	"time"
 
 	json "github.com/goccy/go-json"
@@ -58,6 +59,41 @@ type Ticket struct {
 	DuplicateNotifiers []UserShort     `json:"-"`
 	Access             *AccessFlags    `json:"access,omitempty"`
 	Equipment          *EquipmentShort `json:"equipment,omitempty"`
+}
+
+// Ref — человекочитаемая ссылка на заявку: «№N», а если номера ещё нет — id.
+func (t *Ticket) Ref() string {
+	if t == nil {
+		return "none"
+	}
+	if t.TicketNumber != nil {
+		return fmt.Sprintf("№%d", *t.TicketNumber)
+	}
+	return t.ID.String()
+}
+
+// TicketRef — nil-безопасная обёртка над (*Ticket).Ref.
+func TicketRef(t *Ticket) string {
+	return t.Ref()
+}
+
+// HasNotifier сообщает, что пользователь получает уведомления по заявке: он в
+// явном списке «Уведомлять» или в неявных наблюдателях дублей.
+func (t *Ticket) HasNotifier(userID uuid.UUID) bool {
+	if t == nil {
+		return false
+	}
+	for i := range t.Notifiers {
+		if t.Notifiers[i].ID == userID {
+			return true
+		}
+	}
+	for i := range t.DuplicateNotifiers {
+		if t.DuplicateNotifiers[i].ID == userID {
+			return true
+		}
+	}
+	return false
 }
 
 type AccessFlags struct {
@@ -342,7 +378,7 @@ func (dto *TicketDTO) GetChanges(old *Ticket) []*FieldChange {
 	var changes []*FieldChange
 
 	toStr := func(v any) string {
-		return formatFieldValue(v)
+		return FormatFieldValue(v)
 	}
 
 	if dto.HasField("title") && dto.Title != old.Title {
@@ -452,7 +488,7 @@ func (dto *TicketDTO) GetChanges(old *Ticket) []*FieldChange {
 		}
 	}
 	if dto.HasField("ownerMuted") && dto.OwnerMuted != old.OwnerMuted {
-		changes = append(changes, &FieldChange{ActionOwnerMutedChanged, formatFieldValue(old.OwnerMuted), formatFieldValue(dto.OwnerMuted)})
+		changes = append(changes, &FieldChange{ActionOwnerMutedChanged, FormatFieldValue(old.OwnerMuted), FormatFieldValue(dto.OwnerMuted)})
 	}
 	if dto.HasField("equipmentId") {
 		oldVal := "none"

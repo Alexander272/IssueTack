@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/google/uuid"
 )
 
@@ -41,7 +42,7 @@ func (s *EquipmentService) runOperationTasks(ctx context.Context, op erpOperatio
 //
 // Ошибка создания ERP-заявки не откатывает выдачу/возврат: те уже закоммичены к
 // моменту вызова. Поэтому ошибка не возвращается наверх — иначе успешная выдача
-// выглядела бы как неудавшаяся — а уходит через bestEffortError: в лог и в
+// выглядела бы как неудавшаяся — а уходит через error_bot.BestEffort: в лог и в
 // error_bot, чтобы факт сбоя не потерялся.
 func (s *EquipmentService) createERPTicket(ctx context.Context, op erpOperation, id, realmID uuid.UUID, actor *models.Actor) {
 	if s.tickets == nil || actor == nil {
@@ -60,7 +61,7 @@ func (s *EquipmentService) createERPTicket(ctx context.Context, op erpOperation,
 	// в БД новый — по «старому» снимку описание заявки показывало бы прежнего.
 	eq, err := s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: id, RealmID: realmID})
 	if err != nil {
-		bestEffortError("failed to load equipment for 1C:ERP ticket", err, map[string]string{
+		error_bot.BestEffort("failed to load equipment for 1C:ERP ticket", err, map[string]string{
 			"equipment_id": id.String(),
 		})
 		return
@@ -97,7 +98,7 @@ func (s *EquipmentService) createERPTicket(ctx context.Context, op erpOperation,
 	}
 
 	if err := s.tickets.Create(ctx, dto); err != nil {
-		bestEffortError("failed to create 1C:ERP ticket", err, map[string]string{
+		error_bot.BestEffort("failed to create 1C:ERP ticket", err, map[string]string{
 			"equipment_id": eq.ID.String(),
 			"operation":    string(op),
 		})

@@ -7,15 +7,16 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
-func subtaskServiceFixtures() (*MockSubtasksRepo, *MockActivityLogService, *MockTicketAccessChecker, *SubtaskService) {
-	mockRepo := new(MockSubtasksRepo)
-	mockLogs := new(MockActivityLogService)
-	mockAccess := new(MockTicketAccessChecker)
+func subtaskServiceFixtures() (*mocks.MockSubtasksRepo, *mocks.MockActivityLogService, *mocks.MockTicketAccessChecker, *SubtaskService) {
+	mockRepo := new(mocks.MockSubtasksRepo)
+	mockLogs := new(mocks.MockActivityLogService)
+	mockAccess := new(mocks.MockTicketAccessChecker)
 
 	svc := &SubtaskService{
 		repo:         mockRepo,
@@ -283,7 +284,7 @@ func TestSubtaskService_CreateManyOnCreate_Empty(t *testing.T) {
 // пишет ФИО исполнителя (старого и нового) вместо id.
 func TestSubtaskService_Update_LogValues_AssigneeName(t *testing.T) {
 	mockRepo, mockLogs, mockAccess, svc := subtaskServiceFixtures()
-	mockUsers := new(MockUserService)
+	mockUsers := new(mocks.MockUserService)
 	svc.users = mockUsers
 
 	subtaskID := uuid.New()

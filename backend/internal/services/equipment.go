@@ -353,7 +353,7 @@ func (s *EquipmentService) createInTx(ctx context.Context, tx repository.Tx, eq 
 
 	if err := s.repo.CreateEvent(ctx, tx, &models.EquipmentEvent{
 		EquipmentID: created.ID, EventType: models.EquipmentEventCreated, OperationID: uuid.New(),
-		NewValue: equipmentCreatedJSON(created), UserID: actorID(eq.Actor),
+		NewValue: equipmentCreatedJSON(created), UserID: models.ActorID(eq.Actor),
 	}); err != nil {
 		return nil, err
 	}
@@ -548,7 +548,7 @@ func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq 
 		EquipmentID: updated.ID, EventType: models.EquipmentEventMoved, OperationID: uuid.New(),
 		OldValue: relocationJSON(previous),
 		NewValue: relocationJSON(updated),
-		UserID:   actorID(eq.Actor),
+		UserID:   models.ActorID(eq.Actor),
 	}); err != nil {
 		return nil, err
 	}
@@ -774,12 +774,4 @@ func (s *EquipmentService) collectSubtree(ctx context.Context, realmID, rootID u
 		}
 	}
 	return result, nil
-}
-
-func actorID(a *models.Actor) *uuid.UUID {
-	if a == nil || a.ID == uuid.Nil {
-		return nil
-	}
-	id := a.ID
-	return &id
 }

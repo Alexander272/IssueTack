@@ -13,6 +13,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 	json "github.com/goccy/go-json"
 	"github.com/google/uuid"
@@ -93,8 +94,8 @@ func (f *fakeGroupsSvc) GetManagedGroups(ctx context.Context, userID uuid.UUID, 
 	return f.getManaged(ctx, userID, realmID)
 }
 
-func pluginMocks() (*MockMattermostRepo, *MockUserService, *MockUserRealmsService, *MockTicketsService) {
-	return new(MockMattermostRepo), new(MockUserService), new(MockUserRealmsService), new(MockTicketsService)
+func pluginMocks() (*mocks.MockMattermostRepo, *mocks.MockUserService, *mocks.MockUserRealmsService, *mocks.MockTicketsService) {
+	return new(mocks.MockMattermostRepo), new(mocks.MockUserService), new(mocks.MockUserRealmsService), new(mocks.MockTicketsService)
 }
 
 // pluginScopeFixture — scope обычного (привязанного) канала без бота.
@@ -105,7 +106,7 @@ func pluginScopeFixture() models.PluginScope {
 // expectExistingUser готовит моки пути «пользователь уже есть по mattermost_id».
 // UpdateMMAndSite здесь намеренно не ожидается: fast-path не должен писать в
 // users, если site_id не передан (см. TestPluginContext_KnownUser_NoWrite).
-func expectExistingUser(users *MockUserService, userRealms *MockUserRealmsService, userID, realmID uuid.UUID) {
+func expectExistingUser(users *mocks.MockUserService, userRealms *mocks.MockUserRealmsService, userID, realmID uuid.UUID) {
 	userSite := "a1b2c3d4-0000-0000-0000-000000000001"
 	users.On("GetByMattermostID", mock.Anything, mock.Anything).Return(&models.UserData{ID: userID, Username: "u1", SiteID: &userSite}, nil)
 	userRealms.On("GetByUserAndRealm", mock.Anything, userID, realmID).Return(&models.UserRealm{UserID: userID, RealmID: realmID}, nil)
@@ -314,7 +315,7 @@ func TestPluginContext_HappyPath(t *testing.T) {
 	mmCustomerID := "mm-cu1"
 	users.On("GetByMembership", mock.Anything, realmID, models.MembershipAll).Return([]*models.UserData{{ID: uuid.New(), Username: "cu1", MattermostID: &mmCustomerID}}, nil)
 
-	access := new(MockTicketAccessChecker)
+	access := new(mocks.MockTicketAccessChecker)
 	access.On("IsRealmSupervisor", mock.Anything, userID, realmID.String()).Return(false, nil)
 
 	svc := NewMattermostService(&MattermostDeps{
@@ -374,7 +375,7 @@ func TestPluginContext_KnownUser_NoWrite(t *testing.T) {
 	}}
 	users.On("GetByMembership", mock.Anything, realmID, mock.Anything).Return([]*models.UserData{}, nil)
 
-	access := new(MockTicketAccessChecker)
+	access := new(mocks.MockTicketAccessChecker)
 	access.On("IsRealmSupervisor", mock.Anything, userID, realmID.String()).Return(false, nil)
 
 	svc := NewMattermostService(&MattermostDeps{
@@ -913,7 +914,7 @@ func TestPluginGetAttachmentContent(t *testing.T) {
 	assert.Nil(t, attBody)
 }
 
-func pluginGetTicketWithTicket(repo *MockMattermostRepo, users *MockUserService, userRealms *MockUserRealmsService, tickets *MockTicketsService, realmID, userID, ticketID uuid.UUID, tck *models.Ticket) {
+func pluginGetTicketWithTicket(repo *mocks.MockMattermostRepo, users *mocks.MockUserService, userRealms *mocks.MockUserRealmsService, tickets *mocks.MockTicketsService, realmID, userID, ticketID uuid.UUID, tck *models.Ticket) {
 	repo.On("GetByChannelID", mock.Anything, "ch1").Return(&models.RealmMattermost{RealmID: realmID, IsActive: true}, nil)
 	expectExistingUser(users, userRealms, userID, realmID)
 	tickets.On("GetByID", mock.Anything, mock.MatchedBy(func(d *models.GetTicketByIdDTO) bool {
@@ -1135,7 +1136,7 @@ func dmSettings(realmID uuid.UUID) *models.RealmMattermost {
 	}
 }
 
-func dmMocks(t *testing.T, members ...string) (*MockMattermostRepo, *MockUserService, *MockUserRealmsService, *MockTicketsService, *mattermost.Most) {
+func dmMocks(t *testing.T, members ...string) (*mocks.MockMattermostRepo, *mocks.MockUserService, *mocks.MockUserRealmsService, *mocks.MockTicketsService, *mattermost.Most) {
 	t.Helper()
 	repo, users, userRealms, tickets := pluginMocks()
 	repo.On("GetByChannelID", mock.Anything, "dm1").Return(nil, errors.New("no rows"))
@@ -1169,7 +1170,7 @@ func TestPluginContext_DMWithBot(t *testing.T) {
 	}}
 	users.On("GetByMembership", mock.Anything, realmID, mock.Anything).Return([]*models.UserData{}, nil)
 
-	access := new(MockTicketAccessChecker)
+	access := new(mocks.MockTicketAccessChecker)
 	access.On("IsRealmSupervisor", mock.Anything, userID, realmID.String()).Return(false, nil)
 
 	svc := NewMattermostService(&MattermostDeps{

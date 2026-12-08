@@ -7,15 +7,16 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
-func favoriteServiceFixtures() (*MockTicketFavoritesRepo, *MockTicketsService, *MockTicketAccessChecker, *TicketFavoritesService) {
-	mockRepo := new(MockTicketFavoritesRepo)
-	mockTickets := new(MockTicketsService)
-	mockAccess := new(MockTicketAccessChecker)
+func favoriteServiceFixtures() (*mocks.MockTicketFavoritesRepo, *mocks.MockTicketsService, *mocks.MockTicketAccessChecker, *TicketFavoritesService) {
+	mockRepo := new(mocks.MockTicketFavoritesRepo)
+	mockTickets := new(mocks.MockTicketsService)
+	mockAccess := new(mocks.MockTicketAccessChecker)
 
 	svc := NewTicketFavoritesService(mockRepo, mockTickets, mockAccess)
 	return mockRepo, mockTickets, mockAccess, svc

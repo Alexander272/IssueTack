@@ -5,14 +5,15 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
 func TestGroupService_Delete_OpenTicketsBlocked(t *testing.T) {
-	mockRepo := new(MockGroupRepo)
-	mockTickets := new(MockTicketsRepo)
+	mockRepo := new(mocks.MockGroupRepo)
+	mockTickets := new(mocks.MockTicketsRepo)
 	svc := &GroupService{repo: mockRepo, tickets: mockTickets}
 
 	groupID := uuid.New()
@@ -27,8 +28,8 @@ func TestGroupService_Delete_OpenTicketsBlocked(t *testing.T) {
 }
 
 func TestGroupService_Delete_NoOpenTickets(t *testing.T) {
-	mockRepo := new(MockGroupRepo)
-	mockTickets := new(MockTicketsRepo)
+	mockRepo := new(mocks.MockGroupRepo)
+	mockTickets := new(mocks.MockTicketsRepo)
 	svc := &GroupService{repo: mockRepo, tickets: mockTickets}
 
 	groupID := uuid.New()
@@ -44,8 +45,8 @@ func TestGroupService_Delete_NoOpenTickets(t *testing.T) {
 }
 
 func TestGroupService_Delete_CountError(t *testing.T) {
-	mockRepo := new(MockGroupRepo)
-	mockTickets := new(MockTicketsRepo)
+	mockRepo := new(mocks.MockGroupRepo)
+	mockTickets := new(mocks.MockTicketsRepo)
 	svc := &GroupService{repo: mockRepo, tickets: mockTickets}
 
 	groupID := uuid.New()
@@ -59,8 +60,8 @@ func TestGroupService_Delete_CountError(t *testing.T) {
 }
 
 func TestCategoryService_Delete_OpenTicketsBlocked(t *testing.T) {
-	mockRepo := new(MockCategoriesRepo)
-	mockTickets := new(MockTicketsRepo)
+	mockRepo := new(mocks.MockCategoriesRepo)
+	mockTickets := new(mocks.MockTicketsRepo)
 	svc := &CategoryService{repo: mockRepo, tickets: mockTickets}
 
 	categoryID := uuid.New()
@@ -75,8 +76,8 @@ func TestCategoryService_Delete_OpenTicketsBlocked(t *testing.T) {
 }
 
 func TestCategoryService_Delete_NoOpenTickets(t *testing.T) {
-	mockRepo := new(MockCategoriesRepo)
-	mockTickets := new(MockTicketsRepo)
+	mockRepo := new(mocks.MockCategoriesRepo)
+	mockTickets := new(mocks.MockTicketsRepo)
 	svc := &CategoryService{repo: mockRepo, tickets: mockTickets}
 
 	categoryID := uuid.New()

@@ -12,16 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// formatDueDateValue — человекочитаемое значение срока для снапшота журнала
-// активности (RFC3339 для даты; «none» для отсутствия). Граница пакета models не
-// позволяет использовать unexported formatFieldValue — дублируем здесь.
-func formatDueDateValue(v *time.Time) string {
-	if v == nil {
-		return "none"
-	}
-	return v.Format(time.RFC3339)
-}
-
 // CreateDueDateRequest — исполнитель запрашивает перенос срока заявки.
 // Запрос имеет смысл только при установленном сроке: перенос без срока — это
 // новое самостоятельное требование, которое исполнитель не может сформулировать.
@@ -45,7 +35,7 @@ func (s *TicketService) CreateDueDateRequest(ctx context.Context, dto *models.Cr
 	if ticket.Assignee == nil || ticket.Assignee.ID != dto.Actor.ID {
 		return nil, models.ErrPermissionDenied
 	}
-	if isTicketInactive(ticket.Status) {
+	if ticket.Status.IsInactive() {
 		return nil, models.ErrTicketFrozen
 	}
 	if ticket.DueDate == nil {
@@ -97,12 +87,12 @@ func (s *TicketService) CreateDueDateRequest(ctx context.Context, dto *models.Cr
 		Entity:        ticket.Title,
 	}
 	if err := log.SetOldValues(map[string]string{
-		string(models.ActionDueDateRequested): formatDueDateValue(ticket.DueDate),
+		string(models.ActionDueDateRequested): models.FormatFieldValue(ticket.DueDate),
 	}); err != nil {
 		return nil, fmt.Errorf("set old values: %w", err)
 	}
 	// newValue: новый срок + причина (разделены \n для рендера в две строки).
-	newVal := formatDueDateValue(&dto.ProposedDueDate)
+	newVal := models.FormatFieldValue(&dto.ProposedDueDate)
 	if strings.TrimSpace(dto.Reason) != "" {
 		newVal += "\nПричина: " + dto.Reason
 	}
@@ -199,7 +189,7 @@ func (s *TicketService) DecideDueDateRequest(ctx context.Context, dto *models.De
 	// Утверждение меняет срок заявки, а на «замороженной» заявке (resolved/closed/
 	// cancelled) срок неизменяем — отказываем сразу, до транзакции. Отклонить запрос
 	// на такой заявке можно: это лишь закрывает его.
-	if dto.Approved && isTicketInactive(ticket.Status) {
+	if dto.Approved && ticket.Status.IsInactive() {
 		return nil, models.ErrTicketFrozen
 	}
 
@@ -260,8 +250,8 @@ func (s *TicketService) DecideDueDateRequest(ctx context.Context, dto *models.De
 			EntityID:      request.TicketID,
 			Entity:        ticket.Title,
 		}
-		oldVal := formatDueDateValue(&request.ProposedDueDate)
-		newVal := formatDueDateValue(request.CurrentDueDate)
+		oldVal := models.FormatFieldValue(&request.ProposedDueDate)
+		newVal := models.FormatFieldValue(request.CurrentDueDate)
 		if strings.TrimSpace(dto.DecisionComment) != "" {
 			newVal += "\nПричина: " + dto.DecisionComment
 		}

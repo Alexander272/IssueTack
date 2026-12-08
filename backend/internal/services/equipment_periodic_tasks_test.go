@@ -8,6 +8,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -150,7 +151,7 @@ func (f *fakePeriodicRepo) GetLastAssignmentForEquipment(_ context.Context, _ uu
 func TestEquipmentPeriodicTaskService_CreateTemplate_InvalidPeriod(t *testing.T) {
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:      &fakePeriodicRepo{},
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 	})
 
 	_, err := svc.CreatePeriodicTaskTemplate(context.Background(), &models.EquipmentTypePeriodicTaskDTO{
@@ -182,7 +183,7 @@ func TestEquipmentPeriodicTaskService_CreateTemplate_InvalidPeriod(t *testing.T)
 func TestEquipmentPeriodicTaskService_CreateTemplate_CreateAheadDays(t *testing.T) {
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:      &fakePeriodicRepo{},
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 	})
 
 	makeDTO := func(ahead int) *models.EquipmentTypePeriodicTaskDTO {
@@ -257,7 +258,7 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreatesTicket(t *testin
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:       repo,
-		TxManager:  &mockTransactionManager{},
+		TxManager:  &mocks.MockTransactionManager{},
 		Tickets:    creator,
 		Categories: cats,
 	})
@@ -335,7 +336,7 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_ClaimFail_Skips(t *test
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:       repo,
-		TxManager:  &mockTransactionManager{},
+		TxManager:  &mocks.MockTransactionManager{},
 		Tickets:    creator,
 		Categories: cats,
 	})
@@ -393,7 +394,7 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_TicketFail_RevertsClaim
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:       repo,
-		TxManager:  &mockTransactionManager{},
+		TxManager:  &mocks.MockTransactionManager{},
 		Tickets:    creator,
 		Categories: cats,
 	})
@@ -453,7 +454,7 @@ func TestEquipmentPeriodicTaskService_ManualRun_ShiftReschedulesChain(t *testing
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:       repo,
-		TxManager:  &mockTransactionManager{},
+		TxManager:  &mocks.MockTransactionManager{},
 		Tickets:    creator,
 		Categories: cats,
 	})
@@ -520,7 +521,7 @@ func TestEquipmentPeriodicTaskService_ManualRun_NoPending_CreatesChainStart(t *t
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:       repo,
-		TxManager:  &mockTransactionManager{},
+		TxManager:  &mocks.MockTransactionManager{},
 		Tickets:    creator,
 		Categories: cats,
 	})
@@ -575,7 +576,7 @@ func TestEquipmentPeriodicTaskService_ManualRun_CreateAhead_SetsFutureDueDate(t 
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:       repo,
-		TxManager:  &mockTransactionManager{},
+		TxManager:  &mocks.MockTransactionManager{},
 		Tickets:    creator,
 		Categories: cats,
 	})
@@ -619,7 +620,7 @@ func TestEquipmentPeriodicTaskService_StartPeriodicTasksForAssignment(t *testing
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:      repo,
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 	})
 
 	require.NoError(t, svc.StartPeriodicTasksForAssignment(ctx, equipmentID, realmID, assignedAt))
@@ -674,7 +675,7 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreateAhead_SetsDueDate
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:       repo,
-		TxManager:  &mockTransactionManager{},
+		TxManager:  &mocks.MockTransactionManager{},
 		Tickets:    creator,
 		Categories: cats,
 	})
@@ -733,7 +734,7 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CompletionMode_NoNext(t
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:       repo,
-		TxManager:  &mockTransactionManager{},
+		TxManager:  &mocks.MockTransactionManager{},
 		Tickets:    creator,
 		Categories: cats,
 	})
@@ -781,7 +782,7 @@ func TestEquipmentPeriodicTaskService_OnTicketCompleted_SchedulesNext(t *testing
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:      repo,
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 	})
 
 	require.NoError(t, svc.OnTicketCompleted(ctx, uuid.New(), completedAt))
@@ -820,7 +821,7 @@ func TestEquipmentPeriodicTaskService_OnTicketCompleted_Idempotent(t *testing.T)
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:      repo,
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 	})
 
 	require.NoError(t, svc.OnTicketCompleted(ctx, uuid.New(), time.Now().UTC()))

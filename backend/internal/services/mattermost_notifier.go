@@ -198,12 +198,12 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 		text := fmt.Sprintf("**%s%s %s%s%s**", prefix, number, action, separator, title)
 		text += creatorLine(ticket)
 		if ticket.Owner != nil {
-			if label := userShortLabel(ticket.Owner); label != "" {
+			if label := models.UserShortLabel(ticket.Owner); label != "" {
 				text += "\nЗаказчик: " + label
 			}
 		}
 		if ticket.Assignee != nil {
-			if label := userShortLabel(ticket.Assignee); label != "" {
+			if label := models.UserShortLabel(ticket.Assignee); label != "" {
 				text += "\nИсполнитель: " + label
 			}
 		}
@@ -232,12 +232,12 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 		}
 		text += creatorLine(ticket)
 		if ticket.Owner != nil {
-			if label := userShortLabel(ticket.Owner); label != "" {
+			if label := models.UserShortLabel(ticket.Owner); label != "" {
 				text += "\nЗаказчик: " + label
 			}
 		}
 		if ticket.Assignee != nil {
-			if label := userShortLabel(ticket.Assignee); label != "" {
+			if label := models.UserShortLabel(ticket.Assignee); label != "" {
 				text += "\nИсполнитель: " + label
 			}
 		}
@@ -245,12 +245,12 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 		text = fmt.Sprintf("**%s%s: %s**", prefix, number, title)
 		text += creatorLine(ticket)
 		if ticket.Owner != nil {
-			if label := userShortLabel(ticket.Owner); label != "" {
+			if label := models.UserShortLabel(ticket.Owner); label != "" {
 				text += "\nЗаказчик: " + label
 			}
 		}
 		if ticket.Assignee != nil {
-			if label := userShortLabel(ticket.Assignee); label != "" {
+			if label := models.UserShortLabel(ticket.Assignee); label != "" {
 				text += "\nИсполнитель: " + label
 			}
 		}
@@ -279,18 +279,6 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 	return text + links
 }
 
-// userShortLabel собирает «Фамилия Имя» пользователя для DM; без ФИО — username.
-func userShortLabel(u *models.UserShort) string {
-	if u == nil {
-		return ""
-	}
-	name := strings.TrimSpace(u.LastName + " " + u.FirstName)
-	if name == "" {
-		return u.Username
-	}
-	return name
-}
-
 // creatorLine собирает строку «Создатель» для DM. Создателя и заказчика
 // показывает только когда это разные люди: если заявитель создал заявку сам,
 // его фамилия уже стоит в строке «Заказчик» и второй раз не нужна (та же логика,
@@ -302,7 +290,7 @@ func creatorLine(ticket *models.Ticket) string {
 	if ticket.Owner != nil && ticket.Owner.ID == ticket.Creator.ID {
 		return ""
 	}
-	label := userShortLabel(&ticket.Creator)
+	label := models.UserShortLabel(&ticket.Creator)
 	if label == "" {
 		return ""
 	}
@@ -371,7 +359,7 @@ func (n *mattermostNotifier) reassignedFromMeText(ctx context.Context, user *mod
 	}
 	actorName := n.resolveUserName(ctx, newAssigneeID)
 	if actorName == "" && ticket != nil && ticket.Assignee != nil && ticket.Assignee.ID == newAssigneeID {
-		actorName = userShortLabel(ticket.Assignee)
+		actorName = models.UserShortLabel(ticket.Assignee)
 	}
 	if actorName == "" {
 		actorName = "Другой исполнитель"

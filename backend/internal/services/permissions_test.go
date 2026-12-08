@@ -6,13 +6,14 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
 func TestPermissionService_GetAll(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	expected := []*models.Permission{
@@ -27,7 +28,7 @@ func TestPermissionService_GetAll(t *testing.T) {
 }
 
 func TestPermissionService_GetAll_RepoError(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	mockRepo.On("GetAll", mock.Anything).Return([]*models.Permission(nil), assert.AnError)
@@ -38,7 +39,7 @@ func TestPermissionService_GetAll_RepoError(t *testing.T) {
 }
 
 func TestPermissionService_GetByID(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	id := uuid.New()
@@ -51,7 +52,7 @@ func TestPermissionService_GetByID(t *testing.T) {
 }
 
 func TestPermissionService_Create(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	dto := &models.PermissionDTO{Object: "ticket", Action: "read"}
@@ -63,7 +64,7 @@ func TestPermissionService_Create(t *testing.T) {
 }
 
 func TestPermissionService_Delete(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	dto := &models.DeletePermissionDTO{ID: uuid.New()}
@@ -74,7 +75,7 @@ func TestPermissionService_Delete(t *testing.T) {
 }
 
 func TestPermissionService_GetGrouped(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	perms := []*models.Permission{
@@ -94,7 +95,7 @@ func TestPermissionService_GetGrouped(t *testing.T) {
 }
 
 func TestPermissionService_GetGrouped_Empty(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	mockRepo.On("GetAll", mock.Anything).Return([]*models.Permission{}, nil)
@@ -105,7 +106,7 @@ func TestPermissionService_GetGrouped_Empty(t *testing.T) {
 }
 
 func TestPermissionService_GetGrouped_UnknownSlug(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	perms := []*models.Permission{
@@ -121,7 +122,7 @@ func TestPermissionService_GetGrouped_UnknownSlug(t *testing.T) {
 }
 
 func TestPermissionService_GetRolePermissions(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	roleID := uuid.New()
@@ -134,7 +135,7 @@ func TestPermissionService_GetRolePermissions(t *testing.T) {
 }
 
 func TestPermissionService_GetInherited(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	roleID := uuid.New()
@@ -147,7 +148,7 @@ func TestPermissionService_GetInherited(t *testing.T) {
 }
 
 func TestPermissionService_ReplacePermissions(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	roleID := uuid.New()
@@ -159,7 +160,7 @@ func TestPermissionService_ReplacePermissions(t *testing.T) {
 }
 
 func TestPermissionService_DeleteByKeys(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	svc := &PermissionService{repo: mockRepo}
 
 	dto := []*models.PermissionDTO{{Object: "ticket", Action: "read"}}
@@ -170,25 +171,25 @@ func TestPermissionService_DeleteByKeys(t *testing.T) {
 }
 
 func TestNewPermissionService_SyncSuccess(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	eventBus := &events.PolicyEventManager{}
 
 	mockRepo.On("Sync", mock.Anything, nil, mock.Anything).Return(nil)
 	mockRepo.On("DeleteByKeys", mock.Anything, nil, mock.Anything).Return(nil)
 
-	svc, err := NewPermissionService(mockRepo, &mockTransactionManager{}, eventBus)
+	svc, err := NewPermissionService(mockRepo, &mocks.MockTransactionManager{}, eventBus)
 	assert.NoError(t, err)
 	assert.NotNil(t, svc)
 	mockRepo.AssertExpectations(t)
 }
 
 func TestNewPermissionService_SyncFail(t *testing.T) {
-	mockRepo := new(MockPermissionsRepo)
+	mockRepo := new(mocks.MockPermissionsRepo)
 	eventBus := &events.PolicyEventManager{}
 
 	mockRepo.On("Sync", mock.Anything, nil, mock.Anything).Return(assert.AnError)
 
-	svc, err := NewPermissionService(mockRepo, &mockTransactionManager{}, eventBus)
+	svc, err := NewPermissionService(mockRepo, &mocks.MockTransactionManager{}, eventBus)
 	assert.Error(t, err)
 	assert.Nil(t, svc)
 }

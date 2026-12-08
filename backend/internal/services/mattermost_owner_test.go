@@ -6,6 +6,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 	"github.com/google/uuid"
 	"github.com/mattermost/mattermost/server/public/model"
@@ -17,10 +18,10 @@ import (
 // ownerFixture — сервис для тестов выбора заказчика в диалоге создания заявки.
 type ownerFixture struct {
 	svc        *MattermostService
-	repo       *MockMattermostRepo
-	users      *MockUserService
-	userRealms *MockUserRealmsService
-	tickets    *MockTicketsService
+	repo       *mocks.MockMattermostRepo
+	users      *mocks.MockUserService
+	userRealms *mocks.MockUserRealmsService
+	tickets    *mocks.MockTicketsService
 	capture    *mmCapture
 	realmID    uuid.UUID
 	userID     uuid.UUID
@@ -59,12 +60,12 @@ func ownerService(t *testing.T, opts ownerOpts) *ownerFixture {
 		mmUserID = "mm-creator"
 	}
 
-	repo := new(MockMattermostRepo)
-	users := new(MockUserService)
-	userRealms := new(MockUserRealmsService)
-	tickets := new(MockTicketsService)
+	repo := new(mocks.MockMattermostRepo)
+	users := new(mocks.MockUserService)
+	userRealms := new(mocks.MockUserRealmsService)
+	tickets := new(mocks.MockTicketsService)
 	groups := &ownerGroupsSvc{role: opts.role}
-	access := new(MockTicketAccessChecker)
+	access := new(mocks.MockTicketAccessChecker)
 
 	repo.On("GetByRealm", mock.Anything, realmID).Return(&models.RealmMattermost{
 		RealmID: realmID, BotToken: "tok", BotUserID: "bot1", IsActive: true,

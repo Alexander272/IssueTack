@@ -8,6 +8,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -195,7 +196,7 @@ func TestEquipmentService_ParentRequiresPart(t *testing.T) {
 			repo := &fakeEquipmentRepo{
 				eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: tt.kind},
 			}
-			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			dto := &models.EquipmentDTO{
 				RealmID: realmID,
@@ -223,7 +224,7 @@ func TestEquipmentService_ParentRequiresPart(t *testing.T) {
 			repo := &fakeEquipmentRepo{
 				eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: tt.kind},
 			}
-			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			id := uuid.New()
 			dto := &models.EquipmentDTO{
@@ -279,7 +280,7 @@ func TestEquipmentService_ParentMustHost(t *testing.T) {
 				eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeComponent},
 				parent: &models.Equipment{ID: parentID, RealmID: realmID, TypeKind: tt.parentKind, IsKit: tt.parentIsKit},
 			}
-			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			dto := &models.EquipmentDTO{
 				RealmID:  realmID,
@@ -306,7 +307,7 @@ func TestEquipmentService_ParentMustHost(t *testing.T) {
 				eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeComponent},
 				parent: &models.Equipment{ID: parentID, RealmID: realmID, TypeKind: tt.parentKind, IsKit: tt.parentIsKit},
 			}
-			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			id := uuid.New()
 			repo.current = &models.Equipment{

@@ -90,7 +90,7 @@ func (dto *SubtaskDTO) GetChanges(old *Subtask) []*FieldChange {
 	var changes []*FieldChange
 
 	toStr := func(v any) string {
-		return formatFieldValue(v)
+		return FormatFieldValue(v)
 	}
 
 	if dto.HasField("title") && dto.Title != old.Title {

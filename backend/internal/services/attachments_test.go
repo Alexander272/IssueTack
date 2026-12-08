@@ -10,6 +10,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
@@ -17,11 +18,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func attachmentFixtures(t *testing.T) (*MockAttachmentsRepo, *MockSubtaskService, *MockTicketAccessChecker, *AttachmentService) {
+func attachmentFixtures(t *testing.T) (*mocks.MockAttachmentsRepo, *mocks.MockSubtaskService, *mocks.MockTicketAccessChecker, *AttachmentService) {
 	t.Helper()
-	mockRepo := new(MockAttachmentsRepo)
-	mockSubtasks := new(MockSubtaskService)
-	mockAccess := new(MockTicketAccessChecker)
+	mockRepo := new(mocks.MockAttachmentsRepo)
+	mockSubtasks := new(mocks.MockSubtaskService)
+	mockAccess := new(mocks.MockTicketAccessChecker)
 	uploadDir := t.TempDir()
 
 	svc := &AttachmentService{

@@ -23,7 +23,7 @@ func (s *TicketService) Take(ctx context.Context, dto *models.TakeTicketDTO) err
 		return fmt.Errorf("failed to get ticket by id. error: %w", err)
 	}
 
-	if isTicketInactive(ticket.Status) {
+	if ticket.Status.IsInactive() {
 		return models.ErrTicketFrozen
 	}
 
@@ -34,14 +34,14 @@ func (s *TicketService) Take(ctx context.Context, dto *models.TakeTicketDTO) err
 	// Заказчик (owner) и наблюдатель («Уведомлять») с доступом только по чтению
 	// не могут «взять заявку»: их роль — просмотр/комментарий/решения владельца.
 	// Автор без групп (IsCustomer) — тоже заказчик, а не рабочий, поэтому «взять» ему нельзя.
-	ownerReadOnly, err := s.access.ownerReadOnly(ctx, ticket, dto.Actor.ID)
+	ownerReadOnly, err := s.access.OwnerReadOnly(ctx, ticket, dto.Actor.ID)
 	if err != nil {
 		return err
 	}
 	if ownerReadOnly {
 		return models.ErrPermissionDenied
 	}
-	notifierReadOnly, err := s.access.notifierReadOnly(ctx, ticket, dto.Actor.ID)
+	notifierReadOnly, err := s.access.NotifierReadOnly(ctx, ticket, dto.Actor.ID)
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func (s *TicketService) Transfer(ctx context.Context, dto *models.TransferTicket
 		return fmt.Errorf("failed to get ticket by id. error: %w", err)
 	}
 
-	if isTicketInactive(ticket.Status) {
+	if ticket.Status.IsInactive() {
 		return models.ErrTicketFrozen
 	}
 

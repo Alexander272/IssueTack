@@ -7,6 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -33,7 +34,7 @@ func (f *fakeOperationRunner) RunForOperation(context.Context, models.EquipmentO
 // сеттер — tickets.SetPeriodicCompletionHook (разрыв цикла), он проверяется здесь же.
 func TestEquipmentConstructors_SetDependencies(t *testing.T) {
 	repo := &fakeAssignRepo{unit: &models.Equipment{}}
-	tx := &mockTransactionManager{}
+	tx := &mocks.MockTransactionManager{}
 	conf := &config.FileServerConfig{}
 	erp := erpTestConfig()
 	tickets := &fakeTicketCreator{}
@@ -42,7 +43,7 @@ func TestEquipmentConstructors_SetDependencies(t *testing.T) {
 	operations := &fakeOperationRunner{}
 	locations := newFakeSiteLocations()
 	categories := &fakeCategoriesSvc{}
-	users := new(MockUserService)
+	users := new(mocks.MockUserService)
 	workingHours := newWorkingHours(config.WorkingHoursConfig{Start: "08:00", End: "18:00", Timezone: "UTC"})
 
 	periodic := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{

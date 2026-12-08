@@ -5,13 +5,14 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
-func roleHierarchyFixtures() (*MockRoleHierarchyRepo, *RoleHierarchyService) {
-	mockRepo := new(MockRoleHierarchyRepo)
+func roleHierarchyFixtures() (*mocks.MockRoleHierarchyRepo, *RoleHierarchyService) {
+	mockRepo := new(mocks.MockRoleHierarchyRepo)
 	svc := NewRoleHierarchyService(mockRepo)
 	return mockRepo, svc
 }

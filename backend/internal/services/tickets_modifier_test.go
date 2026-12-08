@@ -7,6 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -15,22 +16,22 @@ import (
 
 // modifierFixture — минимальный набор зависимостей для правил подкатегории:
 // сам справочник, категории, проверка роли начальника области и группы.
-func modifierFixture() (*TicketService, *MockCategoryModifiers, *MockCategoriesRepo, *MockAccessPolicies) {
-	modifiers := new(MockCategoryModifiers)
-	categories := new(MockCategoriesRepo)
-	policies := new(MockAccessPolicies)
-	groups := new(MockGroupsRepo)
+func modifierFixture() (*TicketService, *mocks.MockCategoryModifiers, *mocks.MockCategoriesRepo, *mocks.MockAccessPolicies) {
+	modifiers := new(mocks.MockCategoryModifiers)
+	categories := new(mocks.MockCategoriesRepo)
+	policies := new(mocks.MockAccessPolicies)
+	groups := new(mocks.MockGroupsRepo)
 	svc := NewTicketService(&TicketDeps{
 		Modifiers:  modifiers,
 		Categories: categories,
 		Groups:     groups,
-		Access:     NewTicketAccessService(new(MockTicketsRepo), groups, policies),
+		Access:     NewTicketAccessService(new(mocks.MockTicketsRepo), groups, policies),
 	})
 	return svc, modifiers, categories, policies
 }
 
 // expectSupervisor настраивает ответ IsRealmSupervisor (category:write → site:write).
-func expectSupervisor(policies *MockAccessPolicies, userID uuid.UUID, realm string, yes bool) {
+func expectSupervisor(policies *mocks.MockAccessPolicies, userID uuid.UUID, realm string, yes bool) {
 	policies.On("Enforce", userID.String(), realm, string(access.ResourceCategory), string(access.Write)).Return(yes, nil)
 	if !yes {
 		policies.On("Enforce", userID.String(), realm, string(access.ResourceSite), string(access.Write)).Return(false, nil)
@@ -447,7 +448,7 @@ func TestTicketModifier_PrepareUpdate_MayOverride(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, _, _, policies := modifierFixture()
-			groups := svc.groups.(*MockGroupsRepo)
+			groups := svc.groups.(*mocks.MockGroupsRepo)
 			old := &models.Ticket{
 				ID:               uuid.New(),
 				RealmID:          &realm,
@@ -480,8 +481,8 @@ func TestTicketModifier_PrepareUpdate_MayOverride(t *testing.T) {
 // завершался 403 даже при корректном праве на саму подкатегорию).
 func TestTicketService_Update_ModifierByNonCreatorAssignee(t *testing.T) {
 	repo, logs, _, _, notifications, groups, policies, svc := ticketServiceFixtures()
-	modifiers := new(MockCategoryModifiers)
-	categories := new(MockCategoriesRepo)
+	modifiers := new(mocks.MockCategoryModifiers)
+	categories := new(mocks.MockCategoriesRepo)
 	svc.modifiers = modifiers
 	svc.categories = categories
 

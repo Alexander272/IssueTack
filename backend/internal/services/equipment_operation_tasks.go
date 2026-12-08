@@ -8,6 +8,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -38,7 +39,7 @@ var _ OperationTaskRunner = (*EquipmentOperationTaskService)(nil)
 
 // RunForOperation запускает включённые правила операции. Ошибки не пробрасываются
 // наверх: операция выдачи/возврата уже закоммичена, и её сбой не должен
-// выглядеть как неудавшаяся. Как и у ERP-заявки, сбой уходит в bestEffortError.
+// выглядеть как неудавшаяся. Как и у ERP-заявки, сбой уходит в error_bot.BestEffort.
 func (s *EquipmentOperationTaskService) RunForOperation(ctx context.Context, op models.EquipmentOperation, equipmentID, realmID uuid.UUID, actor *models.Actor) bool {
 	if s.repo == nil {
 		return false
@@ -46,7 +47,7 @@ func (s *EquipmentOperationTaskService) RunForOperation(ctx context.Context, op 
 
 	tasks, err := s.repo.GetOperationTasks(ctx, realmID, &op)
 	if err != nil {
-		bestEffortError("failed to load equipment operation tasks", err, map[string]string{
+		error_bot.BestEffort("failed to load equipment operation tasks", err, map[string]string{
 			"equipment_id": equipmentID.String(),
 			"operation":    string(op),
 		})
@@ -72,7 +73,7 @@ func (s *EquipmentOperationTaskService) RunForOperation(ctx context.Context, op 
 	// не из правила и не из заказчика.
 	eq, err := s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: equipmentID, RealmID: realmID})
 	if err != nil || eq == nil {
-		bestEffortError("failed to load equipment for operation task", err, map[string]string{
+		error_bot.BestEffort("failed to load equipment for operation task", err, map[string]string{
 			"equipment_id": equipmentID.String(),
 			"operation":    string(op),
 		})
@@ -118,7 +119,7 @@ func (s *EquipmentOperationTaskService) RunForOperation(ctx context.Context, op 
 			Actor:       actor,
 		}
 		if err := s.tickets.Create(ctx, dto); err != nil {
-			bestEffortError("failed to create equipment operation ticket", err, map[string]string{
+			error_bot.BestEffort("failed to create equipment operation ticket", err, map[string]string{
 				"equipment_id": equipmentID.String(),
 				"operation":    string(op),
 				"rule_id":      task.ID.String(),

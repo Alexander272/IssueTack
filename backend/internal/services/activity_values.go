@@ -90,7 +90,7 @@ func (s *TicketService) resolveTicketRefLabel(ctx context.Context, raw string) s
 	if err != nil || ticket == nil {
 		return raw
 	}
-	return ticketRef(ticket)
+	return ticket.Ref()
 }
 
 // logValues строит old/new-мапы снапшота журнала из изменений тикета: id

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -54,7 +55,7 @@ func (m *mockModifierRepo) CountTicketsByCategory(ctx context.Context, categoryI
 // ссылаются заявки, удалять нельзя — иначе потерялась бы подпись в истории.
 func TestCategoryModifierService_Delete_InUseProtected(t *testing.T) {
 	repo := new(mockModifierRepo)
-	svc := NewCategoryModifierService(repo, new(MockCategoriesRepo))
+	svc := NewCategoryModifierService(repo, new(mocks.MockCategoriesRepo))
 	id := uuid.New()
 	dto := &models.DelCategoryModifierDTO{ID: id, RealmID: uuid.New()}
 	repo.On("CountTickets", mock.Anything, id).Return(3, nil)
@@ -66,7 +67,7 @@ func TestCategoryModifierService_Delete_InUseProtected(t *testing.T) {
 
 func TestCategoryModifierService_Delete_UnusedAllowed(t *testing.T) {
 	repo := new(mockModifierRepo)
-	svc := NewCategoryModifierService(repo, new(MockCategoriesRepo))
+	svc := NewCategoryModifierService(repo, new(mocks.MockCategoriesRepo))
 	id := uuid.New()
 	dto := &models.DelCategoryModifierDTO{ID: id, RealmID: uuid.New()}
 	repo.On("CountTickets", mock.Anything, id).Return(0, nil)
@@ -79,8 +80,8 @@ func TestCategoryModifierService_Delete_UnusedAllowed(t *testing.T) {
 // TestCategoryService_Delete_ModifierInUseProtected: удаление категории с
 // подкатегориями CASCADE обнулило бы category_modifier_id у заявок — запрещаем.
 func TestCategoryService_Delete_ModifierInUseProtected(t *testing.T) {
-	categories := new(MockCategoriesRepo)
-	tickets := new(MockTicketsRepo)
+	categories := new(mocks.MockCategoriesRepo)
+	tickets := new(mocks.MockTicketsRepo)
 	modifiers := new(mockModifierRepo)
 	svc := &CategoryService{repo: categories, tickets: tickets, modifiers: modifiers}
 
@@ -96,7 +97,7 @@ func TestCategoryService_Delete_ModifierInUseProtected(t *testing.T) {
 
 func TestCategoryModifierService_Create_NormalizesKeywords(t *testing.T) {
 	repo := new(mockModifierRepo)
-	categories := new(MockCategoriesRepo)
+	categories := new(mocks.MockCategoriesRepo)
 	svc := NewCategoryModifierService(repo, categories)
 	realmID, categoryID := uuid.New(), uuid.New()
 	categories.On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: categoryID, RealmID: realmID}).

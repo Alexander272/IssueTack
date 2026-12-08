@@ -6,16 +6,17 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
-func roleServiceFixtures() (*MockRolesRepo, *MockRealmsRepo, *MockRoleHierarchyService, *MockPermissionsRepo, *RoleService) {
-	mockRepo := new(MockRolesRepo)
-	mockRealms := new(MockRealmsRepo)
-	mockHierarchy := new(MockRoleHierarchyService)
-	mockPerms := new(MockPermissionsRepo)
+func roleServiceFixtures() (*mocks.MockRolesRepo, *mocks.MockRealmsRepo, *mocks.MockRoleHierarchyService, *mocks.MockPermissionsRepo, *RoleService) {
+	mockRepo := new(mocks.MockRolesRepo)
+	mockRealms := new(mocks.MockRealmsRepo)
+	mockHierarchy := new(mocks.MockRoleHierarchyService)
+	mockPerms := new(mocks.MockPermissionsRepo)
 
 	svc := &RoleService{
 		repo:      mockRepo,
@@ -23,7 +24,7 @@ func roleServiceFixtures() (*MockRolesRepo, *MockRealmsRepo, *MockRoleHierarchyS
 		hierarchy: mockHierarchy,
 		perms:     mockPerms,
 		eventBus:  &events.PolicyEventManager{},
-		tm:        &mockTransactionManager{},
+		tm:        &mocks.MockTransactionManager{},
 	}
 	return mockRepo, mockRealms, mockHierarchy, mockPerms, svc
 }
@@ -294,7 +295,7 @@ func TestRoleService_GetOneWithPermissions(t *testing.T) {
 }
 
 func TestRoleService_SetPermissions(t *testing.T) {
-	mockPerms := new(MockPermissionsRepo)
+	mockPerms := new(mocks.MockPermissionsRepo)
 	mockRepo, _, _, _, svc := roleServiceFixtures()
 	svc.perms = mockPerms
 
@@ -314,7 +315,7 @@ func TestRoleService_SetPermissions(t *testing.T) {
 // Права нельзя выдать роли чужого реалма: поиск роли ограничен авторизованным
 // realm'ом, поэтому запрос падает с ErrNotFound, ничего не записав.
 func TestRoleService_SetPermissions_ForeignRealm(t *testing.T) {
-	mockPerms := new(MockPermissionsRepo)
+	mockPerms := new(mocks.MockPermissionsRepo)
 	mockRepo, _, _, _, svc := roleServiceFixtures()
 	svc.perms = mockPerms
 
@@ -333,7 +334,7 @@ func TestRoleService_SetPermissions_ForeignRealm(t *testing.T) {
 // Права неприкасаемой роли (is_editable=false — в сиде это только root) менять
 // нельзя: ErrRoleNotEditable, как и в Update.
 func TestRoleService_SetPermissions_NotEditableRole(t *testing.T) {
-	mockPerms := new(MockPermissionsRepo)
+	mockPerms := new(mocks.MockPermissionsRepo)
 	mockRepo, _, _, _, svc := roleServiceFixtures()
 	svc.perms = mockPerms
 
@@ -353,7 +354,7 @@ func TestRoleService_SetPermissions_NotEditableRole(t *testing.T) {
 // только чтобы её нельзя было удалить. Регресс на возврат IsSystem в гвард
 // SetPermissions — именно это ломало настройку прав chief/admin/user.
 func TestRoleService_SetPermissions_SystemButEditableRole(t *testing.T) {
-	mockPerms := new(MockPermissionsRepo)
+	mockPerms := new(mocks.MockPermissionsRepo)
 	mockRepo, _, _, _, svc := roleServiceFixtures()
 	svc.perms = mockPerms
 

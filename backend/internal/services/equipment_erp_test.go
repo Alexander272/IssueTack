@@ -6,6 +6,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,7 +53,7 @@ func TestEquipmentService_Assign_CreatesERPTicket(t *testing.T) {
 	creator := &fakeTicketCreator{}
 	svc := NewEquipmentService(&EquipmentDeps{
 		Repo:      repo,
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 		Conf:      testEquipmentConf(t),
 		ERPConfig: erp,
 		Tickets:   creator,
@@ -94,7 +95,7 @@ func TestEquipmentService_Unassign_CreatesERPTicket(t *testing.T) {
 	creator := &fakeTicketCreator{}
 	svc := NewEquipmentService(&EquipmentDeps{
 		Repo:      repo,
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 		Conf:      testEquipmentConf(t),
 		ERPConfig: erpTestConfig(),
 		Tickets:   creator,
@@ -137,7 +138,7 @@ func TestEquipmentService_ERP_Skipped(t *testing.T) {
 			}
 			svc := NewEquipmentService(&EquipmentDeps{
 				Repo:      repo,
-				TxManager: &mockTransactionManager{},
+				TxManager: &mocks.MockTransactionManager{},
 				Conf:      testEquipmentConf(t),
 				ERPConfig: tt.erp,
 				Tickets:   tickets,

@@ -7,15 +7,16 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
-func statisticsFixtures() (*MockTicketsRepo, *MockGroupsRepo, *MockAccessPolicies, *StatisticsService) {
-	repo := new(MockTicketsRepo)
-	groups := new(MockGroupsRepo)
-	policies := new(MockAccessPolicies)
+func statisticsFixtures() (*mocks.MockTicketsRepo, *mocks.MockGroupsRepo, *mocks.MockAccessPolicies, *StatisticsService) {
+	repo := new(mocks.MockTicketsRepo)
+	groups := new(mocks.MockGroupsRepo)
+	policies := new(mocks.MockAccessPolicies)
 
 	access := NewTicketAccessService(repo, groups, policies)
 	svc := NewStatisticsService(repo, groups, access)
@@ -57,7 +58,7 @@ func breakdownMatcher(scope models.StatisticsScope, filter *models.StatisticsFil
 
 // expectStatisticsRepo регистрирует базовые агрегаты статистики. Управленческие
 // разрезы (byGroup/byOwner/workload) ожидаются только при managerial=true.
-func expectStatisticsRepo(repo *MockTicketsRepo, scope models.StatisticsScope, managerial bool) {
+func expectStatisticsRepo(repo *mocks.MockTicketsRepo, scope models.StatisticsScope, managerial bool) {
 	repo.On("GetStatisticsSummary", mock.Anything, queryMatcher(scope, nil, "")).Return(&models.StatisticsSummary{Total: 3, Active: 1}, nil)
 	repo.On("GetStatisticsByDimension", mock.Anything, breakdownMatcher(scope, nil, "category", statisticsBucketLimit)).Return([]*models.StatisticsBucket{}, nil)
 	repo.On("GetStatisticsByDimension", mock.Anything, breakdownMatcher(scope, nil, "site", statisticsBucketLimit)).Return([]*models.StatisticsBucket{}, nil)

@@ -10,6 +10,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/goccy/go-json"
 	"github.com/google/uuid"
@@ -312,7 +313,7 @@ func (s *RoleService) Create(ctx context.Context, dto *models.RoleDTO) error {
 	entity := dto.Name
 	newValues, marshalErr := json.Marshal(dto)
 	if marshalErr != nil {
-		bestEffortError("failed to marshal role new values after create", marshalErr,
+		error_bot.BestEffort("failed to marshal role new values after create", marshalErr,
 			map[string]string{"role_id": dto.ID.String(), "role": entity})
 	}
 	s.eventBus.Notify(events.PolicyEvent{
@@ -543,7 +544,7 @@ func (s *RoleService) Delete(ctx context.Context, dto *models.DeleteRoleDTO) err
 	entity := role.Name
 	realmID, parseErr := uuid.Parse(role.Realm)
 	if parseErr != nil {
-		bestEffortError("failed to parse realm id after role delete", parseErr,
+		error_bot.BestEffort("failed to parse realm id after role delete", parseErr,
 			map[string]string{"role_id": role.ID.String(), "role": entity, "realm": role.Realm})
 	}
 	s.eventBus.Notify(events.PolicyEvent{

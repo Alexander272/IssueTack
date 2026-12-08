@@ -6,23 +6,24 @@ import (
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	json "github.com/goccy/go-json"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
-func mattermostNotifierServiceFixtures() (*MockMattermostRepo, *MockUserService, *MockMMSender, *mattermostNotifier) {
+func mattermostNotifierServiceFixtures() (*mocks.MockMattermostRepo, *mocks.MockUserService, *mocks.MockMMSender, *mattermostNotifier) {
 	return mattermostNotifierFixturesWithPolicy(true, nil)
 }
 
 // mattermostNotifierFixturesWithPolicy собирает нотификатор с заданным ответом
 // Enforce на coarse ticket:read, которым решается показ веб-ссылки в DM.
-func mattermostNotifierFixturesWithPolicy(allowed bool, enforceErr error) (*MockMattermostRepo, *MockUserService, *MockMMSender, *mattermostNotifier) {
-	mockMMRepo := new(MockMattermostRepo)
-	mockUsers := new(MockUserService)
-	mockSender := new(MockMMSender)
-	mockPolicies := new(MockAccessPolicies)
+func mattermostNotifierFixturesWithPolicy(allowed bool, enforceErr error) (*mocks.MockMattermostRepo, *mocks.MockUserService, *mocks.MockMMSender, *mattermostNotifier) {
+	mockMMRepo := new(mocks.MockMattermostRepo)
+	mockUsers := new(mocks.MockUserService)
+	mockSender := new(mocks.MockMMSender)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	mockPolicies.On("Enforce", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(allowed, enforceErr)
 
 	svc := NewMattermostNotifier(mockMMRepo, mockUsers, mockSender, mockPolicies, "http://localhost:9000")
@@ -496,8 +497,8 @@ func TestMattermostNotifier_Links_WebLinkGatedOnUpdatedEvent(t *testing.T) {
 // Домен проверки — realm тикета, а не realm из заголовка запроса: тикет грузится
 // по id без realm-фильтра, поэтому сверять Enforce надо именно с ticket.RealmID.
 func TestMattermostNotifier_Links_EnforceUsesTicketRealm(t *testing.T) {
-	mockMMRepo, mockUsers, mockSender := new(MockMattermostRepo), new(MockUserService), new(MockMMSender)
-	mockPolicies := new(MockAccessPolicies)
+	mockMMRepo, mockUsers, mockSender := new(mocks.MockMattermostRepo), new(mocks.MockUserService), new(mocks.MockMMSender)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	svc := NewMattermostNotifier(mockMMRepo, mockUsers, mockSender, mockPolicies, "http://localhost:9000")
 
 	userID := uuid.New()
@@ -527,9 +528,9 @@ func TestMattermostNotifier_Links_EnforceUsesTicketRealm(t *testing.T) {
 // Без собранного AccessPolicies (nil) веб-ссылка не печатается, но DM всё
 // равно доставляется — гейт не должен ломать доставку уведомления.
 func TestMattermostNotifier_Links_NilPolicies_StillDelivers(t *testing.T) {
-	mockMMRepo := new(MockMattermostRepo)
-	mockUsers := new(MockUserService)
-	mockSender := new(MockMMSender)
+	mockMMRepo := new(mocks.MockMattermostRepo)
+	mockUsers := new(mocks.MockUserService)
+	mockSender := new(mocks.MockMMSender)
 	svc := NewMattermostNotifier(mockMMRepo, mockUsers, mockSender, nil, "http://localhost:9000")
 
 	userID := uuid.New()
@@ -558,8 +559,8 @@ func TestMattermostNotifier_Links_NilPolicies_StillDelivers(t *testing.T) {
 // Пользователю из Mattermost веб-ссылка не показывается даже при наличии
 // coarse-права: учётной записи в Keycloak у него нет, в веб он не входит.
 func TestMattermostNotifier_Links_MattermostSource_NoWebLink(t *testing.T) {
-	mockMMRepo, mockUsers, mockSender := new(MockMattermostRepo), new(MockUserService), new(MockMMSender)
-	mockPolicies := new(MockAccessPolicies)
+	mockMMRepo, mockUsers, mockSender := new(mocks.MockMattermostRepo), new(mocks.MockUserService), new(mocks.MockMMSender)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	svc := NewMattermostNotifier(mockMMRepo, mockUsers, mockSender, mockPolicies, "http://localhost:9000")
 
 	userID := uuid.New()

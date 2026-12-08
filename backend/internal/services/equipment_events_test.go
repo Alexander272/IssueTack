@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +23,7 @@ func TestEquipmentService_CreateWritesCreatedEvent(t *testing.T) {
 	repo := &fakeEquipmentRepo{
 		eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeDevice},
 	}
-	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	created, err := svc.Create(ctx, &models.CreateEquipmentDTO{EquipmentDTO: models.EquipmentDTO{
 		RealmID: realmID, TypeID: &typeID, Name: "Принтер HP LaserJet",
@@ -84,7 +85,7 @@ func TestEquipmentService_UpdateWritesMovedEvent(t *testing.T) {
 			}
 			svc := NewEquipmentService(&EquipmentDeps{
 				Repo:      repo,
-				TxManager: &mockTransactionManager{},
+				TxManager: &mocks.MockTransactionManager{},
 				Conf:      testEquipmentConf(t),
 				Locations: locations,
 			})

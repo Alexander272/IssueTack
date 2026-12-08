@@ -7,6 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -27,7 +28,7 @@ func (s *stubMattermostUserSyncer) SyncAllActiveRealms(context.Context) error {
 func TestSchedulerService_Start_MattermostUsersSync(t *testing.T) {
 	explicit := config.OptionalString{Value: "@hourly", Set: true}
 	syncer := &stubMattermostUserSyncer{}
-	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(MockTicketsService), MattermostSync: syncer})
+	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), MattermostSync: syncer})
 
 	err := svc.Start(&config.TicketConfig{MattermostUsersSyncSchedule: explicit})
 	require.NoError(t, err)
@@ -40,14 +41,14 @@ func TestSchedulerService_Start_MattermostUsersSync(t *testing.T) {
 	// Явное пустое значение отключает задачу.
 	disabled := config.OptionalString{Value: "", Set: true}
 	syncer2 := &stubMattermostUserSyncer{}
-	svc2 := NewSchedulerService(&SchedulerDeps{Tickets: new(MockTicketsService), MattermostSync: syncer2})
+	svc2 := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), MattermostSync: syncer2})
 	require.NoError(t, svc2.Start(&config.TicketConfig{MattermostUsersSyncSchedule: disabled}))
 	assert.Len(t, svc2.cron.Jobs(), 0)
 	assert.NoError(t, svc2.Stop())
 
 	// Ключа нет в конфиге — работает дефолт из кода, автосинк включён.
 	syncer3 := &stubMattermostUserSyncer{}
-	svc3 := NewSchedulerService(&SchedulerDeps{Tickets: new(MockTicketsService), MattermostSync: syncer3})
+	svc3 := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), MattermostSync: syncer3})
 	require.NoError(t, svc3.Start(&config.TicketConfig{}))
 	assert.Len(t, svc3.cron.Jobs(), 1, "без ключа конфига берётся дефолт @hourly")
 	assert.NoError(t, svc3.Stop())
@@ -123,8 +124,8 @@ func TestSchedulerService_Start_PriorityReminders(t *testing.T) {
 // заявки с критичным приоритетом в окне до срока и отправляет по каждой напоминание
 // через сервис.
 func TestSchedulerService_NotifyUrgentPriorityJob(t *testing.T) {
-	mockTickets := new(MockTicketsService)
-	mockNotifications := new(MockNotificationService)
+	mockTickets := new(mocks.MockTicketsService)
+	mockNotifications := new(mocks.MockNotificationService)
 	svc := NewSchedulerService(&SchedulerDeps{Tickets: mockTickets, Notifications: mockNotifications})
 
 	ticketID := uuid.New()
@@ -144,8 +145,8 @@ func TestSchedulerService_NotifyUrgentPriorityJob(t *testing.T) {
 // TestSchedulerService_NotifyHighPriorityJob проверяет проброс окна до срока для
 // высокого приоритета: оно уходит в выборку, а не теряется в планировщике.
 func TestSchedulerService_NotifyHighPriorityJob(t *testing.T) {
-	mockTickets := new(MockTicketsService)
-	mockNotifications := new(MockNotificationService)
+	mockTickets := new(mocks.MockTicketsService)
+	mockNotifications := new(mocks.MockNotificationService)
 	svc := NewSchedulerService(&SchedulerDeps{Tickets: mockTickets, Notifications: mockNotifications})
 
 	ticketID := uuid.New()
@@ -195,8 +196,8 @@ func TestSchedulerService_Jobs_SkippedOutsideWorkingHours(t *testing.T) {
 	assert.False(t, window.allows(time.Now()), "окно должно быть вне сегодняшнего дня")
 
 	t.Run("priority reminder", func(t *testing.T) {
-		mockNotifications := new(MockNotificationService)
-		svc := NewSchedulerService(&SchedulerDeps{Tickets: new(MockTicketsService), Notifications: mockNotifications})
+		mockNotifications := new(mocks.MockNotificationService)
+		svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), Notifications: mockNotifications})
 		svc.workingHours = window
 
 		svc.notifyUrgentPriorityJob(t.Context(), time.Hour, 72*time.Hour)
@@ -206,8 +207,8 @@ func TestSchedulerService_Jobs_SkippedOutsideWorkingHours(t *testing.T) {
 	})
 
 	t.Run("overdue", func(t *testing.T) {
-		mockNotifications := new(MockNotificationService)
-		svc := NewSchedulerService(&SchedulerDeps{Tickets: new(MockTicketsService), Notifications: mockNotifications})
+		mockNotifications := new(mocks.MockNotificationService)
+		svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), Notifications: mockNotifications})
 		svc.workingHours = window
 
 		svc.notifyOverdueJob(t.Context())

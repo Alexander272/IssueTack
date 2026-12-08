@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 	json "github.com/goccy/go-json"
 	"github.com/google/uuid"
@@ -309,7 +310,7 @@ func cardActionIDs(t *testing.T, card model.StringInterface) []string {
 }
 
 // dmService собирает сервис с перехватом постов Mattermost.
-func dmService(t *testing.T, captured *[]capturedPost) (*MattermostService, *MockMattermostRepo, *MockUserService, *MockUserRealmsService, *MockTicketsService) {
+func dmService(t *testing.T, captured *[]capturedPost) (*MattermostService, *mocks.MockMattermostRepo, *mocks.MockUserService, *mocks.MockUserRealmsService, *mocks.MockTicketsService) {
 	t.Helper()
 	return dmFixtureService(t, &mmCapture{posts: captured}, nil)
 }
@@ -326,15 +327,15 @@ func mattermostUser(id uuid.UUID) *models.UserData {
 }
 
 // allowAllPolicies — мок Casbin, разрешающий любую проверку.
-func allowAllPolicies() *MockAccessPolicies {
-	p := new(MockAccessPolicies)
+func allowAllPolicies() *mocks.MockAccessPolicies {
+	p := new(mocks.MockAccessPolicies)
 	p.On("Enforce", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(true, nil)
 	return p
 }
 
 // dmFixtureService собирает сервис с перехватом постов и диалогов Mattermost.
 // comments можно передать nil, если тест не проверяет комментарии.
-func dmFixtureService(t *testing.T, capture *mmCapture, comments *MockCommentsService) (*MattermostService, *MockMattermostRepo, *MockUserService, *MockUserRealmsService, *MockTicketsService) {
+func dmFixtureService(t *testing.T, capture *mmCapture, comments *mocks.MockCommentsService) (*MattermostService, *mocks.MockMattermostRepo, *mocks.MockUserService, *mocks.MockUserRealmsService, *mocks.MockTicketsService) {
 	t.Helper()
 	repo, users, userRealms, tickets := pluginMocks()
 	srv := mmServer(t, capture)
@@ -612,11 +613,11 @@ func TestHandleInteractiveAction_MyTickets_InvalidRealm(t *testing.T) {
 // статусе, готовый к нажатию кнопки карточки.
 type statusActionFixture struct {
 	svc      *MattermostService
-	repo     *MockMattermostRepo
-	users    *MockUserService
-	realms   *MockUserRealmsService
-	tickets  *MockTicketsService
-	comments *MockCommentsService
+	repo     *mocks.MockMattermostRepo
+	users    *mocks.MockUserService
+	realms   *mocks.MockUserRealmsService
+	tickets  *mocks.MockTicketsService
+	comments *mocks.MockCommentsService
 	realmID  uuid.UUID
 	userID   uuid.UUID
 	ticketID uuid.UUID
@@ -625,7 +626,7 @@ type statusActionFixture struct {
 func newStatusActionFixture(t *testing.T) (*statusActionFixture, *mmCapture) {
 	t.Helper()
 	capture := &mmCapture{posts: &[]capturedPost{}}
-	comments := new(MockCommentsService)
+	comments := new(mocks.MockCommentsService)
 	svc, repo, users, userRealms, tickets := dmFixtureService(t, capture, comments)
 
 	fixture := &statusActionFixture{
@@ -1543,7 +1544,7 @@ func cardChannel(realmID uuid.UUID) *mmChannel {
 // expectNumberLookup готовит мок поиска заявки по номеру: бот ищет в режиме
 // readable (автор/заказчик/исполнитель/группа тикета), а найденный ID дальше
 // досматривается GetByID с проверкой прав по атрибутной модели.
-func expectNumberLookup(tickets *MockTicketsService, number int, ticketID uuid.UUID) {
+func expectNumberLookup(tickets *mocks.MockTicketsService, number int, ticketID uuid.UUID) {
 	tickets.On("Get", mock.Anything, mock.MatchedBy(func(f *models.TicketFilter) bool {
 		return f.Number != nil && *f.Number == number &&
 			f.Mode != nil && *f.Mode == readableMode
@@ -1733,7 +1734,7 @@ func TestHandleComment_AddsComment(t *testing.T) {
 	realmID, userID, ticketID := uuid.New(), uuid.New(), uuid.New()
 
 	capture := &mmCapture{posts: &[]capturedPost{}}
-	comments := new(MockCommentsService)
+	comments := new(mocks.MockCommentsService)
 	svc, _, users, userRealms, tickets := dmFixtureService(t, capture, comments)
 	expectExistingUser(users, userRealms, userID, realmID)
 
@@ -1767,7 +1768,7 @@ func TestHandleComment_NotFound(t *testing.T) {
 	realmID, userID := uuid.New(), uuid.New()
 
 	capture := &mmCapture{posts: &[]capturedPost{}}
-	comments := new(MockCommentsService)
+	comments := new(mocks.MockCommentsService)
 	svc, _, users, userRealms, tickets := dmFixtureService(t, capture, comments)
 	expectExistingUser(users, userRealms, userID, realmID)
 	tickets.On("Get", mock.Anything, mock.Anything).Return([]*models.Ticket{}, 0, nil)
@@ -1785,7 +1786,7 @@ func TestHandleComment_PermissionDenied(t *testing.T) {
 	realmID, userID, ticketID := uuid.New(), uuid.New(), uuid.New()
 
 	capture := &mmCapture{posts: &[]capturedPost{}}
-	comments := new(MockCommentsService)
+	comments := new(mocks.MockCommentsService)
 	svc, _, users, userRealms, tickets := dmFixtureService(t, capture, comments)
 	expectExistingUser(users, userRealms, userID, realmID)
 	tickets.On("Get", mock.Anything, mock.Anything).Return([]*models.Ticket{{ID: ticketID}}, 1, nil)

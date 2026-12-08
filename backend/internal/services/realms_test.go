@@ -5,16 +5,17 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
-func realmServiceFixtures() (*MockRealmsRepo, *RealmService) {
-	mockRepo := new(MockRealmsRepo)
+func realmServiceFixtures() (*mocks.MockRealmsRepo, *RealmService) {
+	mockRepo := new(mocks.MockRealmsRepo)
 	svc := &RealmService{
 		repo:      mockRepo,
-		txManager: &mockTransactionManager{},
+		txManager: &mocks.MockTransactionManager{},
 	}
 	return mockRepo, svc
 }

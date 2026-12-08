@@ -21,16 +21,16 @@ func TestBuildActDocx(t *testing.T) {
 	comment := "Выдано вместе с сумкой"
 	serial := "SN-001"
 	act := &models.EquipmentAct{
-		ID:        uuid.New(),
-		RealmID:   uuid.New(),
-		Number:    "АКТ-2026-0007",
-		Status:    models.ActStatusFormed,
-		IssuedAt:  time.Date(2026, time.October, 15, 12, 30, 0, 0, time.UTC),
-		Comment:   comment,
+		ID:           uuid.New(),
+		RealmID:      uuid.New(),
+		Number:       "АКТ-2026-0007",
+		Status:       models.ActStatusFormed,
+		IssuedAt:     time.Date(2026, time.October, 15, 12, 30, 0, 0, time.UTC),
+		Comment:      comment,
 		LocationID:   nil,
 		LocationName: "",
-		Content:   []byte("[]"),
-		CreatedAt: time.Now(),
+		Content:      []byte("[]"),
+		CreatedAt:    time.Now(),
 	}
 	positions := []actPosition{
 		{

@@ -106,7 +106,7 @@ func (s *EquipmentService) ApplyQuantity(ctx context.Context, dto *models.Equipm
 		if err != nil {
 			return err
 		}
-		actor := actorID(eq.Actor)
+		actor := models.ActorID(eq.Actor)
 		if inserted {
 			if err := s.repo.CreateEvent(ctx, tx, &models.EquipmentEvent{
 				EquipmentID: item.ID, EventType: models.EquipmentEventCreated, OperationID: uuid.New(),
@@ -186,7 +186,7 @@ func (s *EquipmentService) AddQuantity(ctx context.Context, dto *models.AddQuant
 		locked.QuantityMilli = after
 		locked.Quantity = models.FormatQuantity(after)
 		if err := s.writeStockMovement(ctx, tx, locked, models.EquipmentMovementIncome, quantity,
-			strings.TrimSpace(dto.Reason), actorID(dto.Actor)); err != nil {
+			strings.TrimSpace(dto.Reason), models.ActorID(dto.Actor)); err != nil {
 			return err
 		}
 		result = locked
@@ -239,7 +239,7 @@ func (s *EquipmentService) WriteOffQuantity(ctx context.Context, dto *models.Wri
 		}
 		locked.QuantityMilli = after
 		locked.Quantity = models.FormatQuantity(after)
-		if err := s.writeStockMovement(ctx, tx, locked, models.EquipmentMovementWriteOff, quantity, reason, actorID(dto.Actor)); err != nil {
+		if err := s.writeStockMovement(ctx, tx, locked, models.EquipmentMovementWriteOff, quantity, reason, models.ActorID(dto.Actor)); err != nil {
 			return err
 		}
 		result = locked

@@ -6,15 +6,16 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
-func checkListFixtures() (*MockChecklistsRepo, *MockSubtaskService, *MockAccessPolicies, *ChecklistService) {
-	mockRepo := new(MockChecklistsRepo)
-	mockSubtasks := new(MockSubtaskService)
-	mockPolicies := new(MockAccessPolicies)
+func checkListFixtures() (*mocks.MockChecklistsRepo, *mocks.MockSubtaskService, *mocks.MockAccessPolicies, *ChecklistService) {
+	mockRepo := new(mocks.MockChecklistsRepo)
+	mockSubtasks := new(mocks.MockSubtaskService)
+	mockPolicies := new(mocks.MockAccessPolicies)
 	svc := NewChecklistService(mockRepo, mockSubtasks, mockPolicies)
 	return mockRepo, mockSubtasks, mockPolicies, svc
 }

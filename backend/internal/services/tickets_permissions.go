@@ -196,18 +196,6 @@ func (s *TicketService) ownerTransitionAllowed(ticket *models.Ticket, dto *model
 	}
 }
 
-// isTicketInactive возвращает true, если тикет находится в «замороженном»
-// (неактивном) статусе: resolved, closed или cancelled. Для таких тикетов
-// изменение данных (комментарии, вложения, подзадачи, поля) запрещено.
-func isTicketInactive(status models.TicketStatus) bool {
-	switch status {
-	case models.StatusResolved, models.StatusClosed, models.StatusCancelled:
-		return true
-	default:
-		return false
-	}
-}
-
 // activeStatuses — статусы, которые считаются «активными» (тикет в работе): из/в них разрешены
 // переходы, а их наличие блокирует закрытие через resolved (см. GetUnresolvedCount).
 var activeStatuses = []models.TicketStatus{
@@ -236,13 +224,13 @@ func (s *TicketService) GetAccessFlags(ctx context.Context, ticket *models.Ticke
 	// CanTake — заявку можно «взять в работу»: она активна (не resolved/closed/cancelled)
 	// и «забираема» — исполнителя нет совсем, либо исполнитель — другой пользователь,
 	// а заявка ещё в статусе open (см. Take). Кнопка не показывается «не-рабочим»:
-	// чистому заказчику (ownerReadOnly), наблюдателю (notifierReadOnly) и
+	// чистому заказчику (OwnerReadOnly), наблюдателю (NotifierReadOnly) и
 	// автору-без-групп (IsCustomer) — их роль просмотр/комментарий/решения, а не работа.
-	ownerReadOnly, err := s.access.ownerReadOnly(ctx, ticket, userID)
+	ownerReadOnly, err := s.access.OwnerReadOnly(ctx, ticket, userID)
 	if err != nil {
 		return nil, err
 	}
-	notifierReadOnly, err := s.access.notifierReadOnly(ctx, ticket, userID)
+	notifierReadOnly, err := s.access.NotifierReadOnly(ctx, ticket, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +244,7 @@ func (s *TicketService) GetAccessFlags(ctx context.Context, ticket *models.Ticke
 		nonWorker = isCustomer
 	}
 	flags.CanTake = !nonWorker &&
-		!isTicketInactive(ticket.Status) &&
+		!ticket.Status.IsInactive() &&
 		(ticket.Assignee == nil ||
 			(ticket.Assignee.ID != userID && ticket.Status == models.StatusOpen))
 
@@ -298,7 +286,7 @@ func (s *TicketService) GetAccessFlags(ctx context.Context, ticket *models.Ticke
 	// Запрос имеет смысл при установленном сроке и при отсутствии уже pending-запроса
 	// (лимит — один на тикет, enforced в БД через partial unique index).
 	flags.CanRequestDueDate = false
-	if !isTicketInactive(ticket.Status) && ticket.DueDate != nil &&
+	if !ticket.Status.IsInactive() && ticket.DueDate != nil &&
 		ticket.Assignee != nil && ticket.Assignee.ID == userID {
 		// Ошибку чтения нельзя трактовать как «запроса нет»: иначе кнопка висела бы,
 		// а создание падало бы на том же запросе (или, хуже, дублировало pending).

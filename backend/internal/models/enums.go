@@ -20,6 +20,18 @@ func (s TicketStatus) IsValid() bool {
 	return false
 }
 
+// IsInactive сообщает, что заявка «заморожена»: resolved, closed или cancelled.
+// Для таких заявок изменение данных (комментарии, вложения, подзадачи, поля)
+// запрещено.
+func (s TicketStatus) IsInactive() bool {
+	switch s {
+	case StatusResolved, StatusClosed, StatusCancelled:
+		return true
+	default:
+		return false
+	}
+}
+
 type Priority string
 
 const (

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 	"github.com/mattermost/mattermost/server/public/model"
@@ -191,7 +192,7 @@ func (s *MattermostService) ensureRealmMembership(ctx context.Context, m *models
 		"realmId": m.RealmID,
 		"role":    "user",
 	}); err != nil {
-		bestEffortError("failed to set audit new values after adding user to realm", err,
+		error_bot.BestEffort("failed to set audit new values after adding user to realm", err,
 			map[string]string{"user_id": m.UserID.String(), "realm_id": m.RealmID.String()})
 	}
 	s.eventBus.Notify(event)
@@ -346,7 +347,7 @@ func (s *MattermostService) handleSync(ctx context.Context, ch *mmChannel, messa
 		msg += fmt.Sprintf(", деактивировано: %d, реактивировано: %d", result.Deactivated, result.Reactivated)
 	}
 	if err := s.most.DM.Send(ch.Settings.BotToken, ch.Settings.BotUserID, ch.MmUserID, msg); err != nil {
-		bestEffortError("failed to send sync result", err, map[string]string{"mm_user_id": ch.MmUserID})
+		error_bot.BestEffort("failed to send sync result", err, map[string]string{"mm_user_id": ch.MmUserID})
 	}
 	return nil
 }

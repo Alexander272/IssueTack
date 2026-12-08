@@ -8,6 +8,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/google/uuid"
 )
 
@@ -122,7 +123,7 @@ func (s *userService) UpdateAccount(ctx context.Context, dto *models.UpdateAccou
 		"internalNumber": candidate.InternalNumber,
 		"realms":         oldRealms,
 	}); err != nil {
-		bestEffortError("failed to set audit old values after update account", err, map[string]string{"user_id": dto.ID.String()})
+		error_bot.BestEffort("failed to set audit old values after update account", err, map[string]string{"user_id": dto.ID.String()})
 	}
 
 	if err := event.SetNewValues(map[string]any{
@@ -131,7 +132,7 @@ func (s *userService) UpdateAccount(ctx context.Context, dto *models.UpdateAccou
 		"internalNumber": dto.InternalNumber,
 		"realms":         dto.Realms,
 	}); err != nil {
-		bestEffortError("failed to set audit new values after update account", err, map[string]string{"user_id": dto.ID.String()})
+		error_bot.BestEffort("failed to set audit new values after update account", err, map[string]string{"user_id": dto.ID.String()})
 	}
 
 	s.eventBus.Notify(event)

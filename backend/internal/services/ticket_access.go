@@ -65,13 +65,13 @@ type TicketAccessChecker interface {
 	// они не должны ни переносить заявку в другую группу, ни переназначать чужую.
 	// Реалм берётся из тикета, а не извне — оба вызывающих места тикет уже загрузили.
 	CanAdministerTickets(ctx context.Context, userID uuid.UUID, ticket *models.Ticket) (bool, error)
-	// ownerReadOnly сообщает, что доступ пользователя к заявке держится только на
+	// OwnerReadOnly сообщает, что доступ пользователя к заявке держится только на
 	// владении (заказчик): он не автор, не исполнитель, не участник/менеджер группы
 	// и не начальник области. Нужен, чтобы заказчик не получал «взять в работу».
-	ownerReadOnly(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) (bool, error)
-	// notifierReadOnly сообщает, что доступ пользователя к заявке держится только на
+	OwnerReadOnly(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) (bool, error)
+	// NotifierReadOnly сообщает, что доступ пользователя к заявке держится только на
 	// членстве в списке «Уведомлять». Наблюдатель не получает «взять в работу».
-	notifierReadOnly(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) (bool, error)
+	NotifierReadOnly(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) (bool, error)
 	// IsCustomer сообщает, что пользователь в области тикета — «заказчик», а не
 	// «рабочий»: у него нет ни управляемых, ни членских групп, и он не начальник
 	// области. Такой пользователь не становится рабочим даже будучи автором заявки —
@@ -179,7 +179,7 @@ func (s *TicketAccessService) checkTicketAttributes(ctx context.Context, ticket 
 	isOwner := ticket.Owner != nil && ticket.Owner.ID == userID && !ticket.OwnerMuted
 	// Наблюдатели (список «Уведомлять») получают read-доступ к заявке как заказчик.
 	// Право вести заявку (write/delete/work) им не даётся.
-	isNotifier := hasTicketNotifier(ticket, userID)
+	isNotifier := ticket.HasNotifier(userID)
 
 	// Тикет без группы: группа не может ни расширить, ни сузить доступ, поэтому
 	// решение принимается по автору, исполнителю, заказчику и наблюдателям. Создателю
@@ -242,20 +242,6 @@ func (s *TicketAccessService) checkTicketAttributes(ctx context.Context, ticket 
 // hasTicketNotifier сообщает, есть ли пользователь среди наблюдателей заявки —
 // явных (список «Уведомлять») или неявных (автор/заказчик её дублей). Оба набора
 // дают одинаковый read-доступ, но только первый редактируется формой.
-func hasTicketNotifier(ticket *models.Ticket, userID uuid.UUID) bool {
-	for i := range ticket.Notifiers {
-		if ticket.Notifiers[i].ID == userID {
-			return true
-		}
-	}
-	for i := range ticket.DuplicateNotifiers {
-		if ticket.DuplicateNotifiers[i].ID == userID {
-			return true
-		}
-	}
-	return false
-}
-
 // checkGroupManager возвращает nil, если пользователь управляет группой тикета.
 func (s *TicketAccessService) checkGroupManager(ctx context.Context, groupID uuid.UUID, userID uuid.UUID) error {
 	managed, err := s.groups.GetManagedGroups(ctx, userID, nil)
@@ -270,14 +256,14 @@ func (s *TicketAccessService) checkGroupManager(ctx context.Context, groupID uui
 	return models.ErrPermissionDenied
 }
 
-// ownerReadOnly сообщает, что доступ пользователя к заявке держится только на
+// OwnerReadOnly сообщает, что доступ пользователя к заявке держится только на
 // владении (он заказчик): пользователь не автор, не исполнитель, не участник и
 // не менеджер группы, не начальник области. Заказчику доступны просмотр,
 // комментарии и решения владельца, но не «взять в работу» — работа не его роль.
 // Read-доступ при этом owner'у уже выдан в checkTicketAttributes, а вот Take
 // гейтится этим методом: иначе заказчик подхватывал бы чужую заявку в исполнители.
 // Если заявка скрыта от заказчика (OwnerMuted), роль владельца не активна.
-func (s *TicketAccessService) ownerReadOnly(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) (bool, error) {
+func (s *TicketAccessService) OwnerReadOnly(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) (bool, error) {
 	if ticket.Owner == nil || ticket.Owner.ID != userID || ticket.OwnerMuted {
 		return false, nil
 	}
@@ -303,12 +289,12 @@ func (s *TicketAccessService) ownerReadOnly(ctx context.Context, ticket *models.
 	return !supervisor, nil
 }
 
-// notifierReadOnly сообщает, что доступ пользователя к заявке держится только на
+// NotifierReadOnly сообщает, что доступ пользователя к заявке держится только на
 // членстве в списке «Уведомлять»: не автор, не исполнитель, не владелец, не участник
 // и не менеджер группы, не начальник области. Как и заказчик с read-only доступом,
 // наблюдатель не может «взять в работу» заявку — это рабочая роль.
-func (s *TicketAccessService) notifierReadOnly(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) (bool, error) {
-	if !hasTicketNotifier(ticket, userID) {
+func (s *TicketAccessService) NotifierReadOnly(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) (bool, error) {
+	if !ticket.HasNotifier(userID) {
 		return false, nil
 	}
 	if ticket.Creator.ID == userID {
@@ -372,7 +358,7 @@ func (s *TicketAccessService) IsCustomer(ctx context.Context, ticket *models.Tic
 // эта проверка делается здесь). Вынесена, чтобы AccessFlags и ручка вложений считали
 // одно и то же и не перезагружали тикет.
 func canAttachByAttributes(ticket *models.Ticket, userID uuid.UUID, hasWork bool) bool {
-	if isTicketInactive(ticket.Status) {
+	if ticket.Status.IsInactive() {
 		return false
 	}
 	if hasWork {
@@ -380,7 +366,7 @@ func canAttachByAttributes(ticket *models.Ticket, userID uuid.UUID, hasWork bool
 	}
 	isCreator := ticket.Creator.ID == userID
 	isOwner := ticket.Owner != nil && ticket.Owner.ID == userID && !ticket.OwnerMuted
-	return isCreator || isOwner || hasTicketNotifier(ticket, userID)
+	return isCreator || isOwner || ticket.HasNotifier(userID)
 }
 
 // CanAttachToTicket проверяет право прикрепить файл к заявке. Кроме «рабочего»
@@ -435,7 +421,7 @@ func (s *TicketAccessService) CheckWorkAccess(ctx context.Context, dto *models.A
 // checkWorkOnTicket — «рабочий» доступ по уже загруженному тикету. query не делает:
 // используется и ручками (после одной загрузки), и при сборке AccessFlags.
 func (s *TicketAccessService) checkWorkOnTicket(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) error {
-	if isTicketInactive(ticket.Status) {
+	if ticket.Status.IsInactive() {
 		return models.ErrTicketFrozen
 	}
 	if s.CheckAccessOnTicket(ctx, ticket, userID, string(access.Write)) == nil {
@@ -540,7 +526,7 @@ func (s *TicketAccessService) CanAdministerTickets(ctx context.Context, userID u
 // загруженному тикету. isCustomer/canManage передаются вызывающим, чтобы AccessFlags
 // не делал лишние запросы: оба значения он уже вычисляет для других флагов.
 func canCreateSubtaskByAttributes(ticket *models.Ticket, userID uuid.UUID, isCustomer, canManage bool) bool {
-	if isTicketInactive(ticket.Status) {
+	if ticket.Status.IsInactive() {
 		return false
 	}
 	if ticket.Creator.ID == userID && !isCustomer {
@@ -563,7 +549,7 @@ func (s *TicketAccessService) CanCreateSubtask(ctx context.Context, userID uuid.
 	if err != nil {
 		return false, fmt.Errorf("failed to load ticket: %w", err)
 	}
-	if isTicketInactive(ticket.Status) {
+	if ticket.Status.IsInactive() {
 		return false, nil
 	}
 

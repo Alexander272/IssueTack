@@ -21,7 +21,7 @@ func (s *NotificationService) NotifyDueDateRequested(ctx context.Context, ticket
 		"ticket_id":         ticket.ID.String(),
 		"requester_id":      request.RequesterID.String(),
 		"proposed_due_date": request.ProposedDueDate.Format(time.RFC3339),
-		"current_due_date":  formatDueDateValue(request.CurrentDueDate),
+		"current_due_date":  models.FormatFieldValue(request.CurrentDueDate),
 		"reason":            request.Reason,
 	})
 	if err != nil {

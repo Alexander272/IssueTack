@@ -14,6 +14,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 	"github.com/google/uuid"
@@ -433,7 +434,7 @@ func (s *MattermostService) sendDM(ch *mmChannel, message string) error {
 // отдавал 500 и Mattermost не ретраил операцию (иначе были бы дубликаты).
 func (s *MattermostService) sendDMBestEffort(ch *mmChannel, message string) {
 	if err := s.sendDM(ch, message); err != nil {
-		bestEffortError("failed to send direct message", err, map[string]string{"mm_user_id": ch.MmUserID})
+		error_bot.BestEffort("failed to send direct message", err, map[string]string{"mm_user_id": ch.MmUserID})
 	}
 }
 

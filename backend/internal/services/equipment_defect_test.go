@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -70,7 +71,7 @@ func TestEquipmentService_AddDefect(t *testing.T) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &fakeEquipmentRepo{eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeDevice}, parent: tt.unit}
-			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			_, err := svc.AddDefect(ctx, &models.AddDefectDTO{
 				ID: tt.unit.ID, RealmID: realmID, Description: "Не включается",
@@ -109,7 +110,7 @@ func TestEquipmentService_AddDefect_FoundAt(t *testing.T) {
 			eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeDevice},
 			parent: &models.Equipment{ID: id, RealmID: realmID, TypeKind: models.EquipmentTypeDevice, Status: models.EquipmentStatusInStock},
 		}
-		return NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)}), repo
+		return NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)}), repo
 	}
 
 	t.Run("будущая дата — отказ", func(t *testing.T) {
@@ -174,7 +175,7 @@ func TestEquipmentService_WriteOff(t *testing.T) {
 			}
 			svc := NewEquipmentService(&EquipmentDeps{
 				Repo:      repo,
-				TxManager: &mockTransactionManager{},
+				TxManager: &mocks.MockTransactionManager{},
 				Conf:      testEquipmentConf(t),
 				Access:    access,
 			})

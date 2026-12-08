@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -89,7 +90,7 @@ func TestEquipmentService_DeriveHolderStatus(t *testing.T) {
 	for _, tt := range cases {
 		t.Run("create/"+tt.name, func(t *testing.T) {
 			repo := newRepo()
-			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			_, err := svc.Create(ctx, &models.CreateEquipmentDTO{EquipmentDTO: models.EquipmentDTO{
 				RealmID: realmID, TypeID: &typeID, Name: "Единица",
@@ -113,7 +114,7 @@ func TestEquipmentService_DeriveHolderStatus(t *testing.T) {
 				ID: id, RealmID: realmID, TypeKind: models.EquipmentTypeDevice,
 				Status: stored,
 			}
-			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			_, err := svc.Update(ctx, &models.EquipmentDTO{
 				ID: &id, RealmID: realmID, TypeID: &typeID, Name: "Единица",
@@ -184,7 +185,7 @@ func TestEquipmentService_UpdateKeepsStatus(t *testing.T) {
 				ID: id, RealmID: realmID, TypeKind: models.EquipmentTypeDevice,
 				Status: tt.stored,
 			}
-			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			_, err := svc.Update(ctx, &models.EquipmentDTO{
 				ID: &id, RealmID: realmID, TypeID: &typeID, Name: "Единица",

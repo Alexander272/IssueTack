@@ -9,6 +9,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/goccy/go-json"
 	"github.com/google/uuid"
 )
@@ -95,7 +96,7 @@ func (s *EquipmentService) Assign(ctx context.Context, dto *models.AssignEquipme
 		// задним числом интервалы могут накладываться — осознанный компромисс:
 		// закрывать чужую выдачу в прошлом хуже.
 		now := time.Now()
-		actorID := actorID(dto.Actor)
+		actorID := models.ActorID(dto.Actor)
 
 		for _, eq := range affected {
 			open, err := s.repo.GetOpenAssignment(ctx, eq.ID)
@@ -188,7 +189,7 @@ func (s *EquipmentService) Assign(ctx context.Context, dto *models.AssignEquipme
 	// следующим тиком планировщика, если старт не заводился).
 	if s.periodicStarter != nil {
 		if err := s.periodicStarter.StartPeriodicTasksForAssignment(ctx, dto.ID, dto.RealmID, assignedAt); err != nil {
-			bestEffortError("failed to start equipment periodic task", err, map[string]string{
+			error_bot.BestEffort("failed to start equipment periodic task", err, map[string]string{
 				"equipment_id": dto.ID.String(),
 			})
 		}
@@ -250,7 +251,7 @@ func (s *EquipmentService) Unassign(ctx context.Context, dto *models.UnassignEqu
 	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		opID := uuid.New()
 		now := time.Now()
-		actorID := actorID(dto.Actor)
+		actorID := models.ActorID(dto.Actor)
 
 		for _, eq := range affected {
 			open, err := s.repo.GetOpenAssignment(ctx, eq.ID)
@@ -383,7 +384,7 @@ func (s *EquipmentService) createCommissioningPlacementIfNeeded(ctx context.Cont
 		SiteID:      eq.SiteID,
 		LocationID:  eq.LocationID,
 		AssignedAt:  assignedAt,
-		AssignedBy:  actorID(actor),
+		AssignedBy:  models.ActorID(actor),
 		Comment:     "Ввод в эксплуатацию",
 	}
 	if err := s.repo.CreateAssignment(ctx, tx, assignment); err != nil {
@@ -399,7 +400,7 @@ func (s *EquipmentService) createCommissioningPlacementIfNeeded(ctx context.Cont
 		EventType:    models.EquipmentEventAssigned,
 		OperationID:  uuid.New(),
 		NewValue:     assignmentJSON(&models.AssignEquipmentDTO{SiteID: eq.SiteID, LocationID: eq.LocationID}, "", siteName, locationName),
-		UserID:       actorID(actor),
+		UserID:       models.ActorID(actor),
 		Comment:      "Ввод в эксплуатацию",
 		AssignmentID: &assignment.ID,
 	}); err != nil {
@@ -440,7 +441,7 @@ func (s *EquipmentService) ChangeStatus(ctx context.Context, dto *models.ChangeS
 		return s.repo.CreateEvent(ctx, tx, &models.EquipmentEvent{
 			EquipmentID: dto.ID, EventType: eventType, OperationID: uuid.New(),
 			OldValue: statusJSON(root.Status), NewValue: statusJSON(dto.Status),
-			UserID: actorID(dto.Actor), Comment: dto.Comment,
+			UserID: models.ActorID(dto.Actor), Comment: dto.Comment,
 		})
 	})
 	if err != nil {
@@ -493,7 +494,7 @@ func (s *EquipmentService) AddDefect(ctx context.Context, dto *models.AddDefectD
 		return s.repo.CreateEvent(ctx, tx, &models.EquipmentEvent{
 			EquipmentID: dto.ID, EventType: models.EquipmentEventDefective, OperationID: uuid.New(),
 			OldValue: statusJSON(root.Status), NewValue: defectJSON(dto.Description, foundAt),
-			UserID: actorID(dto.Actor),
+			UserID: models.ActorID(dto.Actor),
 		})
 	})
 	if err != nil {
@@ -529,7 +530,7 @@ func (s *EquipmentService) WriteOff(ctx context.Context, dto *models.WriteOffEqu
 		return s.repo.CreateEvent(ctx, tx, &models.EquipmentEvent{
 			EquipmentID: dto.ID, EventType: models.EquipmentEventWrittenOff, OperationID: uuid.New(),
 			OldValue: statusJSON(root.Status), NewValue: statusJSON(models.EquipmentStatusWrittenOff),
-			UserID: actorID(dto.Actor), Comment: dto.Comment,
+			UserID: models.ActorID(dto.Actor), Comment: dto.Comment,
 		})
 	})
 	if err != nil {

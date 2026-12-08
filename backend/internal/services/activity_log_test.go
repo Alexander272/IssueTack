@@ -5,16 +5,17 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
-func activityLogFixtures() (*MockActivityLogRepo, *ActivityLogService) {
-	mockRepo := new(MockActivityLogRepo)
+func activityLogFixtures() (*mocks.MockActivityLogRepo, *ActivityLogService) {
+	mockRepo := new(mocks.MockActivityLogRepo)
 	svc := &ActivityLogService{
 		repo:      mockRepo,
-		txManager: &mockTransactionManager{},
+		txManager: &mocks.MockTransactionManager{},
 	}
 	return mockRepo, svc
 }

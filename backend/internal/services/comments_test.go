@@ -6,18 +6,19 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
-func commentServiceFixtures() (*MockCommentsRepo, *MockTicketAccessChecker, *MockTicketsService, *MockUserService, *MockMattermostRepo, *MockMMSender, *CommentService) {
-	mockRepo := new(MockCommentsRepo)
-	mockAccess := new(MockTicketAccessChecker)
-	mockTickets := new(MockTicketsService)
-	mockUsers := new(MockUserService)
-	mockMMRepo := new(MockMattermostRepo)
-	mockSender := new(MockMMSender)
+func commentServiceFixtures() (*mocks.MockCommentsRepo, *mocks.MockTicketAccessChecker, *mocks.MockTicketsService, *mocks.MockUserService, *mocks.MockMattermostRepo, *mocks.MockMMSender, *CommentService) {
+	mockRepo := new(mocks.MockCommentsRepo)
+	mockAccess := new(mocks.MockTicketAccessChecker)
+	mockTickets := new(mocks.MockTicketsService)
+	mockUsers := new(mocks.MockUserService)
+	mockMMRepo := new(mocks.MockMattermostRepo)
+	mockSender := new(mocks.MockMMSender)
 
 	svc := &CommentService{
 		repo:          mockRepo,
@@ -27,7 +28,7 @@ func commentServiceFixtures() (*MockCommentsRepo, *MockTicketAccessChecker, *Moc
 		mmRepo:        mockMMRepo,
 		mmSender:      mockSender,
 		notifications: nil,
-		txManager:     &mockTransactionManager{},
+		txManager:     &mocks.MockTransactionManager{},
 	}
 	return mockRepo, mockAccess, mockTickets, mockUsers, mockMMRepo, mockSender, svc
 }
@@ -310,7 +311,7 @@ func TestCommentService_Create_OwnerWithoutMM_NoDM(t *testing.T) {
 
 func TestCommentService_Create_WithFiles_BindsAttachments(t *testing.T) {
 	mockRepo, mockAccess, mockTickets, _, _, _, svc := commentServiceFixtures()
-	mockAttachments := new(MockAttachmentService)
+	mockAttachments := new(mocks.MockAttachmentService)
 	svc.attachments = mockAttachments
 
 	prismID := uuid.New()
@@ -351,7 +352,7 @@ func TestCommentService_Create_WithFiles_BindsAttachments(t *testing.T) {
 
 func TestCommentService_GetByTicket_PopulatesAttachments(t *testing.T) {
 	mockRepo, mockAccess, _, _, _, _, svc := commentServiceFixtures()
-	mockAttachments := new(MockAttachmentService)
+	mockAttachments := new(mocks.MockAttachmentService)
 	svc.attachments = mockAttachments
 
 	ticketID := uuid.New()

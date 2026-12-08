@@ -9,6 +9,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -170,7 +171,7 @@ func (f *fakeStockRepo) UpdateType(_ context.Context, dto *models.EquipmentTypeD
 }
 
 func newStockService(repo *fakeStockRepo) *EquipmentService {
-	return NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}})
+	return NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}})
 }
 
 func ptrString(value string) *string { return &value }

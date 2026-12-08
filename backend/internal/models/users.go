@@ -1,6 +1,7 @@
 package models
 
 import (
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -54,6 +55,27 @@ type UserDTO struct {
 type Actor struct {
 	ID   uuid.UUID
 	Name string
+}
+
+// ActorID возвращает id актора или nil, если актор не задан.
+func ActorID(a *Actor) *uuid.UUID {
+	if a == nil || a.ID == uuid.Nil {
+		return nil
+	}
+	id := a.ID
+	return &id
+}
+
+// UserShortLabel собирает «Фамилия Имя» пользователя; без ФИО — username.
+func UserShortLabel(u *UserShort) string {
+	if u == nil {
+		return ""
+	}
+	name := strings.TrimSpace(u.LastName + " " + u.FirstName)
+	if name == "" {
+		return u.Username
+	}
+	return name
 }
 
 type UserShort struct {

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -15,7 +16,7 @@ import (
 // не присланные дописываются следом в текущем порядке — последовательность
 // остаётся сплошной.
 func TestCategoryService_Reorder_KeepsUnlistedCategories(t *testing.T) {
-	repo := new(MockCategoriesRepo)
+	repo := new(mocks.MockCategoriesRepo)
 	svc := NewCategoryService(repo, nil, nil, nil)
 
 	realmID := uuid.New()
@@ -46,7 +47,7 @@ func TestCategoryService_Reorder_KeepsUnlistedCategories(t *testing.T) {
 // Чужую (не из реалма) категорию в порядок не пускаем: иначе можно было бы
 // «размыть» последовательность реалма, дописав чужой id.
 func TestCategoryService_Reorder_RejectsForeignCategory(t *testing.T) {
-	repo := new(MockCategoriesRepo)
+	repo := new(mocks.MockCategoriesRepo)
 	svc := NewCategoryService(repo, nil, nil, nil)
 
 	realmID := uuid.New()

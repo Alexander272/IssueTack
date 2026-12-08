@@ -9,6 +9,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/goccy/go-json"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -86,7 +87,7 @@ func newImportTestService(t *testing.T, repo repository.Equipment, users []*mode
 	}
 	equipment := NewEquipmentService(&EquipmentDeps{
 		Repo:      repo,
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 		Conf:      testEquipmentConf(t),
 		Locations: locationsRepo,
 	})
@@ -359,7 +360,7 @@ func TestEquipmentImport_AssignSkipsOperationTasks(t *testing.T) {
 	refs := newImportTestRefs(t)
 	equipment := NewEquipmentService(&EquipmentDeps{
 		Repo:      refs.equipment,
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 		Conf:      testEquipmentConf(t),
 		Locations: refs.locations,
 	})

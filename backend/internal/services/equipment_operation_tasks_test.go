@@ -8,6 +8,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -100,7 +101,7 @@ func TestOperationTask_RunForOperation_UsesRulesAndEquipmentSite(t *testing.T) {
 		unit:  &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", SiteID: &equipmentSite},
 	}
 	creator := &fakeTicketCreator{}
-	svc := NewEquipmentOperationTaskService(repo, &mockTransactionManager{}, creator)
+	svc := NewEquipmentOperationTaskService(repo, &mocks.MockTransactionManager{}, creator)
 
 	handled := svc.RunForOperation(ctx, models.EquipmentOperationAssign, equipmentID, realmID, actor)
 	assert.True(t, handled)
@@ -129,7 +130,7 @@ func TestOperationTask_RunForOperation_NoRulesFallsBack(t *testing.T) {
 	ctx := context.Background()
 	realmID, equipmentID := uuid.New(), uuid.New()
 	repo := &fakeOperationTaskRepo{}
-	svc := NewEquipmentOperationTaskService(repo, &mockTransactionManager{}, nil)
+	svc := NewEquipmentOperationTaskService(repo, &mocks.MockTransactionManager{}, nil)
 
 	assert.False(t, svc.RunForOperation(ctx, models.EquipmentOperationAssign, equipmentID, realmID, &models.Actor{ID: uuid.New()}))
 }
@@ -141,7 +142,7 @@ func TestOperationTask_RunForOperation_DisabledRulesWin(t *testing.T) {
 	realmID, equipmentID := uuid.New(), uuid.New()
 	repo := &fakeOperationTaskRepo{tasks: []*models.EquipmentOperationTask{operationTaskFixture(models.EquipmentOperationAssign, false)}}
 	creator := &fakeTicketCreator{}
-	svc := NewEquipmentOperationTaskService(repo, &mockTransactionManager{}, creator)
+	svc := NewEquipmentOperationTaskService(repo, &mocks.MockTransactionManager{}, creator)
 
 	assert.True(t, svc.RunForOperation(ctx, models.EquipmentOperationAssign, equipmentID, realmID, &models.Actor{ID: uuid.New()}))
 	assert.Empty(t, creator.created)
@@ -177,7 +178,7 @@ func TestOperationTask_ProcessReturnDueExpiring(t *testing.T) {
 
 	repo := &fakeOperationTaskRepo{tasks: []*models.EquipmentOperationTask{rule}, due: []*models.EquipmentDueReturn{item}}
 	creator := &fakeTicketCreator{}
-	svc := NewEquipmentOperationTaskService(repo, &mockTransactionManager{}, creator)
+	svc := NewEquipmentOperationTaskService(repo, &mocks.MockTransactionManager{}, creator)
 
 	require.NoError(t, svc.ProcessReturnDueExpiring(ctx, now, 30*24*time.Hour))
 	require.Len(t, creator.created, 1)
@@ -216,7 +217,7 @@ func TestEquipmentService_SkipOperationTasks(t *testing.T) {
 	creator := &fakeTicketCreator{}
 	svc := NewEquipmentService(&EquipmentDeps{
 		Repo:      &fakeAssignRepo{unit: &models.Equipment{Name: "Ноутбук", SiteID: &siteID}},
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 		Conf:      testEquipmentConf(t),
 		ERPConfig: erpTestConfig(),
 		Tickets:   creator,
@@ -235,7 +236,7 @@ func TestEquipmentService_SkipOperationTasks(t *testing.T) {
 func TestOperationTask_CRUDValidate(t *testing.T) {
 	ctx := context.Background()
 	realmID := uuid.New()
-	svc := NewEquipmentOperationTaskService(&fakeOperationTaskRepo{}, &mockTransactionManager{}, nil)
+	svc := NewEquipmentOperationTaskService(&fakeOperationTaskRepo{}, &mocks.MockTransactionManager{}, nil)
 
 	base := func() *models.EquipmentOperationTaskDTO {
 		return &models.EquipmentOperationTaskDTO{

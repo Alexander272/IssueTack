@@ -5,14 +5,15 @@ import (
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
 func TestCategoryVisibility_CanSeeHidden_Supervisor(t *testing.T) {
-	access := new(MockTicketAccessChecker)
-	groups := new(MockGroupsRepo)
+	access := new(mocks.MockTicketAccessChecker)
+	groups := new(mocks.MockGroupsRepo)
 	view := NewCategoryVisibility(access, groups)
 
 	userID := uuid.New()
@@ -26,8 +27,8 @@ func TestCategoryVisibility_CanSeeHidden_Supervisor(t *testing.T) {
 }
 
 func TestCategoryVisibility_CanSeeHidden_ManagedGroup(t *testing.T) {
-	access := new(MockTicketAccessChecker)
-	groups := new(MockGroupsRepo)
+	access := new(mocks.MockTicketAccessChecker)
+	groups := new(mocks.MockGroupsRepo)
 	view := NewCategoryVisibility(access, groups)
 
 	userID := uuid.New()
@@ -40,8 +41,8 @@ func TestCategoryVisibility_CanSeeHidden_ManagedGroup(t *testing.T) {
 }
 
 func TestCategoryVisibility_CanSeeHidden_MemberGroup(t *testing.T) {
-	access := new(MockTicketAccessChecker)
-	groups := new(MockGroupsRepo)
+	access := new(mocks.MockTicketAccessChecker)
+	groups := new(mocks.MockGroupsRepo)
 	view := NewCategoryVisibility(access, groups)
 
 	userID := uuid.New()
@@ -54,8 +55,8 @@ func TestCategoryVisibility_CanSeeHidden_MemberGroup(t *testing.T) {
 }
 
 func TestCategoryVisibility_CanSeeHidden_GrouplessCustomer(t *testing.T) {
-	access := new(MockTicketAccessChecker)
-	groups := new(MockGroupsRepo)
+	access := new(mocks.MockTicketAccessChecker)
+	groups := new(mocks.MockGroupsRepo)
 	view := NewCategoryVisibility(access, groups)
 
 	userID := uuid.New()
@@ -68,8 +69,8 @@ func TestCategoryVisibility_CanSeeHidden_GrouplessCustomer(t *testing.T) {
 }
 
 func TestCategoryVisibility_CanSeeHidden_Anonymous(t *testing.T) {
-	access := new(MockTicketAccessChecker)
-	groups := new(MockGroupsRepo)
+	access := new(mocks.MockTicketAccessChecker)
+	groups := new(mocks.MockGroupsRepo)
 	view := NewCategoryVisibility(access, groups)
 
 	assert.False(t, view.CanSeeHidden(context.Background(), uuid.Nil, uuid.New()))
@@ -82,16 +83,16 @@ func TestCategoryVisibility_CanSeeHidden_FailClosed(t *testing.T) {
 	realmID := uuid.New()
 
 	t.Run("supervisor error", func(t *testing.T) {
-		access := new(MockTicketAccessChecker)
-		groups := new(MockGroupsRepo)
+		access := new(mocks.MockTicketAccessChecker)
+		groups := new(mocks.MockGroupsRepo)
 		access.On("IsRealmSupervisor", mock.Anything, userID, realmID.String()).Return(false, assert.AnError)
 
 		assert.False(t, NewCategoryVisibility(access, groups).CanSeeHidden(context.Background(), userID, realmID))
 	})
 
 	t.Run("managed groups error", func(t *testing.T) {
-		access := new(MockTicketAccessChecker)
-		groups := new(MockGroupsRepo)
+		access := new(mocks.MockTicketAccessChecker)
+		groups := new(mocks.MockGroupsRepo)
 		access.On("IsRealmSupervisor", mock.Anything, userID, realmID.String()).Return(false, nil)
 		groups.On("GetManagedGroups", mock.Anything, userID, &realmID).Return([]uuid.UUID(nil), assert.AnError)
 
@@ -99,8 +100,8 @@ func TestCategoryVisibility_CanSeeHidden_FailClosed(t *testing.T) {
 	})
 
 	t.Run("member groups error", func(t *testing.T) {
-		access := new(MockTicketAccessChecker)
-		groups := new(MockGroupsRepo)
+		access := new(mocks.MockTicketAccessChecker)
+		groups := new(mocks.MockGroupsRepo)
 		access.On("IsRealmSupervisor", mock.Anything, userID, realmID.String()).Return(false, nil)
 		groups.On("GetManagedGroups", mock.Anything, userID, &realmID).Return([]uuid.UUID{}, nil)
 		groups.On("GetMemberGroups", mock.Anything, userID, &realmID).Return([]uuid.UUID(nil), assert.AnError)

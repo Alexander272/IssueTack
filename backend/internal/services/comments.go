@@ -110,7 +110,7 @@ func (s *CommentService) Create(ctx context.Context, tx postgres.Tx, dto *models
 		return nil, fmt.Errorf("failed to load ticket for comment access: %w", err)
 	}
 
-	if isTicketInactive(ticket.Status) {
+	if ticket.Status.IsInactive() {
 		// «Замороженная» заявка: только внутренние комментарии, внешние запрещены.
 		if !dto.IsInternal {
 			return nil, models.ErrTicketFrozen
@@ -127,7 +127,7 @@ func (s *CommentService) Create(ctx context.Context, tx postgres.Tx, dto *models
 			// за исполнителем/менеджером группы. Если заявка скрыта от заказчика
 			// (OwnerMuted), доступ по роли заказчика не предоставляется.
 			isOwner := ticket.Owner != nil && ticket.Owner.ID == dto.UserID && !ticket.OwnerMuted
-			isNotifier := hasTicketNotifier(ticket, dto.UserID)
+			isNotifier := ticket.HasNotifier(dto.UserID)
 			if dto.IsInternal || (!isOwner && !isNotifier) {
 				return nil, err
 			}
@@ -215,7 +215,7 @@ func (s *CommentService) commentAuthorLabel(ctx context.Context, userID *uuid.UU
 		logger.Warn("failed to load comment author", logger.StringAttr("user_id", userID.String()), logger.ErrAttr(err))
 		return ""
 	}
-	return userShortLabel(&models.UserShort{
+	return models.UserShortLabel(&models.UserShort{
 		ID:        author.ID,
 		LastName:  author.LastName,
 		FirstName: author.FirstName,

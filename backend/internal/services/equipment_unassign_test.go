@@ -8,6 +8,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -106,7 +107,7 @@ func TestEquipmentService_Unassign_KeepsCurrentPlace(t *testing.T) {
 	locations.add(siteID, locationID, location)
 	svc := NewEquipmentService(&EquipmentDeps{
 		Repo:      repo,
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 		Conf:      testEquipmentConf(t),
 		Locations: locations,
 	})
@@ -153,7 +154,7 @@ func TestEquipmentService_Unassign_ReturnsHome(t *testing.T) {
 
 	svc := NewEquipmentService(&EquipmentDeps{
 		Repo:      repo,
-		TxManager: &mockTransactionManager{},
+		TxManager: &mocks.MockTransactionManager{},
 		Conf:      testEquipmentConf(t),
 		Locations: locations,
 	})
@@ -182,7 +183,7 @@ func TestEquipmentService_Unassign_ExplicitPlaceWins(t *testing.T) {
 
 	repo := &fakeUnassignRepo{unit: &models.Equipment{SiteID: &currentSiteID}}
 	repo.stored.siteID, repo.stored.found = &homeSiteID, true
-	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.Unassign(ctx, &models.UnassignEquipmentDTO{
 		ID: uuid.New(), RealmID: uuid.New(), SiteID: &newSiteID,
@@ -199,7 +200,7 @@ func TestEquipmentService_Unassign_RequiresPlaceWhenUnitHasNone(t *testing.T) {
 	ctx := context.Background()
 
 	repo := &fakeUnassignRepo{unit: &models.Equipment{}}
-	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.Unassign(ctx, &models.UnassignEquipmentDTO{ID: uuid.New(), RealmID: uuid.New()})
 	assert.ErrorIs(t, err, models.ErrEquipmentNoHoldersOrLocation)

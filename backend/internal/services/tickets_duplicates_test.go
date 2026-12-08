@@ -10,6 +10,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -20,7 +21,7 @@ import (
 // (actor) — «рабочий» пользователь реалма, основная заявка создана им же, поэтому
 // read-доступ к ней проходит по атрибутам без обращения к Casbin.
 func duplicateFixtures(t *testing.T) (
-	*MockTicketsRepo, *MockActivityLogService, *MockNotificationService,
+	*mocks.MockTicketsRepo, *mocks.MockActivityLogService, *mocks.MockNotificationService,
 	*TicketService, *fakeFavoriteCleaner,
 	uuid.UUID, uuid.UUID, uuid.UUID, *models.Actor,
 ) {
@@ -53,7 +54,7 @@ func primaryTicket(id uuid.UUID, creator uuid.UUID, status models.TicketStatus) 
 
 // expectDuplicateReads подменяет загрузку заявок по id: сервис читает их до и
 // после блокировки, а также после коммита для уведомления.
-func expectDuplicateReads(repo *MockTicketsRepo, tickets ...*models.Ticket) {
+func expectDuplicateReads(repo *mocks.MockTicketsRepo, tickets ...*models.Ticket) {
 	for _, ticket := range tickets {
 		id := ticket.ID
 		repo.On("GetByID", mock.Anything, mock.MatchedBy(func(req *models.GetTicketByIdDTO) bool { return req.ID == id })).
@@ -65,7 +66,7 @@ func expectDuplicateReads(repo *MockTicketsRepo, tickets ...*models.Ticket) {
 // Цепочка здесь намеренно отсутствует: реальный репозиторий всегда возвращает
 // хотя бы стартовый узел, и сервис опирается на это (chain[len-1]). Конкретные
 // ожидания GetDuplicateChain объявляются в каждом тесте до вызова хелпера.
-func expectDuplicateTxFallback(repo *MockTicketsRepo) {
+func expectDuplicateTxFallback(repo *mocks.MockTicketsRepo) {
 	repo.On("GetDuplicateDescendants", mock.Anything, mock.Anything, mock.Anything).
 		Return([]uuid.UUID{}, nil).Maybe()
 	repo.On("LockTickets", mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
@@ -567,7 +568,7 @@ func TestTicketService_GetAccessFlags_PrimaryManagerCanUnlinkChild(t *testing.T)
 }
 
 func TestUserService_SkipDuplicatePrimaries(t *testing.T) {
-	repo := new(MockTicketsRepo)
+	repo := new(mocks.MockTicketsRepo)
 	svc := &userService{tickets: repo}
 	keepID, skipID := uuid.New(), uuid.New()
 	skipName := "ivanov"

@@ -44,7 +44,7 @@ func (s *TicketFavoritesService) Add(ctx context.Context, dto *models.FavoriteDT
 	if err != nil {
 		return err
 	}
-	if isTicketInactive(ticket.Status) && dto.Type == models.FavoriteTypeTemporary {
+	if ticket.Status.IsInactive() && dto.Type == models.FavoriteTypeTemporary {
 		return models.ErrTicketFrozen
 	}
 	dto.UserID = dto.ActorID

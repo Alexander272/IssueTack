@@ -115,7 +115,7 @@ func (s *EquipmentService) buildAct(ctx context.Context, tx repository.Tx, dto *
 		SiteID:          dto.SiteID,
 		LocationID:      dto.LocationID,
 		LocationName:    locationName,
-		IssuedBy:        actorID(dto.Actor),
+		IssuedBy:        models.ActorID(dto.Actor),
 		IssuedAt:        issuedAt,
 		Content:         content,
 		Comment:         dto.Comment,

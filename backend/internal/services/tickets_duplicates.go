@@ -42,16 +42,6 @@ func duplicatePrimaryAllowed(ticket *models.Ticket) bool {
 	return ticket.Status != models.StatusCancelled
 }
 
-func ticketRef(t *models.Ticket) string {
-	if t == nil {
-		return "none"
-	}
-	if t.TicketNumber != nil {
-		return fmt.Sprintf("№%d", *t.TicketNumber)
-	}
-	return t.ID.String()
-}
-
 // duplicateUserLabel — короткая подпись человека в карточке дубля. Пустой
 // (незаполненный) UserShort не должен превращаться в «  » в ответе API.
 func duplicateUserLabel(user *models.UserShort) string {
@@ -309,7 +299,7 @@ func (s *TicketService) LinkDuplicate(ctx context.Context, dto *models.LinkDupli
 					repointed = append(repointed, id)
 				}
 			}
-			if err := s.writeDuplicateLogs(ctx, tx, dto.Actor, models.ActionDuplicateRepointed, repointed, ticketRef(primary), root.String()); err != nil {
+			if err := s.writeDuplicateLogs(ctx, tx, dto.Actor, models.ActionDuplicateRepointed, repointed, primary.Ref(), root.String()); err != nil {
 				return err
 			}
 			primary, err = s.repo.GetByID(ctx, &models.GetTicketByIdDTO{ID: root})
@@ -331,7 +321,7 @@ func (s *TicketService) LinkDuplicate(ctx context.Context, dto *models.LinkDupli
 				return fmt.Errorf("failed to cleanup favorites of linked duplicate: %w", err)
 			}
 			if err := s.writeDuplicateLogs(ctx, tx, dto.Actor, models.ActionDuplicateLinked,
-				[]uuid.UUID{duplicate.ID}, "none", ticketRef(primary)); err != nil {
+				[]uuid.UUID{duplicate.ID}, "none", primary.Ref()); err != nil {
 				return err
 			}
 			if err := s.writeStatusLog(ctx, tx, dto.Actor, duplicate, previousStatus, models.StatusClosed); err != nil {
@@ -347,7 +337,7 @@ func (s *TicketService) LinkDuplicate(ctx context.Context, dto *models.LinkDupli
 				return err
 			}
 			if err := s.writeDuplicateLogs(ctx, tx, dto.Actor, models.ActionDuplicateRepointed,
-				[]uuid.UUID{duplicate.ID}, oldPrimaryID.String(), ticketRef(primary)); err != nil {
+				[]uuid.UUID{duplicate.ID}, oldPrimaryID.String(), primary.Ref()); err != nil {
 				return err
 			}
 		default:
@@ -543,7 +533,7 @@ func (s *TicketService) writeDuplicateLogs(
 			ChangedByName: actor.Name,
 			EntityType:    models.EntityTypeTicket,
 			EntityID:      id,
-			Entity:        ticketRef(&models.Ticket{ID: id}),
+			Entity:        models.TicketRef(&models.Ticket{ID: id}),
 		}
 		if err := log.SetOldValues(map[string]string{string(action): oldDisplay}); err != nil {
 			return err

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 	"github.com/google/uuid"
 	"github.com/mattermost/mattermost/server/public/model"
@@ -20,10 +21,10 @@ import (
 // интеграции, isSupervisor — права вызывающего.
 type syncFixture struct {
 	svc        *MattermostService
-	repo       *MockMattermostRepo
-	users      *MockUserService
-	userRealms *MockUserRealmsService
-	access     *MockTicketAccessChecker
+	repo       *mocks.MockMattermostRepo
+	users      *mocks.MockUserService
+	userRealms *mocks.MockUserRealmsService
+	access     *mocks.MockTicketAccessChecker
 	realmID    uuid.UUID
 	actor      *models.Actor
 }
@@ -48,10 +49,10 @@ func syncService(t *testing.T, opts syncFixtureOpts) *syncFixture {
 	actorID := uuid.New()
 	actor := &models.Actor{ID: actorID, Name: "admin"}
 
-	repo := new(MockMattermostRepo)
-	users := new(MockUserService)
-	userRealms := new(MockUserRealmsService)
-	access := new(MockTicketAccessChecker)
+	repo := new(mocks.MockMattermostRepo)
+	users := new(mocks.MockUserService)
+	userRealms := new(mocks.MockUserRealmsService)
+	access := new(mocks.MockTicketAccessChecker)
 
 	repo.On("GetByRealm", mock.Anything, realmID).Return(
 		&models.RealmMattermost{RealmID: realmID, BotToken: opts.botToken, IsActive: opts.isActive}, nil)
