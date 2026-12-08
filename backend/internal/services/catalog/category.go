@@ -1,4 +1,4 @@
-package services
+package catalog
 
 import (
 	"context"
@@ -58,11 +58,11 @@ func (s *CategoryService) Get(ctx context.Context, req *models.GetCategoriesDTO)
 	return data, nil
 }
 
-// filterVisibleCategories убирает эффективно скрытые категории (собственная
+// FilterVisibleCategories убирает эффективно скрытые категории (собственная
 // скрытость или скрытый раздел). Используется там, где список категорий берётся
 // из кэша целиком (plugin context) и его нужно сузить под безгруппового
 // заказчика: менеджеры и исполнители получают полный список.
-func filterVisibleCategories(categories []*models.Category) []*models.Category {
+func FilterVisibleCategories(categories []*models.Category) []*models.Category {
 	visible := make([]*models.Category, 0, len(categories))
 	for _, c := range categories {
 		if c == nil || c.IsHidden {

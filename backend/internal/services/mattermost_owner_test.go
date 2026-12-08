@@ -106,8 +106,8 @@ func ownerService(t *testing.T, opts ownerOpts) *ownerFixture {
 		UserRealms: userRealms,
 		Tickets:    tickets,
 		Groups:     groups,
-		Categories: &fakeCategoriesSvc{
-			get: func(context.Context, *models.GetCategoriesDTO) ([]*models.Category, error) {
+		Categories: &mocks.FakeCategoriesSvc{
+			GetFn: func(context.Context, *models.GetCategoriesDTO) ([]*models.Category, error) {
 				return opts.categories, nil
 			},
 		},

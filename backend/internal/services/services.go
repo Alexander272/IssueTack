@@ -9,6 +9,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/pkg/auth"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
@@ -113,7 +114,7 @@ func NewServices(deps *Deps) *Services {
 
 	// --- Кластер домена (группы, каталог, заявки) -----------------------
 	// Группы создаются здесь же: они нужны и session (доступ), и тикетам.
-	groups := NewGroupService(deps.Repo.Groups, deps.Repo.Tickets, transaction)
+	groups := catalog.NewGroupService(deps.Repo.Groups, deps.Repo.Tickets, transaction)
 
 	// Объект доступа к тикетам — единственный держатель Casbin-политик среди домена;
 	// все проверки прав (включая realm-supervisor и «управление») идут через него.
@@ -121,11 +122,11 @@ func NewServices(deps *Deps) *Services {
 
 	session := authz.NewSessionService(deps.Keycloak, policies, userRealms, users, groups, access, cacheSvc)
 
-	categoryVisibility := NewCategoryVisibility(access, groups)
-	categoryModifiers := NewCategoryModifierService(deps.Repo.CategoryModifiers, deps.Repo.Categories)
-	categories := NewCategoryService(deps.Repo.Categories, deps.Repo.Tickets, deps.Repo.CategoryModifiers, categoryVisibility)
-	categoryGroups := NewCategoryGroupService(deps.Repo.CategoryGroups, categoryVisibility)
-	sites := NewSiteService(deps.Repo.Sites, deps.Repo.SiteLocations)
+	categoryVisibility := catalog.NewCategoryVisibility(access, groups)
+	categoryModifiers := catalog.NewCategoryModifierService(deps.Repo.CategoryModifiers, deps.Repo.Categories)
+	categories := catalog.NewCategoryService(deps.Repo.Categories, deps.Repo.Tickets, deps.Repo.CategoryModifiers, categoryVisibility)
+	categoryGroups := catalog.NewCategoryGroupService(deps.Repo.CategoryGroups, categoryVisibility)
+	sites := catalog.NewSiteService(deps.Repo.Sites, deps.Repo.SiteLocations)
 	logs := NewActivityLogService(deps.Repo.ActivityLog, transaction)
 	subtasks := NewSubtaskService(deps.Repo.Subtasks, logs, users, access)
 	statistics := NewStatisticsService(deps.Repo.Statistics, groups, access)

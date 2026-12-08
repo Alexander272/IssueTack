@@ -1,4 +1,4 @@
-package services
+package catalog
 
 import (
 	"testing"
@@ -10,12 +10,12 @@ import (
 )
 
 func TestNormalizeModifierKeywords(t *testing.T) {
-	got := normalizeModifierKeywords([]string{
+	got := NormalizeModifierKeywords([]string{
 		"  Принтер  ", "", "   ", "принтер", "Ёлка", "елка", "Wi-Fi", "wi fi",
 		"Ошибка", "ошибки", "ошибку", "ошибкой",
 	})
 	assert.Equal(t, []string{"Принтер", "Ёлка", "Wi-Fi", "Ошибка"}, got)
-	assert.NotNil(t, normalizeModifierKeywords(nil), "колонка keywords NOT NULL — nil-слайс писать нельзя")
+	assert.NotNil(t, NormalizeModifierKeywords(nil), "колонка keywords NOT NULL — nil-слайс писать нельзя")
 }
 
 func TestStemModifierText(t *testing.T) {
@@ -126,7 +126,7 @@ func TestMatchModifierByKeywords(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, keyword := matchModifierByKeywords(tc.title, tc.description, tc.modifiers)
+			got, keyword := MatchModifierByKeywords(tc.title, tc.description, tc.modifiers)
 			if tc.wantID == "" {
 				assert.Nil(t, got)
 				assert.Empty(t, keyword)

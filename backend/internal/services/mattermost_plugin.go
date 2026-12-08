@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -439,7 +440,7 @@ func (s *MattermostService) PluginContext(ctx context.Context, scope models.Plug
 	// скрытыми). Безгрупповому заказчику сужаем его здесь: скрытые категории и
 	// категории скрытых разделов ему не показываем.
 	if !isManager && len(memberGroups) == 0 {
-		categories = filterVisibleCategories(categories)
+		categories = catalog.FilterVisibleCategories(categories)
 	}
 
 	executors := s.pluginMembers(ctx, settings.RealmID, models.MembershipExecutors)

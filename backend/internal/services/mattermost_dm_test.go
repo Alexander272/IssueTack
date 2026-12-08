@@ -1063,7 +1063,7 @@ func newModifierActionFixture(t *testing.T) (*modifierActionFixture, *mmCapture)
 	t.Helper()
 	base, capture := newStatusActionFixture(t)
 	categoryID, modifierID := uuid.New(), uuid.New()
-	base.svc.categories = &fakeCategoriesSvc{getByID: func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	base.svc.categories = &mocks.FakeCategoriesSvc{GetByIDFn: func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		assert.Equal(t, categoryID, req.ID)
 		assert.Equal(t, base.realmID, req.RealmID)
 		return &models.Category{

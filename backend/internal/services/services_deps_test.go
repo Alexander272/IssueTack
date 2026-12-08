@@ -43,7 +43,7 @@ func TestEquipmentConstructors_SetDependencies(t *testing.T) {
 	starter := &fakePeriodicStarter{}
 	operations := &fakeOperationRunner{}
 	locations := newFakeSiteLocations()
-	categories := &fakeCategoriesSvc{}
+	categories := &mocks.FakeCategoriesSvc{}
 	users := new(mocks.MockUserService)
 	workingHours := calendar.NewWorkingHours(config.WorkingHoursConfig{Start: "08:00", End: "18:00", Timezone: "UTC"})
 

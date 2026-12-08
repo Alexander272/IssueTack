@@ -1,4 +1,4 @@
-package services
+package catalog
 
 import (
 	"strings"
@@ -45,11 +45,11 @@ func stemModifierText(text string) string {
 	return strings.Join(words, " ")
 }
 
-// normalizeModifierKeywords чистит ключи при сохранении подкатегории:
+// NormalizeModifierKeywords чистит ключи при сохранении подкатегории:
 // обрезка, отсев пустых и дублей (сравнение по основе слова, поэтому
 // «ошибка» и «ошибки» — один ключ). В БД остаётся первый введённый вариант.
 // Возвращает не-nil срез — колонка keywords объявлена NOT NULL.
-func normalizeModifierKeywords(keywords []string) []string {
+func NormalizeModifierKeywords(keywords []string) []string {
 	out := make([]string, 0, len(keywords))
 	seen := make(map[string]struct{}, len(keywords))
 	for _, keyword := range keywords {
@@ -119,13 +119,13 @@ func modifierMatchBetter(a, b *modifierKeywordMatch) bool {
 	return a.modifier.Name < b.modifier.Name
 }
 
-// matchModifierByKeywords выбирает подкатегорию по словам заголовка и описания:
+// MatchModifierByKeywords выбирает подкатегорию по словам заголовка и описания:
 // сначала больше уникальных совпавших ключей, затем самый длинный ключ,
 // затем sort_order и имя. Ключ и текст сравниваются по основам слов, поэтому
 // «ошибка» ловит «ошибки/ошибку/ошибкой». Для сравнения длин и в результат
 // возвращается исходная (нормализованная) формулировка ключа, а не основа.
 // Неактивные подкатегории и чужие категории отфильтровываются вызывающим.
-func matchModifierByKeywords(title, description string, modifiers []*models.CategoryModifier) (*models.CategoryModifier, string) {
+func MatchModifierByKeywords(title, description string, modifiers []*models.CategoryModifier) (*models.CategoryModifier, string) {
 	text := normalizeModifierKeywordText(title + " " + description)
 	if text == "" {
 		return nil, ""

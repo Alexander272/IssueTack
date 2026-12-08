@@ -1,4 +1,4 @@
-package services
+package catalog
 
 import (
 	"context"
@@ -6,6 +6,14 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
+
+// RealmSupervisor — узкая проверка «начальник области», нужная видимости
+// скрытых категорий. Реализуется сервисом доступа к заявкам (TicketAccessService);
+// каталогу не нужен весь TicketAccessChecker, поэтому порт объявлен на месте
+// потребителя и не тянет зависимость на пакет заявок.
+type RealmSupervisor interface {
+	IsRealmSupervisor(ctx context.Context, userID uuid.UUID, realm string) (bool, error)
+}
 
 // CategoryGroupsLookup — узкая выборка групп, нужная только для решения о
 // видимости скрытых категорий (её реализует GroupService).
@@ -19,12 +27,12 @@ type CategoryGroupsLookup interface {
 // начальник области (realm supervisor), управляющий группой или участник группы.
 // Безгрупповой заказчик («обычный пользователь») скрытые сущности не видит.
 type CategoryVisibility struct {
-	access TicketAccessChecker
+	access RealmSupervisor
 	groups CategoryGroupsLookup
 }
 
 // NewCategoryVisibility создаёт CategoryVisibility.
-func NewCategoryVisibility(access TicketAccessChecker, groups CategoryGroupsLookup) *CategoryVisibility {
+func NewCategoryVisibility(access RealmSupervisor, groups CategoryGroupsLookup) *CategoryVisibility {
 	return &CategoryVisibility{access: access, groups: groups}
 }
 

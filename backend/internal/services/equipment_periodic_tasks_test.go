@@ -252,8 +252,8 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreatesTicket(t *testin
 		claimResult: true,
 	}
 	creator := &fakeTicketCreator{}
-	cats := &fakeCategoriesSvc{}
-	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	cats := &mocks.FakeCategoriesSvc{}
+	cats.GetByIDFn = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
@@ -330,8 +330,8 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_ClaimFail_Skips(t *test
 		claimResult: false,
 	}
 	creator := &fakeTicketCreator{}
-	cats := &fakeCategoriesSvc{}
-	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	cats := &mocks.FakeCategoriesSvc{}
+	cats.GetByIDFn = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
@@ -388,8 +388,8 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_TicketFail_RevertsClaim
 		claimResult: true,
 	}
 	creator := &fakeTicketCreator{err: assert.AnError}
-	cats := &fakeCategoriesSvc{}
-	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	cats := &mocks.FakeCategoriesSvc{}
+	cats.GetByIDFn = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
@@ -448,8 +448,8 @@ func TestEquipmentPeriodicTaskService_ManualRun_ShiftReschedulesChain(t *testing
 		pending:   []*models.EquipmentPeriodicTaskInstance{pending},
 	}
 	creator := &fakeTicketCreator{}
-	cats := &fakeCategoriesSvc{}
-	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	cats := &mocks.FakeCategoriesSvc{}
+	cats.GetByIDFn = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
@@ -515,8 +515,8 @@ func TestEquipmentPeriodicTaskService_ManualRun_NoPending_CreatesChainStart(t *t
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
 	}
 	creator := &fakeTicketCreator{}
-	cats := &fakeCategoriesSvc{}
-	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	cats := &mocks.FakeCategoriesSvc{}
+	cats.GetByIDFn = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
@@ -570,8 +570,8 @@ func TestEquipmentPeriodicTaskService_ManualRun_CreateAhead_SetsFutureDueDate(t 
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
 	}
 	creator := &fakeTicketCreator{}
-	cats := &fakeCategoriesSvc{}
-	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	cats := &mocks.FakeCategoriesSvc{}
+	cats.GetByIDFn = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
@@ -669,8 +669,8 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreateAhead_SetsDueDate
 		claimResult: true,
 	}
 	creator := &fakeTicketCreator{}
-	cats := &fakeCategoriesSvc{}
-	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	cats := &mocks.FakeCategoriesSvc{}
+	cats.GetByIDFn = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, GroupID: uuid.New()}, nil
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
@@ -728,8 +728,8 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CompletionMode_NoNext(t
 		claimResult: true,
 	}
 	creator := &fakeTicketCreator{}
-	cats := &fakeCategoriesSvc{}
-	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	cats := &mocks.FakeCategoriesSvc{}
+	cats.GetByIDFn = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, GroupID: uuid.New()}, nil
 	}
 	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{

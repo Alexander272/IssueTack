@@ -7,6 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -84,7 +85,7 @@ func (s *TicketService) findModifierByKeywords(ctx context.Context, realmID, cat
 		logger.Warn("failed to load category modifiers for keyword matching", logger.ErrAttr(err))
 		return nil, ""
 	}
-	return matchModifierByKeywords(title, description, modifiers)
+	return catalog.MatchModifierByKeywords(title, description, modifiers)
 }
 
 // autoSelectModifierByKeywords подбирает подкатегорию по словам заголовка и

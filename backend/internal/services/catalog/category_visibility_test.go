@@ -1,4 +1,4 @@
-package services
+package catalog
 
 import (
 	"context"
@@ -124,7 +124,7 @@ func TestFilterVisibleCategories(t *testing.T) {
 		nil,
 	}
 
-	visible := filterVisibleCategories(categories)
+	visible := FilterVisibleCategories(categories)
 	assert.Len(t, visible, 3)
 	names := make([]string, 0, len(visible))
 	for _, c := range visible {

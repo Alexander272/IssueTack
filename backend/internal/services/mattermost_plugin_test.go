@@ -35,20 +35,6 @@ func (f *fakeRealmsSvc) GetByID(ctx context.Context, req *models.GetRealmByIdDTO
 	return f.getByID(ctx, req)
 }
 
-type fakeCategoriesSvc struct {
-	Categories
-	get     func(ctx context.Context, req *models.GetCategoriesDTO) ([]*models.Category, error)
-	getByID func(ctx context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error)
-}
-
-func (f *fakeCategoriesSvc) Get(ctx context.Context, req *models.GetCategoriesDTO) ([]*models.Category, error) {
-	return f.get(ctx, req)
-}
-
-func (f *fakeCategoriesSvc) GetByID(ctx context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
-	return f.getByID(ctx, req)
-}
-
 type fakeSitesSvc struct {
 	Sites
 	get func(ctx context.Context, dto *models.GetSitesDTO) ([]*models.Site, error)
@@ -297,7 +283,7 @@ func TestPluginContext_HappyPath(t *testing.T) {
 		assert.Equal(t, realmID, req.ID)
 		return &models.Realm{ID: realmID, Name: "Риалм"}, nil
 	}}
-	categories := &fakeCategoriesSvc{get: func(_ context.Context, req *models.GetCategoriesDTO) ([]*models.Category, error) {
+	categories := &mocks.FakeCategoriesSvc{GetFn: func(_ context.Context, req *models.GetCategoriesDTO) ([]*models.Category, error) {
 		assert.Equal(t, realmID, req.RealmID)
 		return []*models.Category{{ID: categoryID, Name: "Категория"}}, nil
 	}}
@@ -364,7 +350,7 @@ func TestPluginContext_KnownUser_NoWrite(t *testing.T) {
 	realms := &fakeRealmsSvc{getByID: func(_ context.Context, _ *models.GetRealmByIdDTO) (*models.Realm, error) {
 		return &models.Realm{ID: realmID, Name: "Риалм"}, nil
 	}}
-	categories := &fakeCategoriesSvc{get: func(_ context.Context, _ *models.GetCategoriesDTO) ([]*models.Category, error) {
+	categories := &mocks.FakeCategoriesSvc{GetFn: func(_ context.Context, _ *models.GetCategoriesDTO) ([]*models.Category, error) {
 		return nil, nil
 	}}
 	sites := &fakeSitesSvc{get: func(_ context.Context, _ *models.GetSitesDTO) ([]*models.Site, error) {
@@ -407,7 +393,7 @@ func TestPluginCreateTicket_HappyPath(t *testing.T) {
 	repo.On("GetByChannelID", mock.Anything, "ch1").Return(&models.RealmMattermost{RealmID: realmID, ChannelID: "ch1", IsActive: true}, nil)
 	expectExistingUser(users, userRealms, userID, realmID)
 
-	categories := &fakeCategoriesSvc{getByID: func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	categories := &mocks.FakeCategoriesSvc{GetByIDFn: func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		assert.Equal(t, categoryID, req.ID)
 		return &models.Category{ID: categoryID, GroupID: groupID, Priority: models.PriorityHigh}, nil
 	}}
@@ -484,7 +470,7 @@ func TestPluginCreateTicket_ManagerFields(t *testing.T) {
 	repo.On("GetByChannelID", mock.Anything, "ch1").Return(&models.RealmMattermost{RealmID: realmID, ChannelID: "ch1", IsActive: true}, nil)
 	expectExistingUser(users, userRealms, userID, realmID)
 
-	categories := &fakeCategoriesSvc{getByID: func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+	categories := &mocks.FakeCategoriesSvc{GetByIDFn: func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		assert.Equal(t, categoryID, req.ID)
 		// Категория по умолчанию ведёт в catGroupID с приоритетом high —
 		// менеджер выбирает другую группу и low, и его выбор должен победить.
@@ -563,7 +549,7 @@ func TestPluginCreateTicket_ModifierExplicitValues(t *testing.T) {
 			repo.On("GetByChannelID", mock.Anything, "ch1").Return(&models.RealmMattermost{RealmID: realmID, ChannelID: "ch1", IsActive: true}, nil)
 			expectExistingUser(users, userRealms, userID, realmID)
 
-			categories := &fakeCategoriesSvc{getByID: func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+			categories := &mocks.FakeCategoriesSvc{GetByIDFn: func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 				assert.Equal(t, categoryID, req.ID)
 				return &models.Category{ID: categoryID, GroupID: groupID, Priority: models.PriorityHigh}, nil
 			}}
@@ -1158,7 +1144,7 @@ func TestPluginContext_DMWithBot(t *testing.T) {
 		assert.Equal(t, realmID, req.ID)
 		return &models.Realm{ID: realmID, Name: "Риалм"}, nil
 	}}
-	categories := &fakeCategoriesSvc{get: func(_ context.Context, req *models.GetCategoriesDTO) ([]*models.Category, error) {
+	categories := &mocks.FakeCategoriesSvc{GetFn: func(_ context.Context, req *models.GetCategoriesDTO) ([]*models.Category, error) {
 		assert.Equal(t, realmID, req.RealmID)
 		return []*models.Category{{ID: categoryID, Name: "Категория"}}, nil
 	}}

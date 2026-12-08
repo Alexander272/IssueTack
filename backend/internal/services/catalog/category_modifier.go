@@ -1,4 +1,4 @@
-package services
+package catalog
 
 import (
 	"context"
@@ -95,7 +95,7 @@ func (s *CategoryModifierService) validate(ctx context.Context, dto *models.Cate
 	}
 	// Ключи хранятся в нормализованном виде (без пустых и дублей) — матчер
 	// рассчитывает на это и не должен разбирать мусор из формы.
-	dto.Keywords = normalizeModifierKeywords(dto.Keywords)
+	dto.Keywords = NormalizeModifierKeywords(dto.Keywords)
 	if dto.DefaultDueDays != nil && *dto.DefaultDueDays < 0 {
 		return models.ErrInvalidInput
 	}

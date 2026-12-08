@@ -1,4 +1,4 @@
-package services
+package catalog
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/google/uuid"
 )
 
@@ -22,11 +23,11 @@ type TicketCounter interface {
 type GroupService struct {
 	repo      repository.Groups
 	tickets   TicketCounter
-	txManager TransactionManager
+	txManager txmanager.Manager
 }
 
 // NewGroupService создаёт GroupService.
-func NewGroupService(repo repository.Groups, tickets TicketCounter, txManager TransactionManager) *GroupService {
+func NewGroupService(repo repository.Groups, tickets TicketCounter, txManager txmanager.Manager) *GroupService {
 	return &GroupService{repo: repo, tickets: tickets, txManager: txManager}
 }
 
