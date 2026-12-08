@@ -124,7 +124,7 @@ func TestEquipmentService_Assign_ActCarriesRecipientName(t *testing.T) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &fakeAssignRepo{unit: &models.Equipment{SiteID: &siteID}}
-			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			dto := tt.dto
 			dto.ID, dto.RealmID = uuid.New(), uuid.New()
@@ -152,8 +152,12 @@ func TestEquipmentService_Assign_KeepsPlaceWhenNotProvided(t *testing.T) {
 	}
 	locations := newFakeSiteLocations()
 	locations.add(siteID, locationID, location)
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
-	svc.SetLocations(locations)
+	svc := NewEquipmentService(&EquipmentDeps{
+		Repo:      repo,
+		TxManager: &mockTransactionManager{},
+		Conf:      testEquipmentConf(t),
+		Locations: locations,
+	})
 
 	err := svc.Assign(ctx, &models.AssignEquipmentDTO{
 		ID: uuid.New(), RealmID: uuid.New(), UserID: &userID, SkipAct: true,
@@ -187,7 +191,7 @@ func TestEquipmentService_Assign_ExplicitPlaceWins(t *testing.T) {
 	currentSiteID, newSiteID, userID := uuid.New(), uuid.New(), uuid.New()
 
 	repo := &fakeAssignRepo{unit: &models.Equipment{SiteID: &currentSiteID}}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.Assign(ctx, &models.AssignEquipmentDTO{
 		ID: uuid.New(), RealmID: uuid.New(), UserID: &userID, SiteID: &newSiteID, SkipAct: true,
@@ -208,7 +212,7 @@ func TestEquipmentService_Assign_StoredRowDoesNotBlock(t *testing.T) {
 		unit:           &models.Equipment{},
 		openAssignment: &models.EquipmentAssignment{ID: openID},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.Assign(ctx, &models.AssignEquipmentDTO{
 		ID: uuid.New(), RealmID: uuid.New(), UserID: &userID, SkipAct: true,
@@ -264,7 +268,7 @@ func TestEquipmentService_Assign_Conflicts(t *testing.T) {
 				unit:           &models.Equipment{SiteID: &siteID},
 				openAssignment: tt.open,
 			}
-			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			err := svc.Assign(ctx, &models.AssignEquipmentDTO{
 				ID: uuid.New(), RealmID: uuid.New(), UserID: tt.dtoUser, Force: tt.force, SkipAct: true,
@@ -288,7 +292,7 @@ func TestEquipmentService_Assign_RequiresHolderOrPlace(t *testing.T) {
 	siteID := uuid.New()
 
 	repo := &fakeAssignRepo{unit: &models.Equipment{SiteID: &siteID}}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.Assign(ctx, &models.AssignEquipmentDTO{ID: uuid.New(), RealmID: uuid.New(), SkipAct: true})
 	assert.ErrorIs(t, err, models.ErrEquipmentNoHoldersOrLocation)
@@ -309,7 +313,7 @@ func TestEquipmentService_Assign_EventLinksRow(t *testing.T) {
 		unit:           &models.Equipment{SiteID: &siteID},
 		openAssignment: &models.EquipmentAssignment{ID: openID},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.Assign(ctx, &models.AssignEquipmentDTO{
 		ID: uuid.New(), RealmID: uuid.New(), UserID: &userID, SkipAct: true,
@@ -335,7 +339,7 @@ func TestEquipmentService_Assign_EventWithoutPreviousRow(t *testing.T) {
 	siteID, userID := uuid.New(), uuid.New()
 
 	repo := &fakeAssignRepo{unit: &models.Equipment{SiteID: &siteID}}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.Assign(ctx, &models.AssignEquipmentDTO{
 		ID: uuid.New(), RealmID: uuid.New(), UserID: &userID, SkipAct: true,
@@ -361,7 +365,7 @@ func TestEquipmentService_Unassign_EventLinksRows(t *testing.T) {
 		unit:           &models.Equipment{SiteID: &siteID},
 		openAssignment: &models.EquipmentAssignment{ID: openID},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.Unassign(ctx, &models.UnassignEquipmentDTO{
 		ID: uuid.New(), RealmID: uuid.New(), SiteID: &siteID,

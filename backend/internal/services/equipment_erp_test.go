@@ -50,9 +50,13 @@ func TestEquipmentService_Assign_CreatesERPTicket(t *testing.T) {
 
 	repo := &fakeAssignRepo{unit: &models.Equipment{Name: "Ноутбук", SiteID: &siteID}}
 	creator := &fakeTicketCreator{}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
-	svc.SetERPConfig(erp)
-	svc.SetTicketCreator(creator)
+	svc := NewEquipmentService(&EquipmentDeps{
+		Repo:      repo,
+		TxManager: &mockTransactionManager{},
+		Conf:      testEquipmentConf(t),
+		ERPConfig: erp,
+		Tickets:   creator,
+	})
 
 	err := svc.Assign(ctx, &models.AssignEquipmentDTO{
 		ID: uuid.New(), RealmID: uuid.New(), UserID: &userID, SiteID: &siteID, SkipAct: true, Actor: actor,
@@ -88,9 +92,13 @@ func TestEquipmentService_Unassign_CreatesERPTicket(t *testing.T) {
 
 	repo := &fakeUnassignRepo{unit: &models.Equipment{Name: "Ноутбук", SiteID: &siteID}}
 	creator := &fakeTicketCreator{}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
-	svc.SetERPConfig(erpTestConfig())
-	svc.SetTicketCreator(creator)
+	svc := NewEquipmentService(&EquipmentDeps{
+		Repo:      repo,
+		TxManager: &mockTransactionManager{},
+		Conf:      testEquipmentConf(t),
+		ERPConfig: erpTestConfig(),
+		Tickets:   creator,
+	})
 
 	err := svc.Unassign(ctx, &models.UnassignEquipmentDTO{ID: uuid.New(), RealmID: uuid.New(), Actor: actor})
 	require.NoError(t, err)
@@ -123,11 +131,17 @@ func TestEquipmentService_ERP_Skipped(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &fakeAssignRepo{unit: &models.Equipment{Name: "Ноутбук", SiteID: &siteID}}
 			creator := &fakeTicketCreator{}
-			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
-			svc.SetERPConfig(tt.erp)
+			var tickets TicketCreator
 			if tt.withCreate {
-				svc.SetTicketCreator(creator)
+				tickets = creator
 			}
+			svc := NewEquipmentService(&EquipmentDeps{
+				Repo:      repo,
+				TxManager: &mockTransactionManager{},
+				Conf:      testEquipmentConf(t),
+				ERPConfig: tt.erp,
+				Tickets:   tickets,
+			})
 
 			err := svc.Assign(ctx, &models.AssignEquipmentDTO{
 				ID: uuid.New(), RealmID: uuid.New(), UserID: &userID, SiteID: &siteID, SkipAct: true, Actor: actor,

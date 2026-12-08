@@ -104,8 +104,12 @@ func TestEquipmentService_Unassign_KeepsCurrentPlace(t *testing.T) {
 	}
 	locations := newFakeSiteLocations()
 	locations.add(siteID, locationID, location)
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
-	svc.SetLocations(locations)
+	svc := NewEquipmentService(&EquipmentDeps{
+		Repo:      repo,
+		TxManager: &mockTransactionManager{},
+		Conf:      testEquipmentConf(t),
+		Locations: locations,
+	})
 
 	err := svc.Unassign(ctx, &models.UnassignEquipmentDTO{ID: uuid.New(), RealmID: uuid.New()})
 	require.NoError(t, err)
@@ -147,8 +151,12 @@ func TestEquipmentService_Unassign_ReturnsHome(t *testing.T) {
 	locations := newFakeSiteLocations()
 	locations.add(homeSiteID, homeLocationID, homeLocation)
 
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
-	svc.SetLocations(locations)
+	svc := NewEquipmentService(&EquipmentDeps{
+		Repo:      repo,
+		TxManager: &mockTransactionManager{},
+		Conf:      testEquipmentConf(t),
+		Locations: locations,
+	})
 
 	err := svc.Unassign(ctx, &models.UnassignEquipmentDTO{ID: uuid.New(), RealmID: uuid.New()})
 	require.NoError(t, err)
@@ -174,7 +182,7 @@ func TestEquipmentService_Unassign_ExplicitPlaceWins(t *testing.T) {
 
 	repo := &fakeUnassignRepo{unit: &models.Equipment{SiteID: &currentSiteID}}
 	repo.stored.siteID, repo.stored.found = &homeSiteID, true
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.Unassign(ctx, &models.UnassignEquipmentDTO{
 		ID: uuid.New(), RealmID: uuid.New(), SiteID: &newSiteID,
@@ -191,7 +199,7 @@ func TestEquipmentService_Unassign_RequiresPlaceWhenUnitHasNone(t *testing.T) {
 	ctx := context.Background()
 
 	repo := &fakeUnassignRepo{unit: &models.Equipment{}}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.Unassign(ctx, &models.UnassignEquipmentDTO{ID: uuid.New(), RealmID: uuid.New()})
 	assert.ErrorIs(t, err, models.ErrEquipmentNoHoldersOrLocation)

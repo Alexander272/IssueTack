@@ -195,7 +195,7 @@ func TestEquipmentService_ParentRequiresPart(t *testing.T) {
 			repo := &fakeEquipmentRepo{
 				eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: tt.kind},
 			}
-			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			dto := &models.EquipmentDTO{
 				RealmID: realmID,
@@ -223,7 +223,7 @@ func TestEquipmentService_ParentRequiresPart(t *testing.T) {
 			repo := &fakeEquipmentRepo{
 				eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: tt.kind},
 			}
-			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			id := uuid.New()
 			dto := &models.EquipmentDTO{
@@ -279,7 +279,7 @@ func TestEquipmentService_ParentMustHost(t *testing.T) {
 				eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeComponent},
 				parent: &models.Equipment{ID: parentID, RealmID: realmID, TypeKind: tt.parentKind, IsKit: tt.parentIsKit},
 			}
-			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			dto := &models.EquipmentDTO{
 				RealmID:  realmID,
@@ -306,7 +306,7 @@ func TestEquipmentService_ParentMustHost(t *testing.T) {
 				eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeComponent},
 				parent: &models.Equipment{ID: parentID, RealmID: realmID, TypeKind: tt.parentKind, IsKit: tt.parentIsKit},
 			}
-			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			id := uuid.New()
 			repo.current = &models.Equipment{

@@ -22,14 +22,8 @@ type EquipmentOperationTaskService struct {
 	tickets TicketCreator
 }
 
-func NewEquipmentOperationTaskService(repo repository.Equipment, tm TransactionManager) *EquipmentOperationTaskService {
-	return &EquipmentOperationTaskService{repo: repo, tm: tm}
-}
-
-// SetTicketCreator подключает TicketService: задача создаётся обычным путём,
-// со всеми проверками прав, журналом и уведомлениями.
-func (s *EquipmentOperationTaskService) SetTicketCreator(tc TicketCreator) {
-	s.tickets = tc
+func NewEquipmentOperationTaskService(repo repository.Equipment, tm TransactionManager, tickets TicketCreator) *EquipmentOperationTaskService {
+	return &EquipmentOperationTaskService{repo: repo, tm: tm, tickets: tickets}
 }
 
 // OperationTaskRunner — узкий срез для EquipmentService: после коммита выдачи

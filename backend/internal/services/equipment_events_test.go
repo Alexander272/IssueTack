@@ -22,7 +22,7 @@ func TestEquipmentService_CreateWritesCreatedEvent(t *testing.T) {
 	repo := &fakeEquipmentRepo{
 		eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeDevice},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	created, err := svc.Create(ctx, &models.CreateEquipmentDTO{EquipmentDTO: models.EquipmentDTO{
 		RealmID: realmID, TypeID: &typeID, Name: "Принтер HP LaserJet",
@@ -82,8 +82,12 @@ func TestEquipmentService_UpdateWritesMovedEvent(t *testing.T) {
 				},
 				locations: locations,
 			}
-			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
-			svc.SetLocations(locations)
+			svc := NewEquipmentService(&EquipmentDeps{
+				Repo:      repo,
+				TxManager: &mockTransactionManager{},
+				Conf:      testEquipmentConf(t),
+				Locations: locations,
+			})
 
 			_, err := svc.Update(ctx, &models.EquipmentDTO{
 				ID: &id, RealmID: realmID, TypeID: &typeID, Name: "Принтер HP LaserJet",

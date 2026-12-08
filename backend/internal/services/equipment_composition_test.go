@@ -90,7 +90,7 @@ func TestEquipmentService_AddComponents_RejectsParts(t *testing.T) {
 			ramID: {ID: ramID, RealmID: realmID, Name: "Память 16 ГБ", TypeKind: models.EquipmentTypeComponent},
 		},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.AddComponents(ctx, &models.KitCompositionOpDTO{
 		ID: kitID, RealmID: realmID,
@@ -117,7 +117,7 @@ func TestEquipmentService_AddComponents_AllowsDevices(t *testing.T) {
 		},
 		openByComponent: map[uuid.UUID]*models.KitComposition{},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.AddComponents(ctx, &models.KitCompositionOpDTO{
 		ID: kitID, RealmID: realmID,
@@ -145,7 +145,7 @@ func TestEquipmentService_AttachComponents_WritesEvent(t *testing.T) {
 			partID: {ID: partID, RealmID: realmID, Name: "SSD 1 ТБ", TypeKind: models.EquipmentTypeComponent},
 		},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.AttachComponents(ctx, &models.PhysicalComponentOpDTO{
 		ID: hostID, RealmID: realmID,
@@ -180,7 +180,7 @@ func TestEquipmentService_AttachComponents_RejectsPartHost(t *testing.T) {
 			partID: {ID: partID, RealmID: realmID, Name: "SSD 1 ТБ", TypeKind: models.EquipmentTypeComponent},
 		},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.AttachComponents(ctx, &models.PhysicalComponentOpDTO{
 		ID: hostID, RealmID: realmID,
@@ -206,7 +206,7 @@ func TestEquipmentService_DetachComponents_ClearsParent(t *testing.T) {
 			partID: {ID: partID, RealmID: realmID, Name: "SSD 1 ТБ", TypeKind: models.EquipmentTypeComponent, ParentID: &attachedTo},
 		},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.DetachComponents(ctx, &models.PhysicalComponentOpDTO{
 		ID: hostID, RealmID: realmID,
@@ -238,7 +238,7 @@ func TestEquipmentService_DetachComponents_NotAttached(t *testing.T) {
 			partID: {ID: partID, RealmID: realmID, Name: "SSD 1 ТБ", TypeKind: models.EquipmentTypeComponent},
 		},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.DetachComponents(ctx, &models.PhysicalComponentOpDTO{
 		ID: hostID, RealmID: realmID,

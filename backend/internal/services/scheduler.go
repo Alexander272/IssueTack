@@ -65,6 +65,10 @@ type SchedulerDeps struct {
 	Calendar                 WorkCalendar
 	CalendarConf             config.CalendarConfig
 	MattermostSync           MattermostUserSyncer
+	// WorkingHours — окно рабочего времени, общее с сервисом периодических
+	// задач оборудования. Создаётся в композиционном корне; nil в тестах —
+	// Start соберёт окно из переданного конфига.
+	WorkingHours *workingHours
 }
 
 // Scheduler описывает сервис планировщика фоновых заданий.
@@ -104,23 +108,29 @@ func NewSchedulerService(deps *SchedulerDeps) *SchedulerService {
 		calendar:                deps.Calendar,
 		calendarConf:            deps.CalendarConf,
 		mattermostSync:          deps.MattermostSync,
+		workingHours:            deps.WorkingHours,
 	}
+}
+
+// workingHoursOrDefault возвращает окно рабочего времени, собранное композиционным
+// корнем (оно же передано сервису периодических задач), а если его нет — собирает
+// из конфига. Второй путь нужен тестам, которые создают планировщик без корня.
+func (s *SchedulerService) workingHoursOrDefault(conf *config.TicketConfig) *workingHours {
+	if s.workingHours != nil {
+		return s.workingHours
+	}
+	return newWorkingHours(conf.WorkingHours)
 }
 
 // Start регистрирует фоновые задания и запускает планировщик.
 func (s *SchedulerService) Start(conf *config.TicketConfig) error {
 	registered := false
 
-	s.workingHours = newWorkingHours(conf.WorkingHours)
+	s.workingHours = s.workingHoursOrDefault(conf)
 	if s.workingHours.enabled {
 		logger.Info("working-hours window for periodic notifications: " + s.workingHours.String())
 	} else {
 		logger.Info("working-hours window disabled: periodic notifications run on every tick")
-	}
-
-	// Передаём working hours в сервис периодических задач
-	if s.equipmentPeriodicTasks != nil {
-		s.equipmentPeriodicTasks.SetWorkingHours(s.workingHours)
 	}
 
 	if conf.ResolvedToClosedAfter > 0 {

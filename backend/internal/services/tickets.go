@@ -57,8 +57,10 @@ func NewTicketService(deps *TicketDeps) *TicketService {
 }
 
 // SetPeriodicCompletionHook подключает поздним связыванием уведомление о завершении
-// заявки: сервис периодических задач не должен зависеть от TicketService, а
-// TicketService не тянет весь сервис периодических задач.
+// заявки. Это единственный сеттер, оставшийся в сервисах: сервис периодических
+// задач зависит от TicketCreator (создаёт заявки), а TicketService — от его
+// хука, поэтому передать зависимость конструктором нельзя без цикла
+// tickets → equipment → tickets. nil допустим: обратной связи нет.
 func (s *TicketService) SetPeriodicCompletionHook(h PeriodicTaskCompletionHook) {
 	s.periodicHook = h
 }

@@ -23,7 +23,7 @@ func TestEquipmentService_KitWithoutType(t *testing.T) {
 		repo := &fakeEquipmentRepo{
 			eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeDevice},
 		}
-		return NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t)), repo
+		return NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)}), repo
 	}
 
 	t.Run("комплект без типа создаётся", func(t *testing.T) {

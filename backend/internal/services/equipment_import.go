@@ -34,15 +34,22 @@ type EquipmentImportService struct {
 	users repository.Users
 }
 
-// NewEquipmentImportService создаёт сервис импорта оборудования.
-func NewEquipmentImportService(equipment Equipment, sites repository.Sites, users repository.Users) *EquipmentImportService {
-	return &EquipmentImportService{equipment: equipment, sites: sites, users: users}
+// EquipmentImportDeps — зависимости сервиса импорта оборудования.
+type EquipmentImportDeps struct {
+	Equipment Equipment
+	Sites     repository.Sites
+	Users     repository.Users
+	Locations repository.SiteLocations
 }
 
-// SetLocations подключает справочник расположений — тем же поздним сеттером,
-// что и у EquipmentService: конструктор не тянет лишнюю зависимость в тестах.
-func (s *EquipmentImportService) SetLocations(locations repository.SiteLocations) {
-	s.locations = locations
+// NewEquipmentImportService создаёт сервис импорта оборудования.
+func NewEquipmentImportService(deps *EquipmentImportDeps) *EquipmentImportService {
+	return &EquipmentImportService{
+		equipment: deps.Equipment,
+		sites:     deps.Sites,
+		users:     deps.Users,
+		locations: deps.Locations,
+	}
 }
 
 // Import читает файл и создаёт единицы оборудования.

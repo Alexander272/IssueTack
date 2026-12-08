@@ -65,7 +65,7 @@ func newStockItFixture(t *testing.T, pool *pgxpool.Pool) *stockItFixture {
 
 func (f *stockItFixture) service(pool *pgxpool.Pool) *EquipmentService {
 	repo := postgres.NewEquipmentRepo(pool, postgres.NewTransactionRepo(pool))
-	return NewEquipmentService(repo, NewTransactionManager(postgres.NewTransactionRepo(pool)), nil)
+	return NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: NewTransactionManager(postgres.NewTransactionRepo(pool))})
 }
 
 func (f *stockItFixture) stock(t *testing.T, pool *pgxpool.Pool) (count int, milli int64) {

@@ -25,7 +25,7 @@ func TestEquipmentService_CreateKeepsCallerDTO(t *testing.T) {
 	repo := &fakeEquipmentRepo{
 		eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeDevice},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	empty := ""
 	dto := &models.CreateEquipmentDTO{EquipmentDTO: models.EquipmentDTO{
@@ -71,7 +71,7 @@ func TestEquipmentService_UpdateKeepsCallerDTO(t *testing.T) {
 			Status: models.EquipmentStatusDefective,
 		},
 	}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	dto := &models.EquipmentDTO{
 		ID:      &id,

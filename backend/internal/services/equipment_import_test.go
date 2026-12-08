@@ -80,12 +80,22 @@ func newImportTestService(t *testing.T, repo repository.Equipment, users []*mode
 	locations ...repository.SiteLocations,
 ) *EquipmentImportService {
 	t.Helper()
-	equipment := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
-	svc := NewEquipmentImportService(equipment, &fakeImportSitesRepo{sites: sites}, &fakeImportUsersRepo{users: users})
+	var locationsRepo repository.SiteLocations
 	if len(locations) > 0 {
-		svc.SetLocations(locations[0])
-		equipment.SetLocations(locations[0])
+		locationsRepo = locations[0]
 	}
+	equipment := NewEquipmentService(&EquipmentDeps{
+		Repo:      repo,
+		TxManager: &mockTransactionManager{},
+		Conf:      testEquipmentConf(t),
+		Locations: locationsRepo,
+	})
+	svc := NewEquipmentImportService(&EquipmentImportDeps{
+		Equipment: equipment,
+		Sites:     &fakeImportSitesRepo{sites: sites},
+		Users:     &fakeImportUsersRepo{users: users},
+		Locations: locationsRepo,
+	})
 	return svc
 }
 
@@ -347,11 +357,19 @@ func TestEquipmentImport_InUse_CreatesAssignmentWithIssuedDate(t *testing.T) {
 func TestEquipmentImport_AssignSkipsOperationTasks(t *testing.T) {
 	ctx := context.Background()
 	refs := newImportTestRefs(t)
-	equipment := NewEquipmentService(refs.equipment, &mockTransactionManager{}, testEquipmentConf(t))
+	equipment := NewEquipmentService(&EquipmentDeps{
+		Repo:      refs.equipment,
+		TxManager: &mockTransactionManager{},
+		Conf:      testEquipmentConf(t),
+		Locations: refs.locations,
+	})
 	recording := &recordingAssignEquipment{Equipment: equipment}
-	svc := NewEquipmentImportService(recording, &fakeImportSitesRepo{sites: refs.sites}, &fakeImportUsersRepo{users: refs.users})
-	svc.SetLocations(refs.locations)
-	equipment.SetLocations(refs.locations)
+	svc := NewEquipmentImportService(&EquipmentImportDeps{
+		Equipment: recording,
+		Sites:     &fakeImportSitesRepo{sites: refs.sites},
+		Users:     &fakeImportUsersRepo{users: refs.users},
+		Locations: refs.locations,
+	})
 
 	csv := strings.Join([]string{
 		"Наименование;Тип;Получатель;Площадка;Дата выдачи;Статус",

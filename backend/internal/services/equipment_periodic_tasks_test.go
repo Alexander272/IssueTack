@@ -148,7 +148,10 @@ func (f *fakePeriodicRepo) GetLastAssignmentForEquipment(_ context.Context, _ uu
 // TestEquipmentPeriodicTaskService_CreateTemplate_InvalidPeriod: период должен быть
 // задан хотя бы одним ненулевым компонентом (годы/месяцы/дни).
 func TestEquipmentPeriodicTaskService_CreateTemplate_InvalidPeriod(t *testing.T) {
-	svc := NewEquipmentPeriodicTaskService(&fakePeriodicRepo{}, &mockTransactionManager{})
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:      &fakePeriodicRepo{},
+		TxManager: &mockTransactionManager{},
+	})
 
 	_, err := svc.CreatePeriodicTaskTemplate(context.Background(), &models.EquipmentTypePeriodicTaskDTO{
 		RealmID:         uuid.New(),
@@ -177,7 +180,10 @@ func TestEquipmentPeriodicTaskService_CreateTemplate_InvalidPeriod(t *testing.T)
 // быть меньше периода. Иначе pending создаётся после claim'а текущей заявки и
 // сразу попадает в окно создания — цепочка плодила бы заявку на каждом тике.
 func TestEquipmentPeriodicTaskService_CreateTemplate_CreateAheadDays(t *testing.T) {
-	svc := NewEquipmentPeriodicTaskService(&fakePeriodicRepo{}, &mockTransactionManager{})
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:      &fakePeriodicRepo{},
+		TxManager: &mockTransactionManager{},
+	})
 
 	makeDTO := func(ahead int) *models.EquipmentTypePeriodicTaskDTO {
 		return &models.EquipmentTypePeriodicTaskDTO{
@@ -249,9 +255,12 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreatesTicket(t *testin
 	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
-	svc.SetTicketCreator(creator)
-	svc.SetCategories(cats)
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:       repo,
+		TxManager:  &mockTransactionManager{},
+		Tickets:    creator,
+		Categories: cats,
+	})
 
 	require.NoError(t, svc.ProcessPendingTasks(ctx))
 
@@ -324,9 +333,12 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_ClaimFail_Skips(t *test
 	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
-	svc.SetTicketCreator(creator)
-	svc.SetCategories(cats)
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:       repo,
+		TxManager:  &mockTransactionManager{},
+		Tickets:    creator,
+		Categories: cats,
+	})
 
 	require.NoError(t, svc.ProcessPendingTasks(ctx))
 	assert.Empty(t, creator.created)
@@ -379,9 +391,12 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_TicketFail_RevertsClaim
 	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
-	svc.SetTicketCreator(creator)
-	svc.SetCategories(cats)
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:       repo,
+		TxManager:  &mockTransactionManager{},
+		Tickets:    creator,
+		Categories: cats,
+	})
 
 	assert.NoError(t, svc.ProcessPendingTasks(ctx))
 	assert.True(t, repo.revertCalled)
@@ -436,9 +451,12 @@ func TestEquipmentPeriodicTaskService_ManualRun_ShiftReschedulesChain(t *testing
 	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
-	svc.SetTicketCreator(creator)
-	svc.SetCategories(cats)
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:       repo,
+		TxManager:  &mockTransactionManager{},
+		Tickets:    creator,
+		Categories: cats,
+	})
 
 	err := svc.ManualRunTask(ctx, &models.ManualPeriodicTaskRunDTO{
 		RealmID:     realmID,
@@ -500,9 +518,12 @@ func TestEquipmentPeriodicTaskService_ManualRun_NoPending_CreatesChainStart(t *t
 	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
-	svc.SetTicketCreator(creator)
-	svc.SetCategories(cats)
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:       repo,
+		TxManager:  &mockTransactionManager{},
+		Tickets:    creator,
+		Categories: cats,
+	})
 
 	err := svc.ManualRunTask(ctx, &models.ManualPeriodicTaskRunDTO{
 		RealmID:     realmID,
@@ -552,9 +573,12 @@ func TestEquipmentPeriodicTaskService_ManualRun_CreateAhead_SetsFutureDueDate(t 
 	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, Name: "IT", GroupID: uuid.New()}, nil
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
-	svc.SetTicketCreator(creator)
-	svc.SetCategories(cats)
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:       repo,
+		TxManager:  &mockTransactionManager{},
+		Tickets:    creator,
+		Categories: cats,
+	})
 
 	err := svc.ManualRunTask(ctx, &models.ManualPeriodicTaskRunDTO{
 		RealmID:     realmID,
@@ -593,7 +617,10 @@ func TestEquipmentPeriodicTaskService_StartPeriodicTasksForAssignment(t *testing
 			CreatedBy:              &authorID,
 		}},
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:      repo,
+		TxManager: &mockTransactionManager{},
+	})
 
 	require.NoError(t, svc.StartPeriodicTasksForAssignment(ctx, equipmentID, realmID, assignedAt))
 	require.Len(t, repo.createdInstances, 1)
@@ -645,9 +672,12 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreateAhead_SetsDueDate
 	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, GroupID: uuid.New()}, nil
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
-	svc.SetTicketCreator(creator)
-	svc.SetCategories(cats)
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:       repo,
+		TxManager:  &mockTransactionManager{},
+		Tickets:    creator,
+		Categories: cats,
+	})
 
 	require.NoError(t, svc.ProcessPendingTasks(ctx))
 	require.Len(t, creator.created, 1)
@@ -701,9 +731,12 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CompletionMode_NoNext(t
 	cats.getByID = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 		return &models.Category{ID: req.ID, GroupID: uuid.New()}, nil
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
-	svc.SetTicketCreator(creator)
-	svc.SetCategories(cats)
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:       repo,
+		TxManager:  &mockTransactionManager{},
+		Tickets:    creator,
+		Categories: cats,
+	})
 
 	require.NoError(t, svc.ProcessPendingTasks(ctx))
 	require.Len(t, creator.created, 1)
@@ -746,7 +779,10 @@ func TestEquipmentPeriodicTaskService_OnTicketCompleted_SchedulesNext(t *testing
 		instanceByTicket: instance,
 		nextSetClaimed:   true,
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:      repo,
+		TxManager: &mockTransactionManager{},
+	})
 
 	require.NoError(t, svc.OnTicketCompleted(ctx, uuid.New(), completedAt))
 	require.True(t, repo.nextSetCalled)
@@ -782,7 +818,10 @@ func TestEquipmentPeriodicTaskService_OnTicketCompleted_Idempotent(t *testing.T)
 		},
 		nextSetClaimed: false,
 	}
-	svc := NewEquipmentPeriodicTaskService(repo, &mockTransactionManager{})
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:      repo,
+		TxManager: &mockTransactionManager{},
+	})
 
 	require.NoError(t, svc.OnTicketCompleted(ctx, uuid.New(), time.Now().UTC()))
 	assert.Empty(t, repo.createdInstances)

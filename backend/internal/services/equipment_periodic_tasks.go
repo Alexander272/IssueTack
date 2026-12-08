@@ -23,35 +23,26 @@ type EquipmentPeriodicTaskService struct {
 	workingHours *workingHours
 }
 
+// EquipmentPeriodicTaskDeps — зависимости сервиса периодических задач.
+type EquipmentPeriodicTaskDeps struct {
+	Repo         postgres.Equipment
+	TxManager    TransactionManager
+	Tickets      TicketCreator
+	Categories   Categories
+	Users        Users
+	WorkingHours *workingHours
+}
+
 // NewEquipmentPeriodicTaskService создаёт сервис периодических задач.
-func NewEquipmentPeriodicTaskService(repo postgres.Equipment, tm TransactionManager) *EquipmentPeriodicTaskService {
+func NewEquipmentPeriodicTaskService(deps *EquipmentPeriodicTaskDeps) *EquipmentPeriodicTaskService {
 	return &EquipmentPeriodicTaskService{
-		repo: repo,
-		tm:   tm,
+		repo:         deps.Repo,
+		tm:           deps.TxManager,
+		tickets:      deps.Tickets,
+		categories:   deps.Categories,
+		users:        deps.Users,
+		workingHours: deps.WorkingHours,
 	}
-}
-
-// SetTicketCreator подключает создателя заявок (TicketService): периодическая
-// задача — это создание заявки через обычный TicketService.Create, поэтому права,
-// журнал и уведомления применяются штатно.
-func (s *EquipmentPeriodicTaskService) SetTicketCreator(tc TicketCreator) {
-	s.tickets = tc
-}
-
-// SetCategories подключает справочники категорий: из категории (группа, приоритет,
-// автосрок) собираются реквизиты создаваемой заявки.
-func (s *EquipmentPeriodicTaskService) SetCategories(c Categories) {
-	s.categories = c
-}
-
-// SetUsers подключает пользователей: имя автора шаблона проставляется в Actor заявки.
-func (s *EquipmentPeriodicTaskService) SetUsers(u Users) {
-	s.users = u
-}
-
-// SetWorkingHours задаёт конфигурацию рабочего времени для планировщика.
-func (s *EquipmentPeriodicTaskService) SetWorkingHours(wh *workingHours) {
-	s.workingHours = wh
 }
 
 // PeriodicTaskStarter — подключается из EquipmentService после коммита выдачи:

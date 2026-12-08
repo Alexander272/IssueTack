@@ -170,7 +170,7 @@ func (f *fakeStockRepo) UpdateType(_ context.Context, dto *models.EquipmentTypeD
 }
 
 func newStockService(repo *fakeStockRepo) *EquipmentService {
-	return NewEquipmentService(repo, &mockTransactionManager{}, nil)
+	return NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}})
 }
 
 func ptrString(value string) *string { return &value }
@@ -459,11 +459,11 @@ func TestEquipmentQuantity_ImportModes(t *testing.T) {
 	actor := &models.Actor{ID: uuid.New()}
 
 	newImport := func(repo *fakeStockRepo) *EquipmentImportService {
-		return NewEquipmentImportService(
-			newStockService(repo),
-			&fakeImportSitesRepo{sites: []*models.Site{{ID: siteID, Name: "Офис"}}},
-			&fakeImportUsersRepo{},
-		)
+		return NewEquipmentImportService(&EquipmentImportDeps{
+			Equipment: newStockService(repo),
+			Sites:     &fakeImportSitesRepo{sites: []*models.Site{{ID: siteID, Name: "Офис"}}},
+			Users:     &fakeImportUsersRepo{},
+		})
 	}
 	run := func(svc *EquipmentImportService, mode string) *models.EquipmentImportResult {
 		result, err := svc.Import(ctx, &models.EquipmentImportDTO{
@@ -523,11 +523,11 @@ func TestEquipmentQuantity_ImportZeroRestocks(t *testing.T) {
 	ctx := context.Background()
 	siteID, realmID := uuid.New(), uuid.New()
 	repo := newFakeStockRepo()
-	svc := NewEquipmentImportService(
-		newStockService(repo),
-		&fakeImportSitesRepo{sites: []*models.Site{{ID: siteID, Name: "Офис"}}},
-		&fakeImportUsersRepo{},
-	)
+	svc := NewEquipmentImportService(&EquipmentImportDeps{
+		Equipment: newStockService(repo),
+		Sites:     &fakeImportSitesRepo{sites: []*models.Site{{ID: siteID, Name: "Офис"}}},
+		Users:     &fakeImportUsersRepo{},
+	})
 	zeroCSV := "Наименование;Тип;Площадка;Количество\nБумага А4;Расходник;Офис;0\n"
 	result, err := svc.Import(ctx, &models.EquipmentImportDTO{
 		RealmID: realmID, FileName: "zero.csv", File: strings.NewReader(zeroCSV),

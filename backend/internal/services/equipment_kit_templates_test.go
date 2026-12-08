@@ -46,7 +46,7 @@ func TestEquipmentService_KitTemplateNormalize(t *testing.T) {
 	typeA, typeB := uuid.New(), uuid.New()
 
 	repo := &fakeKitTemplateRepo{}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	dto := &models.EquipmentKitTemplateDTO{
 		RealmID: realmID,
@@ -76,7 +76,7 @@ func TestEquipmentService_KitTemplateNormalize(t *testing.T) {
 func TestEquipmentService_UpdateKitTemplate_RequiresID(t *testing.T) {
 	ctx := context.Background()
 	repo := &fakeKitTemplateRepo{}
-	svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+	svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 	err := svc.UpdateKitTemplate(ctx, &models.EquipmentKitTemplateDTO{RealmID: uuid.New(), Name: "Без id"})
 
@@ -94,7 +94,7 @@ func TestEquipmentService_UpdateKitTemplate_ItemsContract(t *testing.T) {
 
 	t.Run("nil сохраняется", func(t *testing.T) {
 		repo := &fakeKitTemplateRepo{}
-		svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+		svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 		dto := &models.EquipmentKitTemplateDTO{ID: &id, RealmID: uuid.New(), Name: "Без состава"}
 		require.NoError(t, svc.UpdateKitTemplate(ctx, dto))
@@ -105,7 +105,7 @@ func TestEquipmentService_UpdateKitTemplate_ItemsContract(t *testing.T) {
 
 	t.Run("пустой массив сохраняется пустым", func(t *testing.T) {
 		repo := &fakeKitTemplateRepo{}
-		svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+		svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 		dto := &models.EquipmentKitTemplateDTO{
 			ID: &id, RealmID: uuid.New(), Name: "Очистить состав",

@@ -23,27 +23,38 @@ type EquipmentService struct {
 	// erpConf — реквизиты ERP-заявки (категория/группа/площадка). Пусто — заявки
 	// на передачу техники в 1C:ERP не создаются.
 	erpConf config.EquipmentConfig
-	// tickets — создатель заявок. Приходит позднее (после сборки TicketService):
-	// тикеты не зависят от оборудования, а вот оборудование — от них, поэтому
-	// цикл разрывается сеттером. nil допустим: тогда ERP-заявка не создаётся.
+	// tickets — создатель заявок. TicketService собирается раньше оборудования,
+	// поэтому зависимость приходит конструктором. nil допустим: тогда ERP-заявка
+	// не создаётся.
 	tickets TicketCreator
 	// access — проверка «начальник области» (realm supervisor) для списания.
-	// Приходит позднее тем же сеттером, что и tickets: оборудование не должно
-	// зависеть от сервиса тикетов на этапе сборки. nil — списание запрещено.
+	// nil — списание запрещено.
 	access EquipmentAccessChecker
 	// periodicStarter — автостарт периодических задач оборудования после выдачи
 	// (тип с autoStartOnFirstAssign → первая pending-задача на дату выдачи + период).
-	// Приходит из сервиса периодических задач через тот же поздний сеттер, что и
-	// TicketCreator. nil — автостарт отключён.
+	// nil — автостарт отключён.
 	periodicStarter PeriodicTaskStarter
 	// locations — справочник расположений площадки. Проверяет, что locationId
 	// существует и принадлежит выбранной площадке, и резолвит подпись для снимка.
-	// Приходит сеттером: конструктор остаётся удобным для тестов.
 	locations repository.SiteLocations
 	// operationTasks — правила автоматических задач после выдачи/возврата.
-	// Подключается сеттером после сборки TicketService. nil — работает только
-	// старый fallback из конфигурации (erpConf).
+	// nil — работает только старый fallback из конфигурации (erpConf).
 	operationTasks OperationTaskRunner
+}
+
+// EquipmentDeps — зависимости сервиса оборудования. Все они известны на этапе
+// сборки: TicketService, сервис доступа и сервисы автоматических задач создаются
+// раньше, поэтому позднее связывание сеттерами больше не требуется.
+type EquipmentDeps struct {
+	Repo            repository.Equipment
+	TxManager       TransactionManager
+	Conf            *config.FileServerConfig
+	ERPConfig       config.EquipmentConfig
+	Tickets         TicketCreator
+	Access          EquipmentAccessChecker
+	PeriodicStarter PeriodicTaskStarter
+	OperationTasks  OperationTaskRunner
+	Locations       repository.SiteLocations
 }
 
 // EquipmentAccessChecker — узкий срез модели доступа: оборудованию нужна одна
@@ -62,50 +73,18 @@ type TicketCreator interface {
 }
 
 // NewEquipmentService создаёт EquipmentService.
-func NewEquipmentService(repo repository.Equipment, tm TransactionManager, conf *config.FileServerConfig) *EquipmentService {
-	return &EquipmentService{repo: repo, tm: tm, conf: conf}
-}
-
-// SetERPConfig задаёт реквизиты заявки в 1C:ERP (категория/группа/площадка).
-// Отдельный сеттер, а не параметр конструктора: у реквизитов есть значение по
-// умолчанию — «не заданы» (заявка не создаётся), а конструктор остаётся удобным
-// для тестов, которым ERP-заявка не нужна.
-func (s *EquipmentService) SetERPConfig(conf config.EquipmentConfig) {
-	s.erpConf = conf
-}
-
-// SetTicketCreator подключает создателя заявок. Вызывается после сборки
-// TicketService — так разрывается цикл equipment → tickets.
-func (s *EquipmentService) SetTicketCreator(tc TicketCreator) {
-	s.tickets = tc
-}
-
-// SetAccessChecker подключает проверку «начальник области» для списания. Тем же
-// поздним связыванием, что и TicketCreator: сервис доступа — часть кластера
-// тикетов, который собирается раньше оборудования, но оборудования сам по себе
-// от него не зависит.
-func (s *EquipmentService) SetAccessChecker(ac EquipmentAccessChecker) {
-	s.access = ac
-}
-
-// SetPeriodicStarter подключает автостарт периодических задач после выдачи.
-// Тот же поздний принцип, что и у TicketCreator: сервис периодических задач
-// зависит от создателя заявок, а не наоборот.
-func (s *EquipmentService) SetPeriodicStarter(ps PeriodicTaskStarter) {
-	s.periodicStarter = ps
-}
-
-// SetOperationTasks подключает правила автоматических задач операций с
-// оборудованием. Как и TicketCreator, приходит после сборки сервиса тикетов.
-func (s *EquipmentService) SetOperationTasks(r OperationTaskRunner) {
-	s.operationTasks = r
-}
-
-// SetLocations подключает справочник расположений площадок. Отдельный сеттер,
-// как и у других зависимостей оборудования: конструктор остаётся удобным для
-// тестов, которым справочник не нужен.
-func (s *EquipmentService) SetLocations(locations repository.SiteLocations) {
-	s.locations = locations
+func NewEquipmentService(deps *EquipmentDeps) *EquipmentService {
+	return &EquipmentService{
+		repo:            deps.Repo,
+		tm:              deps.TxManager,
+		conf:            deps.Conf,
+		erpConf:         deps.ERPConfig,
+		tickets:         deps.Tickets,
+		access:          deps.Access,
+		periodicStarter: deps.PeriodicStarter,
+		operationTasks:  deps.OperationTasks,
+		locations:       deps.Locations,
+	}
 }
 
 // resolveLocation проверяет, что расположение существует и принадлежит выбранной

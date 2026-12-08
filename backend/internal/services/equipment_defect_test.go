@@ -70,7 +70,7 @@ func TestEquipmentService_AddDefect(t *testing.T) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &fakeEquipmentRepo{eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeDevice}, parent: tt.unit}
-			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+			svc := NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)})
 
 			_, err := svc.AddDefect(ctx, &models.AddDefectDTO{
 				ID: tt.unit.ID, RealmID: realmID, Description: "Не включается",
@@ -109,7 +109,7 @@ func TestEquipmentService_AddDefect_FoundAt(t *testing.T) {
 			eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeDevice},
 			parent: &models.Equipment{ID: id, RealmID: realmID, TypeKind: models.EquipmentTypeDevice, Status: models.EquipmentStatusInStock},
 		}
-		return NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t)), repo
+		return NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mockTransactionManager{}, Conf: testEquipmentConf(t)}), repo
 	}
 
 	t.Run("будущая дата — отказ", func(t *testing.T) {
@@ -168,10 +168,16 @@ func TestEquipmentService_WriteOff(t *testing.T) {
 				eqType: &models.EquipmentType{ID: typeID, RealmID: realmID, Kind: models.EquipmentTypeDevice},
 				parent: &models.Equipment{ID: id, RealmID: realmID, TypeKind: models.EquipmentTypeDevice, Status: tt.status},
 			}
-			svc := NewEquipmentService(repo, &mockTransactionManager{}, testEquipmentConf(t))
+			var access EquipmentAccessChecker
 			if tt.access {
-				svc.SetAccessChecker(&fakeRealmSupervisor{supervisor: tt.supervisor})
+				access = &fakeRealmSupervisor{supervisor: tt.supervisor}
 			}
+			svc := NewEquipmentService(&EquipmentDeps{
+				Repo:      repo,
+				TxManager: &mockTransactionManager{},
+				Conf:      testEquipmentConf(t),
+				Access:    access,
+			})
 
 			_, err := svc.WriteOff(ctx, &models.WriteOffEquipmentDTO{
 				ID: id, RealmID: realmID, Comment: "Не подлежит ремонту",
