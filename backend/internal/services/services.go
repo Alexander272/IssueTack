@@ -11,6 +11,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"github.com/Alexander272/IssueTrack/backend/pkg/auth"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 )
@@ -89,7 +90,7 @@ func NewServices(deps *Deps) *Services {
 		TM:          transaction,
 	})
 	userRealms := authz.NewUserRealmService(deps.Repo.UserRealms, transaction)
-	users := NewUserService(&UsersDeps{
+	users := users.NewUserService(&users.UsersDeps{
 		Repo:      deps.Repo.Users,
 		Tickets:   deps.Repo.Tickets,
 		TxManager: transaction,

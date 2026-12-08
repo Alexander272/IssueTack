@@ -567,28 +567,6 @@ func TestTicketService_GetAccessFlags_PrimaryManagerCanUnlinkChild(t *testing.T)
 	assert.True(t, flags.CanUnlinkDuplicate)
 }
 
-func TestUserService_SkipDuplicatePrimaries(t *testing.T) {
-	repo := new(mocks.MockTicketsRepo)
-	svc := &userService{tickets: repo}
-	keepID, skipID := uuid.New(), uuid.New()
-	skipName := "ivanov"
-	repo.On("GetIDsWithDuplicatePrimaries", mock.Anything, []uuid.UUID{keepID, skipID}).
-		Return([]uuid.UUID{skipID}, nil).Once()
-
-	kept, skipped, err := svc.skipDuplicatePrimaries(context.Background(),
-		[]uuid.UUID{keepID, skipID}, map[uuid.UUID]string{skipID: skipName})
-	require.NoError(t, err)
-	assert.Equal(t, []uuid.UUID{keepID}, kept)
-	assert.Equal(t, []string{skipName}, skipped)
-	repo.AssertExpectations(t)
-
-	// Сбой проверки не должен молча удалять пользователей.
-	repo.On("GetIDsWithDuplicatePrimaries", mock.Anything, []uuid.UUID{keepID}).
-		Return(nil, errors.New("db is down")).Once()
-	_, _, err = svc.skipDuplicatePrimaries(context.Background(), []uuid.UUID{keepID}, nil)
-	assert.Error(t, err)
-}
-
 // fixedTxManager отдаёт одну и ту же заглушку транзакции в callback: так видно,
 // что и блокировка, и проверка ссылок идут внутри одной транзакции.
 type fixedTxManager struct{ tx postgres.Tx }

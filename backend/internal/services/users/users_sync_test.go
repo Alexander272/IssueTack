@@ -1,13 +1,44 @@
-package services
+package users
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
+
+// TestUserService_SkipDuplicatePrimaries фиксирует правило синхронизации с Keycloak:
+// автор/заказчик основной заявки с дублями не удаляются (защита от массового
+// удаления вместе с заявками), а сбой проверки не должен молча удалять пользователей.
+func TestUserService_SkipDuplicatePrimaries(t *testing.T) {
+	repo := new(mocks.MockTicketsRepo)
+	svc := &userService{tickets: repo}
+	keepID, skipID := uuid.New(), uuid.New()
+	skipName := "ivanov"
+	repo.On("GetIDsWithDuplicatePrimaries", mock.Anything, []uuid.UUID{keepID, skipID}).
+		Return([]uuid.UUID{skipID}, nil).Once()
+
+	kept, skipped, err := svc.skipDuplicatePrimaries(context.Background(),
+		[]uuid.UUID{keepID, skipID}, map[uuid.UUID]string{skipID: skipName})
+	require.NoError(t, err)
+	assert.Equal(t, []uuid.UUID{keepID}, kept)
+	assert.Equal(t, []string{skipName}, skipped)
+	repo.AssertExpectations(t)
+
+	// Сбой проверки не должен молча удалять пользователей.
+	repo.On("GetIDsWithDuplicatePrimaries", mock.Anything, []uuid.UUID{keepID}).
+		Return(nil, errors.New("db is down")).Once()
+	_, _, err = svc.skipDuplicatePrimaries(context.Background(), []uuid.UUID{keepID}, nil)
+	assert.Error(t, err)
+}
 
 // TestProtectedFromKeycloakSync фиксирует главное правило синхронизации:
 // пользователя из Mattermost нельзя удалять, даже если его нет в Keycloak.
