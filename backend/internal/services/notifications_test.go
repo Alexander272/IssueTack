@@ -393,6 +393,56 @@ func TestNotificationService_TicketUpdated_ActionAssigned_Other(t *testing.T) {
 	mockNotifier.AssertExpectations(t)
 }
 
+func TestNotificationService_TicketUpdated_ActionAssignChanged_NotifiesOldAndNewAssignee(t *testing.T) {
+	mockRepo, mockNotifier, svc := notificationServiceFixtures()
+
+	actorID := uuid.New()
+	oldAssigneeID := uuid.New()
+	newAssigneeID := uuid.New()
+	ticket := &models.Ticket{
+		ID:       uuid.New(),
+		Title:    "Test",
+		Assignee: &models.UserShort{ID: newAssigneeID},
+		Category: &models.CategoryShort{ID: uuid.New()},
+	}
+
+	changes := []*models.FieldChange{
+		{Tag: models.ActionAssignChanged, OldVal: oldAssigneeID.String(), NewVal: newAssigneeID.String()},
+	}
+
+	expectDeliverAndPersist(mockRepo, mockNotifier, newAssigneeID, oldAssigneeID)
+
+	err := svc.TicketUpdated(context.Background(), ticket, actorID, changes)
+	assert.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+	mockNotifier.AssertExpectations(t)
+}
+
+func TestNotificationService_TicketUpdated_ActionAssignChanged_TakenByOther_ActorExcluded(t *testing.T) {
+	mockRepo, mockNotifier, svc := notificationServiceFixtures()
+
+	actorID := uuid.New()
+	oldAssigneeID := uuid.New()
+	ticket := &models.Ticket{
+		ID:       uuid.New(),
+		Title:    "Test",
+		Assignee: &models.UserShort{ID: actorID},
+		Category: &models.CategoryShort{ID: uuid.New()},
+	}
+
+	changes := []*models.FieldChange{
+		{Tag: models.ActionAssignChanged, OldVal: oldAssigneeID.String(), NewVal: actorID.String()},
+	}
+
+	// Новый исполнитель — сам актор, поэтому уведомление получает только прежний исполнитель.
+	expectDeliverAndPersist(mockRepo, mockNotifier, oldAssigneeID)
+
+	err := svc.TicketUpdated(context.Background(), ticket, actorID, changes)
+	assert.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+	mockNotifier.AssertExpectations(t)
+}
+
 func TestNotificationService_TicketUpdated_InvalidAssigneeUUID(t *testing.T) {
 	mockRepo, _, svc := notificationServiceFixtures()
 

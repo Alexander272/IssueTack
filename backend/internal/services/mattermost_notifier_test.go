@@ -193,6 +193,96 @@ func TestMattermostNotifier_SendsDuplicateDM_Wording(t *testing.T) {
 	}
 }
 
+func TestMattermostNotifier_UpdatedDM_TakenFromFormerAssignee(t *testing.T) {
+	mockMMRepo, mockUsers, mockSender, svc := mattermostNotifierServiceFixtures()
+
+	formerAssigneeID := uuid.New()
+	newAssigneeID := uuid.New()
+	mmID := "mm-former"
+	ticket := mmTicket()
+	ticket.Assignee = &models.UserShort{ID: newAssigneeID, LastName: "Сидоров", FirstName: "Пётр"}
+	realmID := *ticket.RealmID
+
+	changesData, err := json.Marshal([]*models.FieldChange{
+		{Tag: models.ActionStatusChanged, OldVal: "open", NewVal: "in_progress"},
+		{Tag: models.ActionAssignChanged, OldVal: formerAssigneeID.String(), NewVal: newAssigneeID.String()},
+	})
+	assert.NoError(t, err)
+	data, err := json.Marshal(map[string]any{
+		"ticket_id": ticket.ID.String(),
+		"title":     ticket.Title,
+		"changes":   string(changesData),
+	})
+	assert.NoError(t, err)
+	dto := &models.CreateNotificationDTO{
+		Type:  string(models.NotificationTicketUpdated),
+		Title: "Задача обновлена",
+		Body:  "Тестовая заявка",
+		Data:  data,
+	}
+
+	mockMMRepo.On("GetByRealm", mock.Anything, realmID).Return(&models.RealmMattermost{RealmID: realmID, BotToken: "bt", BotUserID: "bb", IsActive: true}, nil)
+	mockUsers.On("GetByID", mock.Anything, formerAssigneeID).Return(&models.UserData{ID: formerAssigneeID, MattermostID: &mmID}, nil)
+	mockUsers.On("GetByID", mock.Anything, newAssigneeID).Return(&models.UserData{ID: newAssigneeID, LastName: "Сидоров", FirstName: "Пётр", Username: "sidorov"}, nil)
+
+	var sent string
+	mockSender.On("Send", "bt", "bb", mmID, mock.Anything).Run(func(args mock.Arguments) {
+		sent = args.String(3)
+	}).Return(nil).Once()
+
+	delivered, err := svc.Notify(context.Background(), formerAssigneeID, dto, ticket)
+	assert.NoError(t, err)
+	assert.True(t, delivered)
+	assert.Contains(t, sent, "Сидоров Пётр забрал(а) в работу вашу задачу «№12 Тестовая заявка».")
+	assert.NotContains(t, sent, "**Задача №12 обновлена")
+	assert.Contains(t, sent, "[Открыть](/plug/issuetrack/ticket/"+ticket.ID.String()+")")
+	mockSender.AssertExpectations(t)
+}
+
+func TestMattermostNotifier_UpdatedDM_ReassignedFromFormerAssignee_WithoutTake(t *testing.T) {
+	mockMMRepo, mockUsers, mockSender, svc := mattermostNotifierServiceFixtures()
+
+	formerAssigneeID := uuid.New()
+	newAssigneeID := uuid.New()
+	mmID := "mm-former2"
+	ticket := mmTicket()
+	ticket.Assignee = &models.UserShort{ID: newAssigneeID, LastName: "Иванов", FirstName: "Иван"}
+	realmID := *ticket.RealmID
+
+	changesData, err := json.Marshal([]*models.FieldChange{
+		{Tag: models.ActionAssignChanged, OldVal: formerAssigneeID.String(), NewVal: newAssigneeID.String()},
+	})
+	assert.NoError(t, err)
+	data, err := json.Marshal(map[string]any{
+		"ticket_id": ticket.ID.String(),
+		"title":     ticket.Title,
+		"changes":   string(changesData),
+	})
+	assert.NoError(t, err)
+	dto := &models.CreateNotificationDTO{
+		Type:  string(models.NotificationTicketUpdated),
+		Title: "Задача обновлена",
+		Body:  "Тестовая заявка",
+		Data:  data,
+	}
+
+	mockMMRepo.On("GetByRealm", mock.Anything, realmID).Return(&models.RealmMattermost{RealmID: realmID, BotToken: "bt", BotUserID: "bb", IsActive: true}, nil)
+	mockUsers.On("GetByID", mock.Anything, formerAssigneeID).Return(&models.UserData{ID: formerAssigneeID, MattermostID: &mmID}, nil)
+	mockUsers.On("GetByID", mock.Anything, newAssigneeID).Return(&models.UserData{ID: newAssigneeID, LastName: "Иванов", FirstName: "Иван", Username: "ivanov"}, nil)
+
+	var sent string
+	mockSender.On("Send", "bt", "bb", mmID, mock.Anything).Run(func(args mock.Arguments) {
+		sent = args.String(3)
+	}).Return(nil).Once()
+
+	delivered, err := svc.Notify(context.Background(), formerAssigneeID, dto, ticket)
+	assert.NoError(t, err)
+	assert.True(t, delivered)
+	assert.Contains(t, sent, "Иванов Иван стал(а) исполнителем по вашей задаче «№12 Тестовая заявка».")
+	assert.NotContains(t, sent, "забрал(а) в работу")
+	mockSender.AssertExpectations(t)
+}
+
 func TestMattermostNotifier_SendsUpdatedDMWithChanges(t *testing.T) {
 	mockMMRepo, mockUsers, mockSender, svc := mattermostNotifierServiceFixtures()
 

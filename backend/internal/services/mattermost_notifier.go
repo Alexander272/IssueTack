@@ -180,6 +180,13 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 		}
 	}
 
+	// Бывшему исполнителю при переназначении — персональное сообщение вместо общей сводки.
+	if notif.Type == string(models.NotificationTicketUpdated) {
+		if text, ok := n.reassignedFromMeText(ctx, user, ticket, notif, number, title); ok {
+			return text + links
+		}
+	}
+
 	if action != "" {
 		// «Задача №12 обновлена: title» — действие идёт после номера. У событий
 		// дубля фраза самодостаточна (например, «Заявка №12 больше не дубль
@@ -315,6 +322,70 @@ func (n *mattermostNotifier) resolveUserName(ctx context.Context, id uuid.UUID) 
 		return u.Username
 	}
 	return name
+}
+
+// reassignedFromMeText возвращает персональное уведомление для получателя,
+// который был исполнителем и перестал им быть (ActionAssignChanged, OldVal == user).
+// Для "взял в работу" (статус переведён в in_progress) текст акцентирует на взятии
+// в работу, для обычного переназначения — нейтральный. Для остальных получателей
+// (в т.ч. нового исполнителя) ok=false — они получают стандартную сводку.
+func (n *mattermostNotifier) reassignedFromMeText(ctx context.Context, user *models.UserData, ticket *models.Ticket, notif *models.CreateNotificationDTO, number, title string) (string, bool) {
+	if user == nil || len(notif.Data) == 0 {
+		return "", false
+	}
+	var payload struct {
+		Changes string `json:"changes"`
+	}
+	if err := json.Unmarshal(notif.Data, &payload); err != nil || payload.Changes == "" {
+		return "", false
+	}
+	var changes []*models.FieldChange
+	if err := json.Unmarshal([]byte(payload.Changes), &changes); err != nil {
+		return "", false
+	}
+
+	var reassigned *models.FieldChange
+	statusToInProgress := false
+	for _, ch := range changes {
+		if ch == nil {
+			continue
+		}
+		switch ch.Tag {
+		case models.ActionAssignChanged:
+			if ch.OldVal == user.ID.String() && ch.NewVal != "" && ch.NewVal != "none" && ch.NewVal != ch.OldVal {
+				reassigned = ch
+			}
+		case models.ActionStatusChanged:
+			if ch.NewVal == string(models.StatusInProgress) {
+				statusToInProgress = true
+			}
+		}
+	}
+	if reassigned == nil {
+		return "", false
+	}
+
+	newAssigneeID, err := uuid.Parse(reassigned.NewVal)
+	if err != nil {
+		return "", false
+	}
+	actorName := n.resolveUserName(ctx, newAssigneeID)
+	if actorName == "" && ticket != nil && ticket.Assignee != nil && ticket.Assignee.ID == newAssigneeID {
+		actorName = userShortLabel(ticket.Assignee)
+	}
+	if actorName == "" {
+		actorName = "Другой исполнитель"
+	}
+
+	ticketRef := title
+	if n := strings.TrimSpace(number); n != "" {
+		ticketRef = n + " " + title
+	}
+
+	if statusToInProgress {
+		return fmt.Sprintf("%s забрал(а) в работу вашу задачу «%s».", actorName, ticketRef), true
+	}
+	return fmt.Sprintf("%s стал(а) исполнителем по вашей задаче «%s».", actorName, ticketRef), true
 }
 
 // commentBlock извлекает из data.comment текст и автора комментария и собирает
