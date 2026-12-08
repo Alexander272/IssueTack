@@ -1,4 +1,4 @@
-package services
+package authz
 
 import (
 	"context"
@@ -7,17 +7,18 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/google/uuid"
 )
 
 // UserRealmService управляет привязками пользователей к realm'ам и их ролям в них.
 type UserRealmService struct {
 	repo      repository.UserRealms
-	txManager TransactionManager
+	txManager txmanager.Manager
 }
 
 // NewUserRealmService создаёт сервис привязок пользователей к realm'ам.
-func NewUserRealmService(repo repository.UserRealms, txManager TransactionManager) *UserRealmService {
+func NewUserRealmService(repo repository.UserRealms, txManager txmanager.Manager) *UserRealmService {
 	return &UserRealmService{
 		repo:      repo,
 		txManager: txManager,

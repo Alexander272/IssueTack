@@ -1,4 +1,4 @@
-package services
+package authz
 
 import (
 	"context"
@@ -7,16 +7,17 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 )
 
 // RealmService управляет realm'ами (пространствами).
 type RealmService struct {
 	repo      repository.Realms
-	txManager TransactionManager
+	txManager txmanager.Manager
 }
 
 // NewRealmService создаёт сервис управления realm'ами.
-func NewRealmService(repo repository.Realms, txManager TransactionManager) *RealmService {
+func NewRealmService(repo repository.Realms, txManager txmanager.Manager) *RealmService {
 	return &RealmService{
 		repo:      repo,
 		txManager: txManager,

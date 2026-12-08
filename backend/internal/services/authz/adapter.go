@@ -1,4 +1,4 @@
-package services
+package authz
 
 import (
 	"context"
@@ -13,14 +13,14 @@ type adapterService struct {
 	ctx           context.Context
 	perms         Permissions
 	roleHierarchy RoleHierarchy
-	users         Users
+	users         PolicyUsers
 }
 
 // AdapterDeps содержит зависимости для создания Casbin-адаптера.
 type AdapterDeps struct {
 	Permissions   Permissions
 	RoleHierarchy RoleHierarchy
-	Users         Users
+	Users         PolicyUsers
 	Ctx           context.Context
 }
 

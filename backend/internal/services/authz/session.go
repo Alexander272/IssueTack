@@ -1,4 +1,4 @@
-package services
+package authz
 
 import (
 	"context"
@@ -13,16 +13,16 @@ import (
 // SessionService управляет сессиями пользователей: вход, выход, обновление токенов и получение прав.
 type SessionService struct {
 	keycloak  *auth.KeycloakClient
-	userRealm UserRealms
-	user      Users
-	groups    Groups
+	userRealm SessionUserRealms
+	user      SessionUsers
+	groups    SessionGroups
 	policies  AccessPolicies
-	access    TicketAccessChecker
+	access    SupervisorChecker
 	cache     SessionCacher
 }
 
 // NewSessionService создаёт сервис сессий с заданными зависимостями.
-func NewSessionService(keycloak *auth.KeycloakClient, policies AccessPolicies, userRealm UserRealms, user Users, groups Groups, access TicketAccessChecker, cache SessionCacher) *SessionService {
+func NewSessionService(keycloak *auth.KeycloakClient, policies AccessPolicies, userRealm SessionUserRealms, user SessionUsers, groups SessionGroups, access SupervisorChecker, cache SessionCacher) *SessionService {
 	return &SessionService{
 		keycloak:  keycloak,
 		policies:  policies,

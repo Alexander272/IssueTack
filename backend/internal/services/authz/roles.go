@@ -1,4 +1,4 @@
-package services
+package authz
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/goccy/go-json"
@@ -39,7 +40,7 @@ type RoleService struct {
 	hierarchy RoleHierarchy
 	perms     Permissions
 	eventBus  *events.PolicyEventManager
-	tm        TransactionManager
+	tm        txmanager.Manager
 }
 
 // RoleDeps содержит зависимости для создания сервиса ролей.
@@ -49,7 +50,7 @@ type RoleDeps struct {
 	Hierarchy   RoleHierarchy
 	Permissions Permissions
 	EventBus    *events.PolicyEventManager
-	TM          TransactionManager
+	TM          txmanager.Manager
 }
 
 // NewRolesService создаёт сервис управления ролями.

@@ -38,8 +38,10 @@ func TestNewServices_WiresDependencies(t *testing.T) {
 		Conf: conf,
 		Repo: repository.NewRepository(pool, nil, conf.Auth),
 	})
-	// Casbin-сервис держит горутину прослушивания событий политик.
-	t.Cleanup(func() { svc.AccessPolicies.(*accessPoliciesService).Close() })
+	// Casbin-сервис держит горутину прослушивания событий политик. Тип конкретного
+	// сервиса живёт теперь в authz и не экспортирован, поэтому закрываем через
+	// минимальный интерфейс.
+	t.Cleanup(func() { svc.AccessPolicies.(interface{ Close() }).Close() })
 
 	tickets := svc.Tickets.(*TicketService)
 	periodic := svc.EquipmentPeriodicTasks

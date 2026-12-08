@@ -7,6 +7,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/pkg/auth"
@@ -71,14 +72,14 @@ func NewServices(deps *Deps) *Services {
 
 	// --- Кластер доступа и аутентификации -------------------------------
 	audit := NewAuditLogService(deps.Repo.AuditLogs, transaction)
-	realms := NewRealmService(deps.Repo.Realms, transaction)
+	realms := authz.NewRealmService(deps.Repo.Realms, transaction)
 
-	perms, err := NewPermissionService(deps.Repo.Permissions, transaction, updatePolicyEvent)
+	perms, err := authz.NewPermissionService(deps.Repo.Permissions, transaction, updatePolicyEvent)
 	if err != nil {
 		log.Fatalf("failed to initialize permission service: %s", err.Error())
 	}
-	rolesHierarchy := NewRoleHierarchyService(deps.Repo.RoleHierarchy)
-	roles := NewRolesService(&RoleDeps{
+	rolesHierarchy := authz.NewRoleHierarchyService(deps.Repo.RoleHierarchy)
+	roles := authz.NewRolesService(&authz.RoleDeps{
 		Repo:        deps.Repo.Roles,
 		Realms:      deps.Repo.Realms,
 		Hierarchy:   rolesHierarchy,
@@ -86,7 +87,7 @@ func NewServices(deps *Deps) *Services {
 		EventBus:    updatePolicyEvent,
 		TM:          transaction,
 	})
-	userRealms := NewUserRealmService(deps.Repo.UserRealms, transaction)
+	userRealms := authz.NewUserRealmService(deps.Repo.UserRealms, transaction)
 	users := NewUserService(&UsersDeps{
 		Repo:      deps.Repo.Users,
 		Tickets:   deps.Repo.Tickets,
@@ -96,14 +97,14 @@ func NewServices(deps *Deps) *Services {
 		EventBus:  updatePolicyEvent,
 	})
 
-	cacheSvc := NewSessionCacheService(deps.Repo.SessionCache)
-	adapter := NewAdapter(&AdapterDeps{
+	cacheSvc := authz.NewSessionCacheService(deps.Repo.SessionCache)
+	adapter := authz.NewAdapter(&authz.AdapterDeps{
 		Users:         users,
 		RoleHierarchy: rolesHierarchy,
 		Permissions:   perms,
 		Ctx:           deps.Ctx,
 	})
-	policies := NewAccessPoliciesService(&PoliciesDeps{
+	policies := authz.NewAccessPoliciesService(&authz.PoliciesDeps{
 		Conf:     deps.Conf.Casbin,
 		Adapter:  adapter,
 		EventBus: updatePolicyEvent,
@@ -118,7 +119,7 @@ func NewServices(deps *Deps) *Services {
 	// все проверки прав (включая realm-supervisor и «управление») идут через него.
 	access := NewTicketAccessService(deps.Repo.Tickets, groups, policies)
 
-	session := NewSessionService(deps.Keycloak, policies, userRealms, users, groups, access, cacheSvc)
+	session := authz.NewSessionService(deps.Keycloak, policies, userRealms, users, groups, access, cacheSvc)
 
 	categoryVisibility := NewCategoryVisibility(access, groups)
 	categoryModifiers := NewCategoryModifierService(deps.Repo.CategoryModifiers, deps.Repo.Categories)

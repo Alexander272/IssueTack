@@ -1,4 +1,4 @@
-package services
+package authz
 
 import (
 	"cmp"
@@ -11,18 +11,19 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/google/uuid"
 )
 
 // PermissionService управляет правами (permissions): их синхронизацией, получением и назначением ролям.
 type PermissionService struct {
 	repo     repository.Permissions
-	tm       TransactionManager
+	tm       txmanager.Manager
 	eventBus *events.PolicyEventManager
 }
 
 // NewPermissionService создаёт сервис прав и выполняет первичную синхронизацию справочника прав.
-func NewPermissionService(repo repository.Permissions, tm TransactionManager, eventBus *events.PolicyEventManager) (*PermissionService, error) {
+func NewPermissionService(repo repository.Permissions, tm txmanager.Manager, eventBus *events.PolicyEventManager) (*PermissionService, error) {
 	s := &PermissionService{
 		repo:     repo,
 		tm:       tm,
