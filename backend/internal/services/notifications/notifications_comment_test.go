@@ -1,4 +1,4 @@
-package services
+package notifications
 
 import (
 	"context"
@@ -22,11 +22,11 @@ func TestNotificationService_TicketCommented_NotSelf(t *testing.T) {
 	mockNotifier.On("Name").Return("mock").Maybe()
 
 	svc := &NotificationService{
-		repo:          mockRepo,
-		subscriptions: mockSubs,
-		userRealms:    mockUserRealms,
-		txManager:     &mocks.MockTransactionManager{},
-		channels:      []Notifier{mockNotifier},
+		repo:             mockRepo,
+		subscriptions:    mockSubs,
+		realmSupervisors: mockUserRealms,
+		txManager:        &mocks.MockTransactionManager{},
+		channels:         []Notifier{mockNotifier},
 	}
 
 	ticketID := uuid.New()
@@ -61,10 +61,10 @@ func TestNotificationService_TicketCommented_SelfIsAssignee(t *testing.T) {
 	mockSubs.On("GetByTicket", mock.Anything, mock.Anything).Return([]uuid.UUID{}, nil).Maybe()
 
 	svc := &NotificationService{
-		repo:          mockRepo,
-		subscriptions: mockSubs,
-		userRealms:    mockUserRealms,
-		txManager:     &mocks.MockTransactionManager{},
+		repo:             mockRepo,
+		subscriptions:    mockSubs,
+		realmSupervisors: mockUserRealms,
+		txManager:        &mocks.MockTransactionManager{},
 	}
 
 	ticketID := uuid.New()

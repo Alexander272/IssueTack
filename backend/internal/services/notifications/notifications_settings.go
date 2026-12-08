@@ -1,4 +1,4 @@
-package services
+package notifications
 
 import (
 	"context"
@@ -104,7 +104,7 @@ func (s *NotificationService) autoSubscribeOnCreate(ctx context.Context, ticket 
 	candidates := make(map[uuid.UUID]struct{})
 
 	if ticket.RealmID != nil {
-		supervisors, err := s.userRealms.GetRealmSupervisors(ctx, *ticket.RealmID)
+		supervisors, err := s.realmSupervisors.GetRealmSupervisors(ctx, *ticket.RealmID)
 		if err != nil {
 			return nil, err
 		}

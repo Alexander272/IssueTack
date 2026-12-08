@@ -2,12 +2,13 @@ package services
 
 import (
 	"context"
-	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"log"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/pkg/auth"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 )
@@ -127,7 +128,7 @@ func NewServices(deps *Deps) *Services {
 	logs := NewActivityLogService(deps.Repo.ActivityLog, transaction)
 	subtasks := NewSubtaskService(deps.Repo.Subtasks, logs, users, access)
 	statistics := NewStatisticsService(deps.Repo.Statistics, groups, access)
-	subscriptionOps := NewTicketSubscriptionOpsService(deps.Repo.TicketSubscriptions)
+	subscriptionOps := notifications.NewTicketSubscriptionOpsService(deps.Repo.TicketSubscriptions)
 	calendarSvc := calendar.NewWorkCalendar(&calendar.WorkCalendarDeps{
 		Repo:           deps.Repo.Calendar,
 		Conf:           deps.Conf.Calendar,
@@ -144,13 +145,13 @@ func NewServices(deps *Deps) *Services {
 		BaseURL:   deps.Conf.Http.BaseURL,
 	})
 	notifChan := NewMattermostNotifier(deps.Repo.Mattermost, users, mmMost, policies, deps.Conf.Http.BaseURL)
-	notifications := NewNotificationService(&NotificationDeps{
-		Repo:          deps.Repo.Notifications,
-		Subscriptions: subscriptionOps,
-		UserRealms:    userRealms,
-		Groups:        groups,
-		TxManager:     transaction,
-		Channels:      []Notifier{notifChan},
+	notificationsSvc := notifications.NewNotificationService(&notifications.NotificationDeps{
+		Repo:             deps.Repo.Notifications,
+		Subscriptions:    subscriptionOps,
+		RealmSupervisors: userRealms,
+		Groups:           groups,
+		TxManager:        transaction,
+		Channels:         []notifications.Notifier{notifChan},
 	})
 	attachments := NewAttachmentService(deps.Repo.Attachments, &deps.Conf.FileServer, access, subtasks)
 	checklists := NewChecklistService(deps.Repo.Checklists, subtasks, policies)
@@ -164,7 +165,7 @@ func NewServices(deps *Deps) *Services {
 		Logs:            logs,
 		Subtasks:        subtasks,
 		Attachments:     attachments,
-		Notifications:   notifications,
+		Notifications:   notificationsSvc,
 		Groups:          groups,
 		Categories:      categories,
 		Modifiers:       categoryModifiers,
@@ -224,7 +225,7 @@ func NewServices(deps *Deps) *Services {
 	// и позднее связывание не требуется.
 	favorites := NewTicketFavoritesService(deps.Repo.TicketFavorites, tickets, access)
 
-	comments := NewCommentService(deps.Repo.Comments, access, tickets, users, deps.Repo.Mattermost, mmMost, notifications, transaction, attachments)
+	comments := NewCommentService(deps.Repo.Comments, access, tickets, users, deps.Repo.Mattermost, mmMost, notificationsSvc, transaction, attachments)
 
 	// --- Кластер интеграций ---------------------------------------------
 	audit.StartListening(deps.Ctx, updatePolicyEvent)
@@ -253,7 +254,7 @@ func NewServices(deps *Deps) *Services {
 	// работает через тот же фасад, что и ручная кнопка/команда.
 	scheduler := NewSchedulerService(&SchedulerDeps{
 		Tickets:                  tickets,
-		Notifications:            notifications,
+		Notifications:            notificationsSvc,
 		Favorites:                favorites,
 		EquipmentReturns:         deps.Repo.Equipment,
 		EquipmentServiceLifeRepo: deps.Repo.Equipment,
@@ -291,7 +292,7 @@ func NewServices(deps *Deps) *Services {
 		Attachments:             attachments,
 		Checklists:              checklists,
 		Comments:                comments,
-		Notifications:           notifications,
+		Notifications:           notificationsSvc,
 		TicketFavorites:         favorites,
 		ActivityLog:             logs,
 		UserRealms:              userRealms,

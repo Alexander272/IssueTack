@@ -1,4 +1,4 @@
-package services
+package notifications
 
 import (
 	"context"
@@ -52,12 +52,12 @@ func notificationServiceFixtures(subs ...notificationFixtureSubs) (*mocks.MockNo
 	mockNotifier.On("Name").Return("mock").Maybe()
 
 	svc := &NotificationService{
-		repo:          mockRepo,
-		subscriptions: mockSubs,
-		userRealms:    mockUserRealms,
-		groups:        mockGroups,
-		txManager:     &mocks.MockTransactionManager{},
-		channels:      []Notifier{mockNotifier},
+		repo:             mockRepo,
+		subscriptions:    mockSubs,
+		realmSupervisors: mockUserRealms,
+		groups:           mockGroups,
+		txManager:        &mocks.MockTransactionManager{},
+		channels:         []Notifier{mockNotifier},
 	}
 	return mockRepo, mockNotifier, svc
 }
@@ -196,12 +196,12 @@ func TestNotificationService_TicketCreated_DedupSupervisorResponsibleManager(t *
 	expectDeliverAndPersist(mockRepo, mockNotifier, x, assigneeID)
 
 	svc := &NotificationService{
-		repo:          mockRepo,
-		subscriptions: mockSubs,
-		userRealms:    mockUserRealms,
-		groups:        mockGroups,
-		txManager:     &mocks.MockTransactionManager{},
-		channels:      []Notifier{mockNotifier},
+		repo:             mockRepo,
+		subscriptions:    mockSubs,
+		realmSupervisors: mockUserRealms,
+		groups:           mockGroups,
+		txManager:        &mocks.MockTransactionManager{},
+		channels:         []Notifier{mockNotifier},
 	}
 
 	err := svc.TicketCreated(context.Background(), ticket, uuid.New())
@@ -244,12 +244,12 @@ func TestNotificationService_TicketUpdated_DedupAssigneeManagerSubscriber(t *tes
 	expectDeliverAndPersist(mockRepo, mockNotifier, x)
 
 	svc := &NotificationService{
-		repo:          mockRepo,
-		subscriptions: mockSubs,
-		userRealms:    mockUserRealms,
-		groups:        mockGroups,
-		txManager:     &mocks.MockTransactionManager{},
-		channels:      []Notifier{mockNotifier},
+		repo:             mockRepo,
+		subscriptions:    mockSubs,
+		realmSupervisors: mockUserRealms,
+		groups:           mockGroups,
+		txManager:        &mocks.MockTransactionManager{},
+		channels:         []Notifier{mockNotifier},
 	}
 
 	err := svc.TicketUpdated(context.Background(), ticket, actorID, changes)
