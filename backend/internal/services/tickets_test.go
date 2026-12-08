@@ -9,6 +9,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -479,8 +480,8 @@ func TestTicketService_Create_CategoryDefaultDueDays(t *testing.T) {
 	after := time.Now()
 	require.NoError(t, err)
 	require.NotNil(t, dto.DueDate)
-	expectedA := addWorkingDaysMonFri(before, days, time.Local)
-	expectedB := addWorkingDaysMonFri(after, days, time.Local)
+	expectedA := calendar.AddWorkingDaysMonFri(before, days, time.Local)
+	expectedB := calendar.AddWorkingDaysMonFri(after, days, time.Local)
 	assert.True(t, dto.DueDate.Equal(expectedA) || dto.DueDate.Equal(expectedB),
 		"due=%v expected %v or %v", *dto.DueDate, expectedA, expectedB)
 }
@@ -528,8 +529,8 @@ func TestTicketService_Create_CategoryDefaultDueDays_NotManager(t *testing.T) {
 	after := time.Now()
 	require.NoError(t, err)
 	require.NotNil(t, dto.DueDate)
-	expectedA := addWorkingDaysMonFri(before, days, time.Local)
-	expectedB := addWorkingDaysMonFri(after, days, time.Local)
+	expectedA := calendar.AddWorkingDaysMonFri(before, days, time.Local)
+	expectedB := calendar.AddWorkingDaysMonFri(after, days, time.Local)
 	assert.True(t, dto.DueDate.Equal(expectedA) || dto.DueDate.Equal(expectedB),
 		"due=%v expected %v or %v", *dto.DueDate, expectedA, expectedB)
 }
@@ -732,8 +733,8 @@ func TestTicketService_Create_CategoryDefaultDueDays_Executor(t *testing.T) {
 	after := time.Now()
 	require.NoError(t, err)
 	require.NotNil(t, dto.DueDate)
-	expectedA := addWorkingDaysMonFri(before, days, time.Local)
-	expectedB := addWorkingDaysMonFri(after, days, time.Local)
+	expectedA := calendar.AddWorkingDaysMonFri(before, days, time.Local)
+	expectedB := calendar.AddWorkingDaysMonFri(after, days, time.Local)
 	assert.True(t, dto.DueDate.Equal(expectedA) || dto.DueDate.Equal(expectedB),
 		"due=%v expected %v or %v", *dto.DueDate, expectedA, expectedB)
 }

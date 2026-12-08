@@ -7,6 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -44,7 +45,7 @@ func TestEquipmentConstructors_SetDependencies(t *testing.T) {
 	locations := newFakeSiteLocations()
 	categories := &fakeCategoriesSvc{}
 	users := new(mocks.MockUserService)
-	workingHours := newWorkingHours(config.WorkingHoursConfig{Start: "08:00", End: "18:00", Timezone: "UTC"})
+	workingHours := calendar.NewWorkingHours(config.WorkingHoursConfig{Start: "08:00", End: "18:00", Timezone: "UTC"})
 
 	periodic := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
 		Repo:         repo,

@@ -1,4 +1,4 @@
-package services
+package calendar
 
 import (
 	"context"
@@ -102,21 +102,21 @@ func TestAddWorkingDaysMonFri(t *testing.T) {
 
 	// Friday 2026-11-20 10:00 MSK, 1 working day -> Monday 2026-11-23 end of day (weekend skipped)
 	base := time.Date(2026, 11, 20, 10, 0, 0, 0, loc) // Friday
-	got := addWorkingDaysMonFri(base, 1, loc)
+	got := AddWorkingDaysMonFri(base, 1, loc)
 	assert.Equal(t, endOfDay(time.Date(2026, 11, 23, 0, 0, 0, 0, loc), loc), got)
 
 	// Base on Saturday (non-working) is still just a reference point: 1st working day is Monday.
 	base = time.Date(2026, 11, 21, 12, 0, 0, 0, loc) // Saturday
-	got = addWorkingDaysMonFri(base, 1, loc)
+	got = AddWorkingDaysMonFri(base, 1, loc)
 	assert.Equal(t, endOfDay(time.Date(2026, 11, 23, 0, 0, 0, 0, loc), loc), got)
 
 	// Base on a working day is excluded: Monday + 1 working day -> Tuesday.
 	base = time.Date(2026, 11, 23, 9, 0, 0, 0, loc) // Monday
-	got = addWorkingDaysMonFri(base, 1, loc)
+	got = AddWorkingDaysMonFri(base, 1, loc)
 	assert.Equal(t, endOfDay(time.Date(2026, 11, 24, 0, 0, 0, 0, loc), loc), got)
 
 	// days <= 0 returns base unchanged
-	assert.Equal(t, base, addWorkingDaysMonFri(base, 0, loc))
+	assert.Equal(t, base, AddWorkingDaysMonFri(base, 0, loc))
 }
 
 func TestWorkCalendar_AddWorkingDays_WithExceptions(t *testing.T) {

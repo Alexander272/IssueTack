@@ -1,4 +1,4 @@
-package services
+package calendar
 
 import (
 	"context"
@@ -66,7 +66,7 @@ type dateKey struct {
 	d int
 }
 
-func NewWorkCalendar(deps *WorkCalendarDeps) *workCalendar {
+func NewWorkCalendar(deps *WorkCalendarDeps) WorkCalendar {
 	loc, locName := resolveCalendarLocation(deps.Conf.Timezone, deps.WorkingHoursTZ)
 
 	client := deps.Client
@@ -193,7 +193,7 @@ func (c *workCalendar) Ensure(ctx context.Context) error {
 	if !c.holidaysEnabled() {
 		return nil
 	}
-	if err := c.Load(ctx); err != nil {
+	if err := c.load(ctx); err != nil {
 		return err
 	}
 
@@ -206,7 +206,7 @@ func (c *workCalendar) Ensure(ctx context.Context) error {
 	return c.Sync(ctx, missing...)
 }
 
-func (c *workCalendar) Load(ctx context.Context) error {
+func (c *workCalendar) load(ctx context.Context) error {
 	now := time.Now().In(c.loc)
 	years := []int{now.Year() - 1, now.Year(), now.Year() + 1}
 	days, err := c.repo.GetByYears(ctx, years)
@@ -395,10 +395,10 @@ func parseXMLDay(d xmlDay, year int, sourceDate *time.Time) (models.CalendarDay,
 	}, true
 }
 
-// addWorkingDaysMonFri возвращает конец N-го рабочего дня после base по правилу Mon–Fri
+// AddWorkingDaysMonFri возвращает конец N-го рабочего дня после base по правилу Mon–Fri
 // (без праздников) в указанной таймзоне. Используется как фолбэк, когда сервис
 // производственного календаря не внедрён (например, в части тестов).
-func addWorkingDaysMonFri(base time.Time, days int, loc *time.Location) time.Time {
+func AddWorkingDaysMonFri(base time.Time, days int, loc *time.Location) time.Time {
 	if days <= 0 {
 		return base
 	}

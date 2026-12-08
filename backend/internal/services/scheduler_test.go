@@ -7,6 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -176,9 +177,8 @@ func TestSchedulerService_Start_WorkingHours(t *testing.T) {
 		},
 	})
 	assert.NoError(t, err)
-	assert.True(t, svc.workingHours.enabled)
-	assert.Equal(t, 8*time.Hour, svc.workingHours.start)
-	assert.Equal(t, 18*time.Hour, svc.workingHours.end)
+	assert.True(t, svc.workingHours.Enabled())
+	assert.Equal(t, "08:00-18:00 mon (UTC)", svc.workingHours.String())
 	assert.Len(t, svc.cron.Jobs(), 1)
 	assert.NoError(t, svc.Stop())
 }
@@ -190,10 +190,10 @@ func TestSchedulerService_Start_WorkingHours(t *testing.T) {
 // списка, результат не зависит от часа запуска теста.
 func TestSchedulerService_Jobs_SkippedOutsideWorkingHours(t *testing.T) {
 	tomorrow := time.Weekday((int(time.Now().Weekday()) + 1) % 7)
-	window := newWorkingHours(config.WorkingHoursConfig{
-		Start: "08:00", End: "18:00", Days: []string{weekdayNames[tomorrow]},
+	window := calendar.NewWorkingHours(config.WorkingHoursConfig{
+		Start: "08:00", End: "18:00", Days: []string{tomorrow.String()[:3]},
 	})
-	assert.False(t, window.allows(time.Now()), "окно должно быть вне сегодняшнего дня")
+	assert.False(t, window.Allows(time.Now()), "окно должно быть вне сегодняшнего дня")
 
 	t.Run("priority reminder", func(t *testing.T) {
 		mockNotifications := new(mocks.MockNotificationService)

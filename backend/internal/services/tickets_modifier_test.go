@@ -7,6 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -75,7 +76,7 @@ func TestTicketModifier_ApplyValues_InheritCategory(t *testing.T) {
 	}))
 	assert.Equal(t, models.PriorityHigh, dto.Priority)
 	require.NotNil(t, dto.DueDate)
-	assert.Equal(t, addWorkingDaysMonFri(base, days, time.Local), *dto.DueDate)
+	assert.Equal(t, calendar.AddWorkingDaysMonFri(base, days, time.Local), *dto.DueDate)
 	assert.True(t, dto.HasField("priority"))
 	assert.True(t, dto.HasField("dueDate"))
 }
@@ -130,7 +131,7 @@ func TestTicketModifier_DueDateFromCreatedAt(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, result.Applied)
 			require.NotNil(t, dto.DueDate)
-			assert.Equal(t, addWorkingDaysMonFri(created, days, time.Local), *dto.DueDate,
+			assert.Equal(t, calendar.AddWorkingDaysMonFri(created, days, time.Local), *dto.DueDate,
 				"срок считается от даты создания заявки (рабочие дни, конец дня)")
 			assert.True(t, dto.DueDate.Before(time.Now().UTC()),
 				"срок не должен считаться от момента смены подкатегории")
@@ -271,8 +272,8 @@ func TestTicketModifier_PrepareCreate(t *testing.T) {
 			assert.Equal(t, tc.wantPriority, dto.Priority)
 			if tc.wantDue == nil {
 				require.NotNil(t, dto.DueDate)
-				expectedA := addWorkingDaysMonFri(before, days, time.Local)
-				expectedB := addWorkingDaysMonFri(after, days, time.Local)
+				expectedA := calendar.AddWorkingDaysMonFri(before, days, time.Local)
+				expectedB := calendar.AddWorkingDaysMonFri(after, days, time.Local)
 				assert.True(t, dto.DueDate.Equal(expectedA) || dto.DueDate.Equal(expectedB),
 					"due=%v expected %v or %v", *dto.DueDate, expectedA, expectedB)
 			} else {
@@ -412,8 +413,8 @@ func TestTicketModifier_PrepareUpdate_ChangeRules(t *testing.T) {
 			assert.Equal(t, tc.supervisor, result.MayOverride, "начальник области сохраняет право ручной правки полей")
 			assert.Equal(t, models.PriorityUrgent, dto.Priority)
 			require.NotNil(t, dto.DueDate)
-			expectedA := addWorkingDaysMonFri(before, days, time.Local)
-			expectedB := addWorkingDaysMonFri(after, days, time.Local)
+			expectedA := calendar.AddWorkingDaysMonFri(before, days, time.Local)
+			expectedB := calendar.AddWorkingDaysMonFri(after, days, time.Local)
 			assert.True(t, dto.DueDate.Equal(expectedA) || dto.DueDate.Equal(expectedB),
 				"due=%v expected %v or %v", *dto.DueDate, expectedA, expectedB)
 		})
@@ -539,8 +540,8 @@ func TestTicketService_Update_ModifierByNonCreatorAssignee(t *testing.T) {
 	after := time.Now()
 	assert.Equal(t, models.PriorityUrgent, dto.Priority, "приоритет подкатегории применён разово")
 	require.NotNil(t, dto.DueDate)
-	expectedA := addWorkingDaysMonFri(before, days, time.Local)
-	expectedB := addWorkingDaysMonFri(after, days, time.Local)
+	expectedA := calendar.AddWorkingDaysMonFri(before, days, time.Local)
+	expectedB := calendar.AddWorkingDaysMonFri(after, days, time.Local)
 	assert.True(t, dto.DueDate.Equal(expectedA) || dto.DueDate.Equal(expectedB),
 		"due=%v expected %v or %v", *dto.DueDate, expectedA, expectedB)
 }

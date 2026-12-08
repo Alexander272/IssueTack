@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -297,7 +298,7 @@ func applyModifierValues(in *modifierValuesInput) error {
 			if in.Calendar != nil {
 				dd = in.Calendar.AddWorkingDays(in.Base, days)
 			} else {
-				dd = addWorkingDaysMonFri(in.Base, days, time.Local)
+				dd = calendar.AddWorkingDaysMonFri(in.Base, days, time.Local)
 			}
 			dto.DueDate = &dd
 		} else {

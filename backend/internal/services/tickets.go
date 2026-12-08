@@ -9,6 +9,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/google/uuid"
 )
 
@@ -362,7 +363,7 @@ func (s *TicketService) addWorkingDays(base time.Time, days int) time.Time {
 	if s.calendar != nil {
 		return s.calendar.AddWorkingDays(base, days)
 	}
-	return addWorkingDaysMonFri(base, days, time.Local)
+	return calendar.AddWorkingDaysMonFri(base, days, time.Local)
 }
 
 // GetByID возвращает тикет по идентификатору с проверкой права чтения,

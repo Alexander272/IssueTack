@@ -1,4 +1,4 @@
-package services
+package calendar
 
 import (
 	"fmt"
@@ -14,7 +14,7 @@ import (
 // Ошибки конфигурации (битое время, start >= end, неизвестный пояс или день) не
 // должны останавливать рассылки — окно выключается или значение пропускается,
 // в лог уходит Error, приложение стартует как раньше.
-type workingHours struct {
+type WorkingHours struct {
 	enabled bool
 	start   time.Duration // от полуночи в поясе окна
 	end     time.Duration
@@ -25,10 +25,10 @@ type workingHours struct {
 // weekdayNames — английские сокращения дней недели, индекс = time.Weekday.
 var weekdayNames = [...]string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
 
-// newWorkingHours разбирает конфиг рабочего времени. Ошибки не возвращаются
+// NewWorkingHours разбирает конфиг рабочего времени. Ошибки не возвращаются
 // наружу: планировщику нужен всегда готовый гейт, а не повод не стартовать.
-func newWorkingHours(cfg config.WorkingHoursConfig) *workingHours {
-	wh := &workingHours{days: make(map[time.Weekday]struct{}, len(weekdayNames)), loc: time.Local}
+func NewWorkingHours(cfg config.WorkingHoursConfig) *WorkingHours {
+	wh := &WorkingHours{days: make(map[time.Weekday]struct{}, len(weekdayNames)), loc: time.Local}
 
 	if strings.TrimSpace(cfg.Start) == "" || strings.TrimSpace(cfg.End) == "" {
 		return wh
@@ -73,11 +73,16 @@ func newWorkingHours(cfg config.WorkingHoursConfig) *workingHours {
 	return wh
 }
 
-// allows сообщает, попадает ли момент в рабочее окно. Выключенное окно и nil
+// Enabled сообщает, включено ли ограничение рабочего времени.
+func (w *WorkingHours) Enabled() bool {
+	return w != nil && w.enabled
+}
+
+// Allows сообщает, попадает ли момент в рабочее окно. Выключенное окно и nil
 // получателя (джоба вызвана до Start) означают «можно всегда».
 // Проверка выполняется до дедупликации напоминаний: пропущенный прогон не должен
 // занимать слот в reminder_last_sent, иначе напоминание сдвинулось бы на пол интервала.
-func (w *workingHours) allows(now time.Time) bool {
+func (w *WorkingHours) Allows(now time.Time) bool {
 	if w == nil || !w.enabled {
 		return true
 	}
@@ -92,7 +97,7 @@ func (w *workingHours) allows(now time.Time) bool {
 }
 
 // String кратко описывает окно для стартового лога планировщика.
-func (w *workingHours) String() string {
+func (w *WorkingHours) String() string {
 	if w == nil || !w.enabled {
 		return "disabled"
 	}

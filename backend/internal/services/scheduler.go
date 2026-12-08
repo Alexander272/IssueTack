@@ -9,6 +9,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/go-co-op/gocron/v2"
 )
@@ -22,7 +23,7 @@ type SchedulerService struct {
 	favorites     TicketFavorites
 	// workingHours гейтит периодические рассылки по рабочему времени.
 	// Заполняется в Start; nil/выключенное окно — рассылка без ограничений.
-	workingHours *workingHours
+	workingHours *calendar.WorkingHours
 	// equipmentReturn — напоминание о сроке возврата оборудования. Отдельный
 	// сценарий (не связан с тикетами), поэтому своя зависимость: тикетный
 	// NotificationService сюда не подходит по форме (Notifier получает заявку).
@@ -68,7 +69,7 @@ type SchedulerDeps struct {
 	// WorkingHours — окно рабочего времени, общее с сервисом периодических
 	// задач оборудования. Создаётся в композиционном корне; nil в тестах —
 	// Start соберёт окно из переданного конфига.
-	WorkingHours *workingHours
+	WorkingHours *calendar.WorkingHours
 }
 
 // Scheduler описывает сервис планировщика фоновых заданий.
@@ -115,11 +116,11 @@ func NewSchedulerService(deps *SchedulerDeps) *SchedulerService {
 // workingHoursOrDefault возвращает окно рабочего времени, собранное композиционным
 // корнем (оно же передано сервису периодических задач), а если его нет — собирает
 // из конфига. Второй путь нужен тестам, которые создают планировщик без корня.
-func (s *SchedulerService) workingHoursOrDefault(conf *config.TicketConfig) *workingHours {
+func (s *SchedulerService) workingHoursOrDefault(conf *config.TicketConfig) *calendar.WorkingHours {
 	if s.workingHours != nil {
 		return s.workingHours
 	}
-	return newWorkingHours(conf.WorkingHours)
+	return calendar.NewWorkingHours(conf.WorkingHours)
 }
 
 // Start регистрирует фоновые задания и запускает планировщик.
@@ -127,7 +128,7 @@ func (s *SchedulerService) Start(conf *config.TicketConfig) error {
 	registered := false
 
 	s.workingHours = s.workingHoursOrDefault(conf)
-	if s.workingHours.enabled {
+	if s.workingHours.Enabled() {
 		logger.Info("working-hours window for periodic notifications: " + s.workingHours.String())
 	} else {
 		logger.Info("working-hours window disabled: periodic notifications run on every tick")
@@ -317,7 +318,7 @@ func (s *SchedulerService) autoCloseJob(ctx context.Context, delay time.Duration
 // notifyOverdueJob — фоновая задача cron: ищет активные тикеты с просроченным сроком и оповещает
 // о них заинтересованных пользователей (дедупликация выполняется в сервисе уведомлений).
 func (s *SchedulerService) notifyOverdueJob(ctx context.Context) {
-	if !s.workingHours.allows(time.Now()) {
+	if !s.workingHours.Allows(time.Now()) {
 		logger.Debug("overdue-notify skipped: outside working hours")
 		return
 	}
@@ -345,7 +346,7 @@ func (s *SchedulerService) notifyOverdueJob(ctx context.Context) {
 // исполнителем и оповещает исполнителя о приближении срока (дедупликация по порогам —
 // в сервисе уведомлений).
 func (s *SchedulerService) notifyDeadlineSoonJob(ctx context.Context) {
-	if !s.workingHours.allows(time.Now()) {
+	if !s.workingHours.Allows(time.Now()) {
 		logger.Debug("deadline-soon notify skipped: outside working hours")
 		return
 	}
@@ -396,7 +397,7 @@ func priorityReminderWindow(before time.Duration) string {
 }
 
 func (s *SchedulerService) notifyHighPriorityJob(ctx context.Context, interval, before time.Duration) {
-	if !s.workingHours.allows(time.Now()) {
+	if !s.workingHours.Allows(time.Now()) {
 		logger.Debug("high-priority-reminder skipped: outside working hours")
 		return
 	}
@@ -421,7 +422,7 @@ func (s *SchedulerService) notifyHighPriorityJob(ctx context.Context, interval, 
 }
 
 func (s *SchedulerService) notifyUrgentPriorityJob(ctx context.Context, interval, before time.Duration) {
-	if !s.workingHours.allows(time.Now()) {
+	if !s.workingHours.Allows(time.Now()) {
 		logger.Debug("urgent-priority-reminder skipped: outside working hours")
 		return
 	}
@@ -479,7 +480,7 @@ func (s *SchedulerService) equipmentPeriodicTasksJob(ctx context.Context) {
 // equipmentServiceLifeJob — фоновая задача cron: уведомляет о приближении окончания
 // срока эксплуатации и создаёт автоматические заявки по правилам service_life_expiring.
 func (s *SchedulerService) equipmentServiceLifeJob(ctx context.Context, notifyBefore time.Duration) {
-	if !s.workingHours.allows(time.Now()) {
+	if !s.workingHours.Allows(time.Now()) {
 		logger.Debug("equipment-service-life skipped: outside working hours")
 		return
 	}

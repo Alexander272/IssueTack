@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"log"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
@@ -48,7 +49,7 @@ type Services struct {
 	EquipmentPeriodicTasks  *EquipmentPeriodicTaskService
 	EquipmentOperationTasks *EquipmentOperationTaskService
 	// Интеграции
-	Calendar WorkCalendar
+	Calendar calendar.WorkCalendar
 	Scheduler
 	Mattermost
 }
@@ -127,14 +128,14 @@ func NewServices(deps *Deps) *Services {
 	subtasks := NewSubtaskService(deps.Repo.Subtasks, logs, users, access)
 	statistics := NewStatisticsService(deps.Repo.Statistics, groups, access)
 	subscriptionOps := NewTicketSubscriptionOpsService(deps.Repo.TicketSubscriptions)
-	calendar := NewWorkCalendar(&WorkCalendarDeps{
+	calendarSvc := calendar.NewWorkCalendar(&calendar.WorkCalendarDeps{
 		Repo:           deps.Repo.Calendar,
 		Conf:           deps.Conf.Calendar,
 		WorkingHoursTZ: deps.Conf.Tickets.WorkingHours.Timezone,
 	})
 	// Окно рабочего времени общее у планировщика и периодических задач оборудования;
 	// собирается один раз из того же конфига, который планировщик получает в Start.
-	workingHours := newWorkingHours(deps.Conf.Tickets.WorkingHours)
+	workingHours := calendar.NewWorkingHours(deps.Conf.Tickets.WorkingHours)
 
 	// Канал уведомлений в Mattermost: DM от бота реалма. Собирается до NotificationService,
 	// чтобы уведомления всех событий тикетов доставлялись в Mattermost через него.
@@ -172,7 +173,7 @@ func NewServices(deps *Deps) *Services {
 		Sites:           sites,
 		DueDateRequests: deps.Repo.DueDateRequests,
 		Favorites:       deps.Repo.TicketFavorites,
-		Calendar:        calendar,
+		Calendar:        calendarSvc,
 	})
 
 	// Периодические задачи оборудования: создают заявки по расписанию через
@@ -245,7 +246,7 @@ func NewServices(deps *Deps) *Services {
 		EventBus:    updatePolicyEvent,
 		Most:        mmMost,
 		BaseURL:     deps.Conf.Http.BaseURL,
-		Calendar:    calendar,
+		Calendar:    calendarSvc,
 	})
 
 	// Планировщик создаётся после MattermostService: автосинк пользователей
@@ -261,7 +262,7 @@ func NewServices(deps *Deps) *Services {
 		MMSender:                 mmMost,
 		EquipmentPeriodicTasks:   equipmentPeriodicTasks,
 		EquipmentOperationTasks:  equipmentOperationTasks,
-		Calendar:                 calendar,
+		Calendar:                 calendarSvc,
 		CalendarConf:             deps.Conf.Calendar,
 		MattermostSync:           mattermostSvc,
 		WorkingHours:             workingHours,
@@ -300,7 +301,7 @@ func NewServices(deps *Deps) *Services {
 		EquipmentOperationTasks: equipmentOperationTasks,
 
 		// Интеграции
-		Calendar:   calendar,
+		Calendar:   calendarSvc,
 		Scheduler:  scheduler,
 		Mattermost: mattermostSvc,
 	}

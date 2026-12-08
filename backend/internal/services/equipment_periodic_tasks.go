@@ -9,6 +9,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -20,7 +21,7 @@ type EquipmentPeriodicTaskService struct {
 	tickets      TicketCreator
 	categories   Categories
 	users        Users
-	workingHours *workingHours
+	workingHours *calendar.WorkingHours
 }
 
 // EquipmentPeriodicTaskDeps — зависимости сервиса периодических задач.
@@ -30,7 +31,7 @@ type EquipmentPeriodicTaskDeps struct {
 	Tickets      TicketCreator
 	Categories   Categories
 	Users        Users
-	WorkingHours *workingHours
+	WorkingHours *calendar.WorkingHours
 }
 
 // NewEquipmentPeriodicTaskService создаёт сервис периодических задач.
@@ -344,7 +345,7 @@ func (s *EquipmentPeriodicTaskService) ProcessPendingTasks(ctx context.Context) 
 	now := time.Now().UTC()
 
 	// Проверяем рабочее время.
-	if s.workingHours != nil && !s.workingHours.allows(now) {
+	if s.workingHours != nil && !s.workingHours.Allows(now) {
 		return nil
 	}
 

@@ -1,4 +1,4 @@
-package services
+package calendar
 
 import (
 	"testing"
@@ -82,8 +82,8 @@ func TestWorkingHours_Allows(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			wh := newWorkingHours(tc.cfg)
-			assert.Equal(t, tc.want, wh.allows(tc.now))
+			wh := NewWorkingHours(tc.cfg)
+			assert.Equal(t, tc.want, wh.Allows(tc.now))
 		})
 	}
 }
@@ -91,8 +91,8 @@ func TestWorkingHours_Allows(t *testing.T) {
 // TestWorkingHours_Allows_Nil проверяет вызов до Start (workingHours == nil) —
 // существующие тесты джоб строят сервис без Start, гейт не должен их ломать.
 func TestWorkingHours_Allows_Nil(t *testing.T) {
-	var wh *workingHours
-	assert.True(t, wh.allows(time.Now()))
+	var wh *WorkingHours
+	assert.True(t, wh.Allows(time.Now()))
 }
 
 func TestWorkingHours_ParseDayTime(t *testing.T) {
@@ -126,16 +126,16 @@ func TestWorkingHours_ParseDayTime(t *testing.T) {
 }
 
 func TestWorkingHours_String(t *testing.T) {
-	enabled := newWorkingHours(config.WorkingHoursConfig{
+	enabled := NewWorkingHours(config.WorkingHoursConfig{
 		Start: "08:00", End: "18:00", Timezone: "UTC", Days: []string{"mon", "tue", "wed", "thu", "fri"},
 	})
 	assert.Equal(t, "08:00-18:00 mon,tue,wed,thu,fri (UTC)", enabled.String())
 
-	daily := newWorkingHours(config.WorkingHoursConfig{Start: "09:00", End: "17:00", Timezone: "UTC"})
+	daily := NewWorkingHours(config.WorkingHoursConfig{Start: "09:00", End: "17:00", Timezone: "UTC"})
 	assert.Equal(t, "09:00-17:00 daily (UTC)", daily.String())
 
-	assert.Equal(t, "disabled", newWorkingHours(config.WorkingHoursConfig{}).String())
+	assert.Equal(t, "disabled", NewWorkingHours(config.WorkingHoursConfig{}).String())
 
-	var nilWH *workingHours
+	var nilWH *WorkingHours
 	assert.Equal(t, "disabled", nilWH.String())
 }
