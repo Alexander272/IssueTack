@@ -10,6 +10,10 @@ export interface IStatisticsSummary {
 	resolved: number
 	totalPrev: number
 	resolvedPrev: number
+	maxCreatedPerDay: number
+	maxCreatedDay: string
+	maxResolvedPerDay: number
+	maxResolvedDay: string
 	subtasks: Record<KpiCardKey, IStatisticsSubtasks>
 }
 

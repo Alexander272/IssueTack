@@ -27,6 +27,8 @@ import { StatisticsTicketsModal } from '../components/StatisticsTicketsModal'
 import { DEFAULT_TOP_N } from '../components/TopNSelect'
 import { StatisticsFilters } from '../components/StatisticsFilters'
 import { STATUS_MAP } from '@/features/tasks/constants/taskMaps'
+import { useGetProductionCalendarQuery } from '@/features/calendar/calendarApiSlice'
+import { countWorkingDaysInclusive } from '@/features/tasks/utils/workDays'
 
 // refinementKeys — имена query-параметров URL, в которых хранится состояние панели
 // фильтров. Повторяющиеся параметры (?assigneeId=a&assigneeId=b) сохраняют
@@ -45,6 +47,7 @@ interface IDrilldown {
 interface IKpiDrilldown {
 	type: 'kpi'
 	cardKey: 'total' | 'active' | 'overdue' | 'resolved'
+	filter?: IStatisticsFilter
 }
 
 type Drilldown = IDrilldown | IKpiDrilldown | null
@@ -105,6 +108,14 @@ export const StatisticsView: FC = () => {
 
 	const { data, isFetching } = useGetTicketStatisticsQuery(query)
 	const stats = data?.data
+	const { data: calendarData } = useGetProductionCalendarQuery()
+	const calendar = calendarData?.data ?? null
+	const workingDays = useMemo(() => {
+		// Считаем рабочие дни в выбранном периоде (тот же диапазон, что и totals),
+		// чтобы числитель и знаменатель среднего относились к одному периоду.
+		const count = countWorkingDaysInclusive(query.from, query.to, calendar)
+		return count > 0 ? count : 0
+	}, [query.from, query.to, calendar])
 
 	const assigneeBuckets = useMemo<IDonutBucket[]>(
 		() =>
@@ -164,9 +175,12 @@ export const StatisticsView: FC = () => {
 		setDrilldown({ dimension: 'status', bucketId: status, bucketName: name, ring: '' })
 	}, [])
 
-	const openKpi = useCallback((cardKey: 'total' | 'active' | 'overdue' | 'resolved') => {
-		setDrilldown({ type: 'kpi', cardKey })
-	}, [])
+	const openKpi = useCallback(
+		(cardKey: 'total' | 'active' | 'overdue' | 'resolved', filterOverride?: IStatisticsFilter) => {
+			setDrilldown({ type: 'kpi', cardKey, filter: filterOverride })
+		},
+		[],
+	)
 
 	return (
 		<Box sx={{ flexGrow: 1, overflow: 'auto', p: 2 }}>
@@ -219,14 +233,40 @@ export const StatisticsView: FC = () => {
 				/>
 			</Box>
 
-			<KpiCards summary={stats?.summary} isLoading={isFetching} onCardClick={openKpi} showOverdue={showOverdue} />
+			<KpiCards
+				summary={stats?.summary}
+				isLoading={isFetching}
+				onCardClick={openKpi}
+				showOverdue={showOverdue}
+				from={query.from}
+				to={query.to}
+				workingDays={workingDays}
+			/>
 
 			<Grid container spacing={2} sx={{ mb: 2 }}>
 				<Grid size={{ xs: 12, lg: 8 }}>
-					<TrendChart points={stats?.trend ?? []} isLoading={isFetching} />
+					<TrendChart
+						points={stats?.trend ?? []}
+						from={query.from}
+						to={query.to}
+						isLoading={isFetching}
+						onCreatedDayClick={date => openKpi('total', { ...query, from: date, to: date })}
+						onResolvedDayClick={date => openKpi('resolved', { ...query, from: date, to: date })}
+					/>
 				</Grid>
 				<Grid size={{ xs: 12, lg: 4 }}>
-					<StatusChart buckets={stats?.byStatus ?? []} isLoading={isFetching} onBarClick={openStatus} />
+					<StatusChart
+						buckets={stats?.byStatus ?? []}
+						summary={stats?.summary}
+						trend={stats?.trend ?? []}
+						from={query.from}
+						to={query.to}
+						isLoading={isFetching}
+						workingDays={workingDays}
+						onBarClick={openStatus}
+						onCreatedDayClick={date => openKpi('total', { ...query, from: date, to: date })}
+						onResolvedDayClick={date => openKpi('resolved', { ...query, from: date, to: date })}
+					/>
 				</Grid>
 			</Grid>
 
@@ -311,7 +351,11 @@ export const StatisticsView: FC = () => {
 
 			{drilldown &&
 				('type' in drilldown && drilldown.type === 'kpi' ? (
-					<KpiTicketsModal cardKey={drilldown.cardKey} filter={query} onClose={() => setDrilldown(null)} />
+					<KpiTicketsModal
+						cardKey={(drilldown as IKpiDrilldown).cardKey}
+						filter={(drilldown as IKpiDrilldown).filter ?? query}
+						onClose={() => setDrilldown(null)}
+					/>
 				) : (
 					<StatisticsTicketsModal
 						dimension={(drilldown as IDrilldown).dimension}

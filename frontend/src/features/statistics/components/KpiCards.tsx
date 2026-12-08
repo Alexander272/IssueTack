@@ -18,6 +18,9 @@ interface Props {
 	isLoading: boolean
 	onCardClick?: (cardKey: 'total' | 'active' | 'overdue' | 'resolved') => void
 	showOverdue?: boolean
+	from?: string
+	to?: string
+	workingDays?: number
 }
 
 type DeltaTone = 'up' | 'down' | 'flat'
@@ -49,7 +52,18 @@ const delta = (current: number, previous: number): Delta | null => {
 }
 
 const Subtitle: FC<{ children: ReactNode; color?: string }> = ({ children, color = '#6b7280' }) => (
-	<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 12, lineHeight: 1.4, color, mt: 0.5 }}>
+	<Box
+		sx={{
+			display: 'flex',
+			alignItems: 'center',
+			gap: 0.5,
+			fontSize: 13,
+			lineHeight: 1.4,
+			color,
+			mt: 0.5,
+			flexWrap: 'wrap',
+		}}
+	>
 		{children}
 	</Box>
 )
@@ -92,43 +106,67 @@ const SubtaskInfo: FC<{ stats?: IStatisticsSubtasks; baseValue: number }> = ({ s
 	)
 }
 
-const renderDelta = (d: Delta | null, suffix: string): ReactNode => {
-	if (!d) return <Subtitle>нет данных за прошлый период</Subtitle>
-	const Icon = DELTA_ICON[d.tone]
-	const text = `${d.pct > 0 ? '+' : ''}${d.pct}%`
-	return (
-		<Subtitle color={TONE_COLOR[d.tone]}>
-			<Icon sx={{ fontSize: 14, color: TONE_COLOR[d.tone] }} />
-			<span>
-				{text} {suffix}
-			</span>
-		</Subtitle>
-	)
+const daysBetween = (from?: string, to?: string) => {
+	if (!from || !to) return 0
+	const [y1, m1, d1] = from.split('-').map(Number)
+	const [y2, m2, d2] = to.split('-').map(Number)
+	const a = new Date(y1, (m1 ?? 1) - 1, d1 ?? 1)
+	const b = new Date(y2, (m2 ?? 1) - 1, d2 ?? 1)
+	return Math.max(1, Math.round((b.getTime() - a.getTime()) / 86400000) + 1)
 }
 
-const resolveSubtitle = (key: 'total' | 'active' | 'overdue' | 'resolved', s: IStatisticsSummary): ReactNode => {
+const formatAvg = (value: number) => {
+	if (value > 0 && value < 0.1) return '<0,1'
+	const rounded = Math.round(value * 10) / 10
+	return Number.isInteger(rounded) ? String(rounded) : rounded.toString().replace('.', ',')
+}
+
+const resolveSubtitle = (
+	key: 'total' | 'active' | 'overdue' | 'resolved',
+	s: IStatisticsSummary,
+	from?: string,
+	to?: string,
+	workingDays?: number,
+): ReactNode => {
+	const days = daysBetween(from, to)
+	const avgDays = workingDays && workingDays > 0 ? workingDays : days
+	const avgLabel = workingDays && workingDays > 0 ? 'в раб. день' : 'в день'
+	const avg = (value: number) => (avgDays > 0 ? ` · ${formatAvg(value / avgDays)} ${avgLabel}` : '')
 	switch (key) {
-		case 'total':
-			return renderDelta(delta(s.total, s.totalPrev), 'к прошлому периоду')
+		case 'total': {
+			const d = delta(s.total, s.totalPrev)
+			if (!d) return <Subtitle>нет данных за прошлый период{avg(s.total)}</Subtitle>
+			const Icon = DELTA_ICON[d.tone]
+			const text = `${d.pct > 0 ? '+' : ''}${d.pct}%`
+			return (
+				<Subtitle>
+					<Icon sx={{ fontSize: 14, color: '#6b7280' }} />
+					<span style={{ color: '#6b7280' }}>
+						{text} к прошлому периоду
+						{avg(s.total)}
+					</span>
+				</Subtitle>
+			)
+		}
 		case 'resolved': {
-			const resolvedShare = share(s.resolved, s.total)
 			const d = delta(s.resolved, s.resolvedPrev)
 			return (
 				<Subtitle>
-					{resolvedShare ? `${resolvedShare} от созданных` : 'нет данных за период'}
-					{d && (
+					{d ? (
 						<span style={{ color: TONE_COLOR[d.tone] }}>
-							{' '}
-							· {d.pct > 0 ? '+' : ''}
-							{d.pct}%
+							{d.pct > 0 ? '+' : ''}
+							{d.pct}% к прошлому периоду
 						</span>
+					) : (
+						<span>за выбранный период</span>
 					)}
+					{avg(s.resolved) && <span style={{ color: '#6b7280' }}>{avg(s.resolved)}</span>}
 				</Subtitle>
 			)
 		}
 		case 'active': {
-			const activeShare = share(s.active, s.total)
-			return <Subtitle>{activeShare ? `${activeShare} от созданных` : 'нет данных за период'}</Subtitle>
+			// Активные — текущий снимок очереди, не подмножество "созданных в периоде".
+			return <Subtitle>открыто сейчас</Subtitle>
 		}
 		case 'overdue': {
 			const overdueShare = share(s.overdue, s.active)
@@ -144,7 +182,7 @@ const cards = [
 	{ key: 'resolved', label: 'Решено', color: '#4caf50', icon: CheckCircleIcon },
 ] as const
 
-export const KpiCards: FC<Props> = ({ summary, isLoading, onCardClick, showOverdue = false }) => {
+export const KpiCards: FC<Props> = ({ summary, isLoading, onCardClick, showOverdue = false, from, to, workingDays }) => {
 	const visibleCards = cards.filter(card => showOverdue || card.key !== 'overdue')
 	const gridSizes = visibleCards.length === 3 ? { xs: 12, sm: 4, md: 4 } : { xs: 12, sm: 6, md: 3 }
 
@@ -194,7 +232,7 @@ export const KpiCards: FC<Props> = ({ summary, isLoading, onCardClick, showOverd
 											{value}
 										</Typography>
 									)}
-									{!isLoading && summary && resolveSubtitle(card.key, summary)}
+									{!isLoading && summary && resolveSubtitle(card.key, summary, from, to, workingDays)}
 								</Box>
 								<Box
 									sx={{

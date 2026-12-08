@@ -50,13 +50,17 @@ func (s StatisticsScope) IsManagerial() bool {
 // те же периодные метрики за предыдущее окно той же длины, для расчёта дельт.
 // Subtasks — подзадачи в разрезе KPI-карточки (свои цифры у каждой).
 type StatisticsSummary struct {
-	Total        int                       `json:"total"`
-	Active       int                       `json:"active"`
-	Overdue      int                       `json:"overdue"`
-	Resolved     int                       `json:"resolved"`
-	TotalPrev    int                       `json:"totalPrev"`
-	ResolvedPrev int                       `json:"resolvedPrev"`
-	Subtasks     StatisticsSummarySubtasks `json:"subtasks"`
+	Total             int                       `json:"total"`
+	Active            int                       `json:"active"`
+	Overdue           int                       `json:"overdue"`
+	Resolved          int                       `json:"resolved"`
+	TotalPrev         int                       `json:"totalPrev"`
+	ResolvedPrev      int                       `json:"resolvedPrev"`
+	MaxCreatedPerDay  int                       `json:"maxCreatedPerDay"`
+	MaxCreatedDay     string                    `json:"maxCreatedDay"`
+	MaxResolvedPerDay int                       `json:"maxResolvedPerDay"`
+	MaxResolvedDay    string                    `json:"maxResolvedDay"`
+	Subtasks          StatisticsSummarySubtasks `json:"subtasks"`
 }
 
 // StatisticsSubtasks — подзадачи одной KPI-карточки: WithSubtasks — сколько заявок

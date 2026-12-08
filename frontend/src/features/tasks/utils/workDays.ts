@@ -3,12 +3,34 @@ import type { IProductionCalendar } from '@/features/calendar/types'
 
 type ExceptionMap = Map<string, boolean>
 
-const toExceptionMap = (calendar?: IProductionCalendar | null): ExceptionMap => {
+export const toExceptionMap = (calendar?: IProductionCalendar | null): ExceptionMap => {
 	const map: ExceptionMap = new Map()
 	for (const ex of calendar?.exceptions ?? []) {
 		map.set(ex.date, ex.isWorking)
 	}
 	return map
+}
+
+export const isWorkingDayDate = (date: string, calendar?: IProductionCalendar | null): boolean => {
+	const exceptions = toExceptionMap(calendar)
+	const d = dayjs(date)
+	const key = d.format('YYYY-MM-DD')
+	const ex = exceptions.get(key)
+	if (ex !== undefined) return ex
+	const wd = d.day() // 0=Sun ... 6=Sat
+	return wd !== 0 && wd !== 6
+}
+
+export const countWorkingDaysInclusive = (from: string, to: string, calendar?: IProductionCalendar | null): number => {
+	const exceptions = toExceptionMap(calendar)
+	let cur = dayjs(from).startOf('day')
+	const end = dayjs(to).startOf('day')
+	let count = 0
+	while (cur.isBefore(end) || cur.isSame(end, 'day')) {
+		if (isWorkingDay(cur, exceptions)) count++
+		cur = cur.add(1, 'day')
+	}
+	return count
 }
 
 const isWorkingDay = (d: Dayjs, exceptions: ExceptionMap): boolean => {
