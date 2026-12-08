@@ -1,5 +1,5 @@
 import type { FC } from 'react'
-import { Box, Typography } from '@mui/material'
+import { Box, Tooltip, Typography } from '@mui/material'
 import { alpha, useTheme } from '@mui/material/styles'
 import dayjs from 'dayjs'
 
@@ -84,7 +84,13 @@ export const BalanceSparkline: FC<Props> = ({ points, toneColor: toneColorProp }
 
 	return (
 		<Box>
-			<svg viewBox={`0 0 ${w} ${h}`} width='100%' height={h} role='img' aria-label='Накопительный баланс'>
+			<svg
+				viewBox={`0 0 ${w} ${h}`}
+				width='100%'
+				height={h}
+				role='img'
+				aria-label='Изменение с начала периода: накопленная разница создано минус решено'
+			>
 				<line
 					x1={padX}
 					y1={zeroY}
@@ -97,75 +103,93 @@ export const BalanceSparkline: FC<Props> = ({ points, toneColor: toneColorProp }
 				<path d={line} fill='none' stroke={toneColor} strokeWidth='2.2' strokeLinejoin='round' />
 
 				{/* начало */}
-				<circle cx={coords[0].x} cy={coords[0].y} r='3.5' fill={theme.palette.text.secondary}>
-					<title>{`${dayjs(points[0].date).format('DD.MM.YYYY')}: 0`}</title>
-				</circle>
-				<text
-					x={coords[0].x - 4}
-					y={coords[0].y - gap}
-					fontSize='13'
-					fill={theme.palette.text.primary}
-					fontWeight='700'
-					textAnchor='start'
-					dominantBaseline='auto'
-					paintOrder='stroke'
-					stroke={labelStroke}
-					strokeWidth='4'
-					strokeLinejoin='round'
+				<Tooltip
+					title={`${dayjs(points[0].date).format('DD.MM.YYYY')}: 0 (точка отсчёта, начало периода)`}
+					enterDelay={100}
+					enterNextDelay={0}
 				>
-					{startLabel}
-				</text>
-
-				{/* макс. прирост */}
-				{spike && (
 					<g>
-						<circle cx={spike.x} cy={spike.y} r='4' fill={spikeColor}>
-							<title>{`Макс. прирост: +${spikeDelta} (${dayjs(spike.date).format('DD.MM.YYYY')})`}</title>
-						</circle>
+						<circle cx={coords[0].x} cy={coords[0].y} r='3.5' fill={theme.palette.text.secondary} />
 						<text
-							x={spike.x - 2}
-							y={spike.y - gap}
+							x={coords[0].x - 4}
+							y={coords[0].y - gap}
 							fontSize='13'
-							fill={spikeColor}
+							fill={theme.palette.text.primary}
 							fontWeight='700'
-							textAnchor='middle'
+							textAnchor='start'
 							dominantBaseline='auto'
 							paintOrder='stroke'
 							stroke={labelStroke}
 							strokeWidth='4'
 							strokeLinejoin='round'
 						>
-							{spikeLabel}
+							{startLabel}
 						</text>
 					</g>
+				</Tooltip>
+
+				{/* макс. прирост */}
+				{spike && (
+					<Tooltip
+						title={`Макс. прирост: +${spikeDelta} (${dayjs(spike.date).format('DD.MM.YYYY')})`}
+						enterDelay={100}
+						enterNextDelay={0}
+					>
+						<g>
+							<circle cx={spike.x} cy={spike.y} r='4' fill={spikeColor} />
+							<text
+								x={spike.x - 2}
+								y={spike.y - gap}
+								fontSize='13'
+								fill={spikeColor}
+								fontWeight='700'
+								textAnchor='middle'
+								dominantBaseline='auto'
+								paintOrder='stroke'
+								stroke={labelStroke}
+								strokeWidth='4'
+								strokeLinejoin='round'
+							>
+								{spikeLabel}
+							</text>
+						</g>
+					</Tooltip>
 				)}
 
 				{/* конец */}
-				<circle cx={last.x} cy={last.y} r='3.5' fill={toneColor}>
-					<title>{`${dayjs(points[points.length - 1].date).format('DD.MM.YYYY')}: баланс ${endLabel}`}</title>
-				</circle>
-				<text
-					x={last.x + 8}
-					y={last.y + gap}
-					fontSize='13'
-					fill={theme.palette.text.primary}
-					fontWeight='700'
-					textAnchor='end'
-					dominantBaseline='hanging'
-					paintOrder='stroke'
-					stroke={labelStroke}
-					strokeWidth='4'
-					strokeLinejoin='round'
+				<Tooltip
+					title={`${dayjs(points[points.length - 1].date).format('DD.MM.YYYY')}: изменение с начала периода ${endLabel}`}
+					enterDelay={100}
+					enterNextDelay={0}
 				>
-					{endLabel}
-				</text>
+					<g>
+						<circle cx={last.x} cy={last.y} r='3.5' fill={toneColor} />
+						<text
+							x={last.x + 8}
+							y={last.y + gap}
+							fontSize='13'
+							fill={theme.palette.text.primary}
+							fontWeight='700'
+							textAnchor='end'
+							dominantBaseline='hanging'
+							paintOrder='stroke'
+							stroke={labelStroke}
+							strokeWidth='4'
+							strokeLinejoin='round'
+						>
+							{endLabel}
+						</text>
+					</g>
+				</Tooltip>
 			</svg>
 
 			<Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
 				<Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
 					{formatShort(points[0].date)}
 				</Typography>
-				<Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>накопленный баланс</Typography>
+				<Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
+					изменение с начала периода
+				</Typography>
 				<Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
 					{formatShort(points[points.length - 1].date)}
 				</Typography>

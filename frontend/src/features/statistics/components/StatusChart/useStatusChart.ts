@@ -41,8 +41,8 @@ export function useStatusChart({ buckets, summary, trend, from, to, workingDays 
 			return net > 0 ? 'up' : 'down'
 		})()
 
-		// Накопленный баланс «создано - решено» по бакетам тренда (авто-гранулярность).
-		// Начинаем с нуля на старте периода, чтобы первый скачок был виден.
+		// Накопленное изменение «создано - решено» с начала периода (авто-гранулярность).
+		// Начинаем с нуля на старте периода: 0 — точка отсчёта, не размер очереди.
 		const sorted = [...trend].sort((a, b) => a.date.localeCompare(b.date))
 		let running = 0
 		const balance: PeriodStats['balance'] = [{ date: from, value: 0, delta: 0 }]
