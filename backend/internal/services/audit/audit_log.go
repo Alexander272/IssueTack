@@ -1,4 +1,4 @@
-package services
+package audit
 
 import (
 	"context"
@@ -8,17 +8,18 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 )
 
 type auditLogService struct {
 	repo repository.AuditLogs
-	tm   TransactionManager
+	tm   txmanager.Manager
 }
 
 // NewAuditLogService создаёт сервис аудита действий.
-func NewAuditLogService(repo repository.AuditLogs, tm TransactionManager) *auditLogService {
+func NewAuditLogService(repo repository.AuditLogs, tm txmanager.Manager) *auditLogService {
 	return &auditLogService{
 		repo: repo,
 		tm:   tm,
