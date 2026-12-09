@@ -7,7 +7,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
@@ -56,9 +55,9 @@ type Comments interface {
 	// GetByTicket возвращает комментарии тикета с проверкой доступа.
 	GetByTicket(ctx context.Context, ticketID uuid.UUID, userID uuid.UUID, realm string) ([]*models.Comment, error)
 	// Create создаёт комментарий к тикету.
-	Create(ctx context.Context, tx postgres.Tx, dto *models.CreateCommentDTO) (*models.Comment, error)
+	Create(ctx context.Context, tx repository.Tx, dto *models.CreateCommentDTO) (*models.Comment, error)
 	// Delete удаляет комментарий.
-	Delete(ctx context.Context, tx postgres.Tx, dto *models.DeleteCommentDTO) error
+	Delete(ctx context.Context, tx repository.Tx, dto *models.DeleteCommentDTO) error
 }
 
 // GetByTicket возвращает комментарии тикета с проверкой доступа и видимостью внутренних комментариев.
@@ -102,7 +101,7 @@ func (s *CommentService) GetByTicket(ctx context.Context, ticketID uuid.UUID, us
 // Если транзакция не передана, открывает собственную (owner-tx), чтобы
 // запись комментария была атомарной; side-эффекты (Mattermost, уведомления)
 // выполняются уже после фикса транзакции.
-func (s *CommentService) Create(ctx context.Context, tx postgres.Tx, dto *models.CreateCommentDTO) (*models.Comment, error) {
+func (s *CommentService) Create(ctx context.Context, tx repository.Tx, dto *models.CreateCommentDTO) (*models.Comment, error) {
 	check := &models.AccessCheckDTO{
 		TicketID: dto.TicketID,
 		UserID:   dto.UserID,
@@ -180,16 +179,16 @@ func (s *CommentService) Create(ctx context.Context, tx postgres.Tx, dto *models
 // к нему вложения — атомарно в одной транзакции. Каждый файл создаётся через
 // AttachmentService.Upload с проставленным comment_id, так что комментарий и файлы
 // сохраняются вместе либо вовсе не сохраняются.
-func (s *CommentService) createWithAttachments(ctx context.Context, tx postgres.Tx, comment *models.Comment, files []*models.UploadAttachmentDTO) error {
+func (s *CommentService) createWithAttachments(ctx context.Context, tx repository.Tx, comment *models.Comment, files []*models.UploadAttachmentDTO) error {
 	if tx == nil {
-		return s.txManager.WithinTransaction(ctx, func(newTx postgres.Tx) error {
+		return s.txManager.WithinTransaction(ctx, func(newTx repository.Tx) error {
 			return s.persistCommentAndFiles(ctx, newTx, comment, files)
 		})
 	}
 	return s.persistCommentAndFiles(ctx, tx, comment, files)
 }
 
-func (s *CommentService) persistCommentAndFiles(ctx context.Context, tx postgres.Tx, comment *models.Comment, files []*models.UploadAttachmentDTO) error {
+func (s *CommentService) persistCommentAndFiles(ctx context.Context, tx repository.Tx, comment *models.Comment, files []*models.UploadAttachmentDTO) error {
 	if err := s.repo.Create(ctx, tx, comment); err != nil {
 		return err
 	}
@@ -279,7 +278,7 @@ func (s *CommentService) notifyOwnerViaMattermost(ctx context.Context, comment *
 }
 
 // Delete удаляет комментарий; разрешено только автору в течение окна удаления.
-func (s *CommentService) Delete(ctx context.Context, tx postgres.Tx, dto *models.DeleteCommentDTO) error {
+func (s *CommentService) Delete(ctx context.Context, tx repository.Tx, dto *models.DeleteCommentDTO) error {
 	comment, err := s.repo.GetByID(ctx, dto.ID)
 	if err != nil {
 		return fmt.Errorf("failed to load comment: %w", err)

@@ -7,7 +7,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -66,25 +65,25 @@ func (f *fakeUnassignRepo) GetOpenAssignment(_ context.Context, _ uuid.UUID) (*m
 	return f.openAssignment, nil
 }
 
-func (f *fakeUnassignRepo) CloseAssignment(_ context.Context, _ postgres.Tx, id uuid.UUID, _ time.Time, _ string) error {
+func (f *fakeUnassignRepo) CloseAssignment(_ context.Context, _ repository.Tx, id uuid.UUID, _ time.Time, _ string) error {
 	f.closedIDs = append(f.closedIDs, id)
 	return nil
 }
 
-func (f *fakeUnassignRepo) CreateAssignment(_ context.Context, _ postgres.Tx, a *models.EquipmentAssignment) error {
+func (f *fakeUnassignRepo) CreateAssignment(_ context.Context, _ repository.Tx, a *models.EquipmentAssignment) error {
 	f.createdAssignment = a
 	return nil
 }
 
 func (f *fakeUnassignRepo) SetHolderAndStatus(
-	_ context.Context, _ postgres.Tx, dto *models.EquipmentHolderDTO,
+	_ context.Context, _ repository.Tx, dto *models.EquipmentHolderDTO,
 ) error {
 	f.holder.userID, f.holder.siteID, f.holder.locationID, f.holder.status =
 		dto.UserID, dto.SiteID, dto.LocationID, dto.Status
 	return nil
 }
 
-func (f *fakeUnassignRepo) CreateEvent(_ context.Context, _ postgres.Tx, e *models.EquipmentEvent) error {
+func (f *fakeUnassignRepo) CreateEvent(_ context.Context, _ repository.Tx, e *models.EquipmentEvent) error {
 	f.events = append(f.events, e)
 	return nil
 }

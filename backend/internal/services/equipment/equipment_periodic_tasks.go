@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
@@ -19,7 +19,7 @@ import (
 
 // EquipmentPeriodicTaskService — сервис управления периодическими задачами оборудования.
 type EquipmentPeriodicTaskService struct {
-	repo         postgres.Equipment
+	repo         repository.Equipment
 	tm           txmanager.Manager
 	tickets      TicketCreator
 	categories   catalog.Categories
@@ -29,7 +29,7 @@ type EquipmentPeriodicTaskService struct {
 
 // EquipmentPeriodicTaskDeps — зависимости сервиса периодических задач.
 type EquipmentPeriodicTaskDeps struct {
-	Repo         postgres.Equipment
+	Repo         repository.Equipment
 	TxManager    txmanager.Manager
 	Tickets      TicketCreator
 	Categories   catalog.Categories
@@ -188,7 +188,7 @@ func (s *EquipmentPeriodicTaskService) OnTicketCompleted(ctx context.Context, ti
 
 	nextAt := completedAt.UTC().AddDate(template.PeriodYears, template.PeriodMonths, template.PeriodDays)
 
-	return s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		claimed, err := s.repo.SetPeriodicTaskInstanceNextScheduledAt(ctx, tx, instance.ID, instance.RealmID, nextAt)
 		if err != nil {
 			return err
@@ -250,7 +250,7 @@ func (s *EquipmentPeriodicTaskService) CreatePeriodicTaskTemplate(ctx context.Co
 
 	var template *models.EquipmentTypePeriodicTask
 	var createErr error
-	createErr = s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	createErr = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		var txErr error
 		template, txErr = s.repo.CreatePeriodicTaskTemplate(ctx, tx, dto)
 		if txErr != nil {
@@ -276,7 +276,7 @@ func (s *EquipmentPeriodicTaskService) CreatePeriodicTaskTemplate(ctx context.Co
 // createInitialInstancesForType создаёт pending-задачи для всех единиц типа с
 // последней выдачей (старт = дата выдачи + период). Единицы без выдачи пропускаются:
 // первый старт для них вручную.
-func (s *EquipmentPeriodicTaskService) createInitialInstancesForType(ctx context.Context, tx postgres.Tx, template *models.EquipmentTypePeriodicTask, initiatorID *uuid.UUID) error {
+func (s *EquipmentPeriodicTaskService) createInitialInstancesForType(ctx context.Context, tx repository.Tx, template *models.EquipmentTypePeriodicTask, initiatorID *uuid.UUID) error {
 	equipment, _, err := s.repo.Get(ctx, &models.EquipmentFilter{
 		RealmID: template.RealmID,
 		TypeID:  &template.EquipmentTypeID,
@@ -341,7 +341,7 @@ func (s *EquipmentPeriodicTaskService) UpdatePeriodicTaskTemplate(ctx context.Co
 
 	var template *models.EquipmentTypePeriodicTask
 	var updateErr error
-	updateErr = s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	updateErr = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		var txErr error
 		template, txErr = s.repo.UpdatePeriodicTaskTemplate(ctx, tx, dto)
 		return txErr
@@ -458,7 +458,7 @@ func (s *EquipmentPeriodicTaskService) processSingleTask(ctx context.Context, in
 	if planNext {
 		nextScheduled = &nextAt
 	}
-	if err := s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	if err := s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.SetPeriodicTaskInstanceTicket(ctx, tx, instance, *ticketDTO.ID, nextScheduled); err != nil {
 			return err
 		}

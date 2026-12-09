@@ -8,7 +8,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
@@ -21,7 +21,7 @@ import (
 // транзакции; уведомления подписчиков отправляет после коммита.
 func (s *TicketService) Update(ctx context.Context, dto *models.TicketDTO) error {
 	var changes []*models.FieldChange
-	err := s.tx.WithinTransaction(ctx, func(newTx postgres.Tx) error {
+	err := s.tx.WithinTransaction(ctx, func(newTx repository.Tx) error {
 		var txErr error
 		changes, txErr = s.updateTicket(ctx, newTx, dto, nil)
 		return txErr
@@ -59,7 +59,7 @@ type ticketUpdateOptions struct {
 // по переносу срока и смену срока одной транзакцией).
 func (s *TicketService) updateTicket(
 	ctx context.Context,
-	newTx postgres.Tx,
+	newTx repository.Tx,
 	dto *models.TicketDTO,
 	opts *ticketUpdateOptions,
 ) (changes []*models.FieldChange, err error) {

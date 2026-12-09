@@ -6,7 +6,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -22,12 +21,12 @@ type fakeKitTemplateRepo struct {
 	deleted *models.DelEquipmentKitTemplateDTO
 }
 
-func (f *fakeKitTemplateRepo) CreateKitTemplate(_ context.Context, _ postgres.Tx, dto *models.EquipmentKitTemplateDTO) error {
+func (f *fakeKitTemplateRepo) CreateKitTemplate(_ context.Context, _ repository.Tx, dto *models.EquipmentKitTemplateDTO) error {
 	f.created = dto
 	return nil
 }
 
-func (f *fakeKitTemplateRepo) UpdateKitTemplate(_ context.Context, _ postgres.Tx, dto *models.EquipmentKitTemplateDTO) error {
+func (f *fakeKitTemplateRepo) UpdateKitTemplate(_ context.Context, _ repository.Tx, dto *models.EquipmentKitTemplateDTO) error {
 	f.updated = dto
 	return nil
 }

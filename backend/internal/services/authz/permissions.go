@@ -10,7 +10,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/google/uuid"
 )
@@ -42,14 +41,14 @@ type Permissions interface {
 	LoadPolicy(ctx context.Context) ([]*models.Permission, error)
 	GetAll(ctx context.Context) ([]*models.Permission, error)
 	GetGrouped(ctx context.Context) ([]*models.GroupedPermission, error)
-	GetRolePermissions(ctx context.Context, tx postgres.Tx, roleID uuid.UUID) (map[uuid.UUID]bool, error)
+	GetRolePermissions(ctx context.Context, tx repository.Tx, roleID uuid.UUID) (map[uuid.UUID]bool, error)
 	GetInherited(ctx context.Context, roleID uuid.UUID) (map[uuid.UUID]bool, error)
-	ReplacePermissions(ctx context.Context, tx postgres.Tx, roleID uuid.UUID, permissionIDs []uuid.UUID) error
+	ReplacePermissions(ctx context.Context, tx repository.Tx, roleID uuid.UUID, permissionIDs []uuid.UUID) error
 	GetByRole(ctx context.Context, req *models.GetPermsByRoleDTO) ([]*models.Permission, error)
 	Count(ctx context.Context, req *models.GetPermsCountDTO) (*models.PermsWithCount, error)
 	CountForAll(ctx context.Context, roleToDescendants map[string][]string) (map[string]models.PermsWithCount, error)
-	Create(ctx context.Context, tx postgres.Tx, dto *models.PermissionDTO) error
-	Delete(ctx context.Context, tx postgres.Tx, dto *models.DeletePermissionDTO) error
+	Create(ctx context.Context, tx repository.Tx, dto *models.PermissionDTO) error
+	Delete(ctx context.Context, tx repository.Tx, dto *models.DeletePermissionDTO) error
 }
 
 // LoadPolicy возвращает список прав для загрузки политик Casbin.
@@ -91,7 +90,7 @@ func (s *PermissionService) Sync(ctx context.Context) error {
 		}
 	}
 
-	return s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.Sync(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to sync permissions: %w", err)
 		}
@@ -164,7 +163,7 @@ func (s *PermissionService) GetGrouped(ctx context.Context) ([]*models.GroupedPe
 }
 
 // GetRolePermissions возвращает множество идентификаторов прав, назначенных роли напрямую.
-func (s *PermissionService) GetRolePermissions(ctx context.Context, tx postgres.Tx, roleID uuid.UUID) (map[uuid.UUID]bool, error) {
+func (s *PermissionService) GetRolePermissions(ctx context.Context, tx repository.Tx, roleID uuid.UUID) (map[uuid.UUID]bool, error) {
 	data, err := s.repo.GetRolePermissionsMap(ctx, tx, roleID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get role permissions: %w", err)
@@ -187,7 +186,7 @@ func (s *PermissionService) GetInherited(ctx context.Context, roleID uuid.UUID) 
 }
 
 // ReplacePermissions заменяет набор прав роли целиком новым списком.
-func (s *PermissionService) ReplacePermissions(ctx context.Context, tx postgres.Tx, roleID uuid.UUID, permissionIDs []uuid.UUID) error {
+func (s *PermissionService) ReplacePermissions(ctx context.Context, tx repository.Tx, roleID uuid.UUID, permissionIDs []uuid.UUID) error {
 	err := s.repo.ReplacePermissions(ctx, tx, roleID, permissionIDs)
 	if err != nil {
 		return fmt.Errorf("failed to replace permissions: %w", err)
@@ -214,7 +213,7 @@ func (s *PermissionService) CountForAll(ctx context.Context, roleToDescendants m
 }
 
 // Create создаёт новое право доступа, при необходимости в рамках переданной транзакции.
-func (s *PermissionService) Create(ctx context.Context, tx postgres.Tx, dto *models.PermissionDTO) error {
+func (s *PermissionService) Create(ctx context.Context, tx repository.Tx, dto *models.PermissionDTO) error {
 	err := s.repo.Create(ctx, tx, dto)
 	if err != nil {
 		return fmt.Errorf("failed to create permission: %w", err)
@@ -223,7 +222,7 @@ func (s *PermissionService) Create(ctx context.Context, tx postgres.Tx, dto *mod
 }
 
 // Delete удаляет право доступа, при необходимости в рамках переданной транзакции.
-func (s *PermissionService) Delete(ctx context.Context, tx postgres.Tx, dto *models.DeletePermissionDTO) error {
+func (s *PermissionService) Delete(ctx context.Context, tx repository.Tx, dto *models.DeletePermissionDTO) error {
 	err := s.repo.Delete(ctx, tx, dto)
 	if err != nil {
 		return fmt.Errorf("failed to delete permission: %w", err)
@@ -232,7 +231,7 @@ func (s *PermissionService) Delete(ctx context.Context, tx postgres.Tx, dto *mod
 }
 
 // DeleteByKeys удаляет права по заданным парам объект-действие.
-func (s *PermissionService) DeleteByKeys(ctx context.Context, tx postgres.Tx, dto []*models.PermissionDTO) error {
+func (s *PermissionService) DeleteByKeys(ctx context.Context, tx repository.Tx, dto []*models.PermissionDTO) error {
 	err := s.repo.DeleteByKeys(ctx, tx, dto)
 	if err != nil {
 		return fmt.Errorf("failed to delete permission: %w", err)

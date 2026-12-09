@@ -8,7 +8,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/google/uuid"
 )
 
@@ -246,7 +246,7 @@ func (s *TicketService) Create(ctx context.Context, dto *models.TicketDTO) error
 		return err
 	}
 
-	err = s.tx.WithinTransaction(ctx, func(newTx postgres.Tx) error {
+	err = s.tx.WithinTransaction(ctx, func(newTx repository.Tx) error {
 		if err := s.repo.Create(ctx, newTx, dto); err != nil {
 			return fmt.Errorf("failed to create ticket. error: %w", err)
 		}

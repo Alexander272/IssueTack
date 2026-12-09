@@ -7,7 +7,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -52,7 +51,7 @@ func (f *fakeEquipmentRepo) locationName(ctx context.Context, siteID, locationID
 
 // SetStatus запоминает выставленный статус: AddDefect/WriteOff меняют состояние
 // не через Update, а отдельным вызовом репозитория.
-func (f *fakeEquipmentRepo) SetStatus(_ context.Context, _ postgres.Tx, _, _ uuid.UUID, status models.EquipmentStatus) error {
+func (f *fakeEquipmentRepo) SetStatus(_ context.Context, _ repository.Tx, _, _ uuid.UUID, status models.EquipmentStatus) error {
 	f.statuses = append(f.statuses, status)
 	return nil
 }
@@ -60,7 +59,7 @@ func (f *fakeEquipmentRepo) SetStatus(_ context.Context, _ postgres.Tx, _, _ uui
 // NextInventoryNumber/InventoryNumberExists — счётчик инвентарных номеров
 // в памяти: сервис генерирует номер при создании и правке, и без этих методов
 // встроенный в структуру nil-интерфейс паниковал бы.
-func (f *fakeEquipmentRepo) NextInventoryNumber(_ context.Context, _ postgres.Tx, _ uuid.UUID, series models.EquipmentInventorySeries) (int, error) {
+func (f *fakeEquipmentRepo) NextInventoryNumber(_ context.Context, _ repository.Tx, _ uuid.UUID, series models.EquipmentInventorySeries) (int, error) {
 	if f.invSeq == nil {
 		f.invSeq = map[models.EquipmentInventorySeries]int{}
 	}
@@ -68,7 +67,7 @@ func (f *fakeEquipmentRepo) NextInventoryNumber(_ context.Context, _ postgres.Tx
 	return f.invSeq[series], nil
 }
 
-func (f *fakeEquipmentRepo) InventoryNumberExists(_ context.Context, _ postgres.Tx, _ uuid.UUID, number string) (bool, error) {
+func (f *fakeEquipmentRepo) InventoryNumberExists(_ context.Context, _ repository.Tx, _ uuid.UUID, number string) (bool, error) {
 	return f.invTaken[number], nil
 }
 
@@ -97,7 +96,7 @@ func (f *fakeEquipmentRepo) GetAncestors(_ context.Context, _, _ uuid.UUID) ([]u
 	return nil, nil
 }
 
-func (f *fakeEquipmentRepo) Create(ctx context.Context, _ postgres.Tx, dto *models.EquipmentDTO) (*models.Equipment, error) {
+func (f *fakeEquipmentRepo) Create(ctx context.Context, _ repository.Tx, dto *models.EquipmentDTO) (*models.Equipment, error) {
 	f.created = dto
 	id := uuid.New()
 	dto.ID = &id
@@ -110,7 +109,7 @@ func (f *fakeEquipmentRepo) Create(ctx context.Context, _ postgres.Tx, dto *mode
 	}, nil
 }
 
-func (f *fakeEquipmentRepo) Update(ctx context.Context, _ postgres.Tx, dto *models.EquipmentDTO) (*models.Equipment, error) {
+func (f *fakeEquipmentRepo) Update(ctx context.Context, _ repository.Tx, dto *models.EquipmentDTO) (*models.Equipment, error) {
 	f.updated = dto
 	id := uuid.Nil
 	if dto.ID != nil {
@@ -123,13 +122,13 @@ func (f *fakeEquipmentRepo) Update(ctx context.Context, _ postgres.Tx, dto *mode
 	}, nil
 }
 
-func (f *fakeEquipmentRepo) SetParent(_ context.Context, _ postgres.Tx, _ uuid.UUID, id uuid.UUID, parentID *uuid.UUID) error {
+func (f *fakeEquipmentRepo) SetParent(_ context.Context, _ repository.Tx, _ uuid.UUID, id uuid.UUID, parentID *uuid.UUID) error {
 	f.updated = &models.EquipmentDTO{ID: &id, ParentID: parentID}
 	return nil
 }
 
 // CreateEvent копит события: по ним проверяется, что сервис пишет журнал.
-func (f *fakeEquipmentRepo) CreateEvent(_ context.Context, _ postgres.Tx, e *models.EquipmentEvent) error {
+func (f *fakeEquipmentRepo) CreateEvent(_ context.Context, _ repository.Tx, e *models.EquipmentEvent) error {
 	f.events = append(f.events, e)
 	return nil
 }

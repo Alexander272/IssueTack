@@ -9,7 +9,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"github.com/google/uuid"
 )
@@ -49,20 +48,20 @@ type Subtasks interface {
 	// GetUnresolvedCount возвращает количество нерешённых подзадач тикета.
 	GetUnresolvedCount(ctx context.Context, ticketID uuid.UUID) (int, error)
 	// Create создаёт подзадачу.
-	Create(ctx context.Context, tx postgres.Tx, dto *models.SubtaskDTO) error
+	Create(ctx context.Context, tx repository.Tx, dto *models.SubtaskDTO) error
 	// CreateSeveral создаёт несколько подзадач.
-	CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.SubtaskDTO) error
+	CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.SubtaskDTO) error
 	// CreateManyOnCreate создаёт подзадачи в момент создания заявки внутри той же
 	// транзакции. Проверка CanCreateSubtask не выполняется: авторизация неявна —
 	// создатель новой заявки всегда имеет право создавать в ней подзадачи, а сама
 	// заявка ещё не закоммичена и невидима пулом (CanCreateSubtask читает тикет
 	// через отдельное соединение). Вызывающий должен заполнить TicketID, Actor,
 	// Status, Priority и SortOrder каждого DTO.
-	CreateManyOnCreate(ctx context.Context, tx postgres.Tx, dto []*models.SubtaskDTO) error
+	CreateManyOnCreate(ctx context.Context, tx repository.Tx, dto []*models.SubtaskDTO) error
 	// Update обновляет подзадачу.
-	Update(ctx context.Context, tx postgres.Tx, dto *models.SubtaskDTO) error
+	Update(ctx context.Context, tx repository.Tx, dto *models.SubtaskDTO) error
 	// Delete удаляет подзадачу.
-	Delete(ctx context.Context, tx postgres.Tx, dto *models.DelSubtaskDTO) error
+	Delete(ctx context.Context, tx repository.Tx, dto *models.DelSubtaskDTO) error
 }
 
 // GetByTicketID возвращает подзадачи тикета с проверкой доступа на чтение.
@@ -138,7 +137,7 @@ func (s *SubtaskService) GetUnresolvedCount(ctx context.Context, ticketID uuid.U
 
 // Create создаёт подзадачу с проверкой права создания (CanCreateSubtask: создатель/
 // исполнитель тикета или «управление» тикетом) и записью в журнал активности.
-func (s *SubtaskService) Create(ctx context.Context, tx postgres.Tx, dto *models.SubtaskDTO) error {
+func (s *SubtaskService) Create(ctx context.Context, tx repository.Tx, dto *models.SubtaskDTO) error {
 	if s.ticketAccess == nil {
 		return models.ErrPermissionDenied
 	}
@@ -173,7 +172,7 @@ func (s *SubtaskService) Create(ctx context.Context, tx postgres.Tx, dto *models
 }
 
 // CreateSeveral создаёт несколько подзадач с проверкой права создания и записью в журнал активности.
-func (s *SubtaskService) CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.SubtaskDTO) error {
+func (s *SubtaskService) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.SubtaskDTO) error {
 	if s.ticketAccess == nil {
 		return models.ErrPermissionDenied
 	}
@@ -217,7 +216,7 @@ func (s *SubtaskService) CreateSeveral(ctx context.Context, tx postgres.Tx, dto 
 // (см. интерфейс Subtasks). В отличие от CreateSeveral не выполняет проверку
 // CanCreateSubtask: заявка ещё не закоммичена (невидима пулу), а создатель всегда
 // авторизован. Пропущенные Status/Priority/SortOrder заполняются значениями по умолчанию.
-func (s *SubtaskService) CreateManyOnCreate(ctx context.Context, tx postgres.Tx, dto []*models.SubtaskDTO) error {
+func (s *SubtaskService) CreateManyOnCreate(ctx context.Context, tx repository.Tx, dto []*models.SubtaskDTO) error {
 	if len(dto) == 0 {
 		return nil
 	}
@@ -267,7 +266,7 @@ func (s *SubtaskService) CreateManyOnCreate(ctx context.Context, tx postgres.Tx,
 //   - права на правку содержимого (CanEditSubtask: автор подзадачи или менеджер группы /
 //     realm supervisor) для всех полей, кроме status. Смену статуса может выполнить любой
 //     обладатель work-доступа.
-func (s *SubtaskService) Update(ctx context.Context, tx postgres.Tx, dto *models.SubtaskDTO) error {
+func (s *SubtaskService) Update(ctx context.Context, tx repository.Tx, dto *models.SubtaskDTO) error {
 	old, err := s.repo.GetByID(ctx, &models.GetSubtaskDTO{ID: dto.ID})
 	if err != nil {
 		return fmt.Errorf("failed to get subtask: %w", err)
@@ -346,7 +345,7 @@ func (s *SubtaskService) Update(ctx context.Context, tx postgres.Tx, dto *models
 // Delete удаляет подзадачу. Требует «рабочего» доступа (CheckWorkAccess — блокирует
 // замороженные заявки) и права на удаление из агрегата тикета: менеджер группы
 // (по атрибутам) или обладатель Casbin ticket:delete.
-func (s *SubtaskService) Delete(ctx context.Context, tx postgres.Tx, dto *models.DelSubtaskDTO) error {
+func (s *SubtaskService) Delete(ctx context.Context, tx repository.Tx, dto *models.DelSubtaskDTO) error {
 	old, err := s.repo.GetByID(ctx, &models.GetSubtaskDTO{ID: dto.ID})
 	if err != nil {
 		return fmt.Errorf("failed to get subtask: %w", err)

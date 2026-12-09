@@ -7,7 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/google/uuid"
 )
 
@@ -84,7 +84,7 @@ func (s *TicketService) Take(ctx context.Context, dto *models.TakeTicketDTO) err
 	dtoUpdate.MarkProvided("assigneeId")
 
 	var changes []*models.FieldChange
-	err = s.tx.WithinTransaction(ctx, func(newTx postgres.Tx) error {
+	err = s.tx.WithinTransaction(ctx, func(newTx repository.Tx) error {
 		oldTicket, loadErr := s.repo.GetByID(ctx, &models.GetTicketByIdDTO{ID: dto.ID})
 		if loadErr != nil {
 			return loadErr
@@ -175,7 +175,7 @@ func (s *TicketService) Transfer(ctx context.Context, dto *models.TransferTicket
 	dtoUpdate.MarkProvided("assigneeId")
 
 	var changes []*models.FieldChange
-	err = s.tx.WithinTransaction(ctx, func(newTx postgres.Tx) error {
+	err = s.tx.WithinTransaction(ctx, func(newTx repository.Tx) error {
 		oldTicket, loadErr := s.repo.GetByID(ctx, &models.GetTicketByIdDTO{ID: *dto.ID})
 		if loadErr != nil {
 			return loadErr
@@ -237,7 +237,7 @@ func (s *TicketService) Delete(ctx context.Context, dto *models.DeleteTicketDTO)
 	// Директории вложений удаляются после коммита, поэтому id подзадач нужно
 	// сохранить из транзакции наружу.
 	var deletedSubIDs []uuid.UUID
-	err := s.tx.WithinTransaction(ctx, func(newTx postgres.Tx) error {
+	err := s.tx.WithinTransaction(ctx, func(newTx repository.Tx) error {
 		// Основную заявку с дублями удалять нельзя: tickets.duplicate_of защищён
 		// ON DELETE RESTRICT. Блокируем строку FOR UPDATE (конфликтует с KEY SHARE,
 		// который берёт FK при связывании дубля) и проверяем ссылки в той же
@@ -339,7 +339,7 @@ func (s *TicketService) AutoCloseResolved(ctx context.Context, delay time.Durati
 	cutoff := time.Now().Add(-delay)
 
 	var closedIDs []uuid.UUID
-	err := s.tx.WithinTransaction(ctx, func(newTx postgres.Tx) error {
+	err := s.tx.WithinTransaction(ctx, func(newTx repository.Tx) error {
 		ids, err := s.repo.CloseResolved(ctx, newTx, cutoff)
 		if err != nil {
 			return err

@@ -8,7 +8,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/goccy/go-json"
 	"github.com/google/uuid"
@@ -48,7 +47,7 @@ type failingCreateRepo struct {
 	err error
 }
 
-func (f *failingCreateRepo) Create(_ context.Context, _ postgres.Tx, _ *models.EquipmentDTO) (*models.Equipment, error) {
+func (f *failingCreateRepo) Create(_ context.Context, _ repository.Tx, _ *models.EquipmentDTO) (*models.Equipment, error) {
 	return nil, f.err
 }
 

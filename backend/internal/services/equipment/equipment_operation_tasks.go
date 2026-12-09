@@ -8,7 +8,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
@@ -164,7 +163,7 @@ func (s *EquipmentOperationTaskService) CreateOperationTask(ctx context.Context,
 	}
 
 	var task *models.EquipmentOperationTask
-	err := s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	err := s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		var txErr error
 		task, txErr = s.repo.CreateOperationTask(ctx, tx, dto)
 		return txErr
@@ -183,7 +182,7 @@ func (s *EquipmentOperationTaskService) UpdateOperationTask(ctx context.Context,
 	if err := validateOperationTask(dto); err != nil {
 		return err
 	}
-	return s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		return s.repo.UpdateOperationTask(ctx, tx, dto)
 	})
 }

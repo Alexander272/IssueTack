@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
@@ -761,14 +761,14 @@ func TestPluginGetTicket_InvalidID(t *testing.T) {
 type fakeCommentsSvc struct {
 	tickets.Comments
 	getByTicket func(ctx context.Context, ticketID uuid.UUID, userID uuid.UUID, realm string) ([]*models.Comment, error)
-	create      func(ctx context.Context, tx postgres.Tx, dto *models.CreateCommentDTO) (*models.Comment, error)
+	create      func(ctx context.Context, tx repository.Tx, dto *models.CreateCommentDTO) (*models.Comment, error)
 }
 
 func (f *fakeCommentsSvc) GetByTicket(ctx context.Context, ticketID uuid.UUID, userID uuid.UUID, realm string) ([]*models.Comment, error) {
 	return f.getByTicket(ctx, ticketID, userID, realm)
 }
 
-func (f *fakeCommentsSvc) Create(ctx context.Context, tx postgres.Tx, dto *models.CreateCommentDTO) (*models.Comment, error) {
+func (f *fakeCommentsSvc) Create(ctx context.Context, tx repository.Tx, dto *models.CreateCommentDTO) (*models.Comment, error) {
 	return f.create(ctx, tx, dto)
 }
 
@@ -819,7 +819,7 @@ func TestPluginCreateComment_HappyPath(t *testing.T) {
 
 	created := &models.Comment{ID: uuid.New(), Text: "Всем привет", TicketID: ticketID, UserID: &userID, CreatedAt: time.Now()}
 	comments := &fakeCommentsSvc{
-		create: func(ctx context.Context, _ postgres.Tx, dto *models.CreateCommentDTO) (*models.Comment, error) {
+		create: func(ctx context.Context, _ repository.Tx, dto *models.CreateCommentDTO) (*models.Comment, error) {
 			assert.Equal(t, ticketID, dto.TicketID)
 			assert.Equal(t, "Всем привет", dto.Text)
 			assert.Equal(t, userID, dto.UserID)

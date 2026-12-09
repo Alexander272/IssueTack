@@ -6,7 +6,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/google/uuid"
 )
@@ -30,12 +29,12 @@ type UserRealms interface {
 	GetAll(ctx context.Context) ([]*models.UserRealm, error)
 	GetByUserID(ctx context.Context, userID uuid.UUID) ([]*models.UserRealm, error)
 	GetByUserAndRealm(ctx context.Context, userID, realmID uuid.UUID) (*models.UserRealm, error)
-	Create(ctx context.Context, tx postgres.Tx, dto *models.UserRealmDTO) error
-	CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error
-	Update(ctx context.Context, tx postgres.Tx, dto *models.UserRealmDTO) error
-	UpdateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error
-	Delete(ctx context.Context, tx postgres.Tx, userID, realmID uuid.UUID) error
-	DeleteSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error
+	Create(ctx context.Context, tx repository.Tx, dto *models.UserRealmDTO) error
+	CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error
+	Update(ctx context.Context, tx repository.Tx, dto *models.UserRealmDTO) error
+	UpdateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error
+	Delete(ctx context.Context, tx repository.Tx, userID, realmID uuid.UUID) error
+	DeleteSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error
 	// GetRealmSupervisors возвращает ID пользователей-«начальников области» реалма.
 	GetRealmSupervisors(ctx context.Context, realmID uuid.UUID) ([]uuid.UUID, error)
 }
@@ -68,7 +67,7 @@ func (s *UserRealmService) GetByUserAndRealm(ctx context.Context, userID, realmI
 }
 
 // Create создаёт привязку пользователя к realm'у, при необходимости в рамках переданной транзакции.
-func (s *UserRealmService) Create(ctx context.Context, tx postgres.Tx, dto *models.UserRealmDTO) error {
+func (s *UserRealmService) Create(ctx context.Context, tx repository.Tx, dto *models.UserRealmDTO) error {
 	if tx != nil {
 		if err := s.repo.Create(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to create user realm. error: %w", err)
@@ -76,7 +75,7 @@ func (s *UserRealmService) Create(ctx context.Context, tx postgres.Tx, dto *mode
 		return nil
 	}
 
-	return s.txManager.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.Create(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to create user realm. error: %w", err)
 		}
@@ -85,7 +84,7 @@ func (s *UserRealmService) Create(ctx context.Context, tx postgres.Tx, dto *mode
 }
 
 // CreateSeveral создаёт несколько привязок пользователей к realm'ам, при необходимости в рамках переданной транзакции.
-func (s *UserRealmService) CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error {
+func (s *UserRealmService) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error {
 	if tx != nil {
 		if err := s.repo.CreateSeveral(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to create several user realms. error: %w", err)
@@ -93,7 +92,7 @@ func (s *UserRealmService) CreateSeveral(ctx context.Context, tx postgres.Tx, dt
 		return nil
 	}
 
-	return s.txManager.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.CreateSeveral(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to create several user realms. error: %w", err)
 		}
@@ -102,7 +101,7 @@ func (s *UserRealmService) CreateSeveral(ctx context.Context, tx postgres.Tx, dt
 }
 
 // Update обновляет привязку пользователя к realm'у, при необходимости в рамках переданной транзакции.
-func (s *UserRealmService) Update(ctx context.Context, tx postgres.Tx, dto *models.UserRealmDTO) error {
+func (s *UserRealmService) Update(ctx context.Context, tx repository.Tx, dto *models.UserRealmDTO) error {
 	if tx != nil {
 		if err := s.repo.Update(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to update user realm. error: %w", err)
@@ -110,7 +109,7 @@ func (s *UserRealmService) Update(ctx context.Context, tx postgres.Tx, dto *mode
 		return nil
 	}
 
-	return s.txManager.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.Update(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to update user realm. error: %w", err)
 		}
@@ -119,7 +118,7 @@ func (s *UserRealmService) Update(ctx context.Context, tx postgres.Tx, dto *mode
 }
 
 // UpdateSeveral обновляет несколько привязок пользователей к realm'ам, при необходимости в рамках переданной транзакции.
-func (s *UserRealmService) UpdateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error {
+func (s *UserRealmService) UpdateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error {
 	if tx != nil {
 		if err := s.repo.UpdateSeveral(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to update several user realms. error: %w", err)
@@ -127,7 +126,7 @@ func (s *UserRealmService) UpdateSeveral(ctx context.Context, tx postgres.Tx, dt
 		return nil
 	}
 
-	return s.txManager.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.UpdateSeveral(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to update several user realms. error: %w", err)
 		}
@@ -136,7 +135,7 @@ func (s *UserRealmService) UpdateSeveral(ctx context.Context, tx postgres.Tx, dt
 }
 
 // Delete удаляет привязку пользователя к realm'у, при необходимости в рамках переданной транзакции.
-func (s *UserRealmService) Delete(ctx context.Context, tx postgres.Tx, userID, realmID uuid.UUID) error {
+func (s *UserRealmService) Delete(ctx context.Context, tx repository.Tx, userID, realmID uuid.UUID) error {
 	if tx != nil {
 		if err := s.repo.DeleteByUserAndRealm(ctx, tx, userID, realmID); err != nil {
 			return fmt.Errorf("failed to delete user realm. error: %w", err)
@@ -144,7 +143,7 @@ func (s *UserRealmService) Delete(ctx context.Context, tx postgres.Tx, userID, r
 		return nil
 	}
 
-	return s.txManager.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.DeleteByUserAndRealm(ctx, tx, userID, realmID); err != nil {
 			return fmt.Errorf("failed to delete user realm. error: %w", err)
 		}
@@ -153,7 +152,7 @@ func (s *UserRealmService) Delete(ctx context.Context, tx postgres.Tx, userID, r
 }
 
 // DeleteSeveral удаляет несколько привязок пользователей к realm'ам, при необходимости в рамках переданной транзакции.
-func (s *UserRealmService) DeleteSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error {
+func (s *UserRealmService) DeleteSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error {
 	if tx != nil {
 		if err := s.repo.DeleteSeveral(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to delete several user realms. error: %w", err)
@@ -161,7 +160,7 @@ func (s *UserRealmService) DeleteSeveral(ctx context.Context, tx postgres.Tx, dt
 		return nil
 	}
 
-	return s.txManager.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.DeleteSeveral(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to delete several user realms. error: %w", err)
 		}

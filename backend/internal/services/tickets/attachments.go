@@ -12,7 +12,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -81,14 +80,14 @@ type Attachments interface {
 	// GetContent возвращает вложение и поток чтения его файла.
 	GetContent(ctx context.Context, id uuid.UUID, actorID uuid.UUID, realm string) (*models.Attachment, io.ReadCloser, error)
 	// Upload сохраняет файл вложения и регистрирует его в системе.
-	Upload(ctx context.Context, tx postgres.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error)
+	Upload(ctx context.Context, tx repository.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error)
 	// Delete удаляет вложение и связанный файл с диска.
-	Delete(ctx context.Context, tx postgres.Tx, dto *models.DeleteAttachmentDTO) error
+	Delete(ctx context.Context, tx repository.Tx, dto *models.DeleteAttachmentDTO) error
 	// DeleteByEntity удаляет записи вложений сущности (тикета/подзадачи) в рамках
 	// переданной транзакции. Внутренний вызов при каскадном удалении родительской
 	// записи: доступ не проверяется, авторизацию обеспечивает вызывающий.
 	// Файлы не трогает — см. RemoveEntityDir.
-	DeleteByEntity(ctx context.Context, tx postgres.Tx, entityType string, entityID uuid.UUID) error
+	DeleteByEntity(ctx context.Context, tx repository.Tx, entityType string, entityID uuid.UUID) error
 	// RemoveEntityDir удаляет с диска директорию вложений сущности
 	// (entity_type/entity_id). Вызывается строго после успешного коммита удаления
 	// записей вложений. Ошибки не возвращаются — только Warn-лог: файловая система
@@ -188,7 +187,7 @@ func (s *AttachmentService) GetContent(ctx context.Context, id uuid.UUID, actorI
 }
 
 // Upload сохраняет файл вложения на диск и создаёт запись о вложении с проверкой права на запись.
-func (s *AttachmentService) Upload(ctx context.Context, tx postgres.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error) {
+func (s *AttachmentService) Upload(ctx context.Context, tx repository.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error) {
 	if !allowedEntityTypes[dto.EntityType] {
 		return nil, fmt.Errorf("invalid entity type: %s", dto.EntityType)
 	}
@@ -268,7 +267,7 @@ func (s *AttachmentService) Upload(ctx context.Context, tx postgres.Tx, dto *mod
 // после repo.Delete и файл можно снимать только после этого. Если транзакция всё же
 // передана, файлы не трогаются: момент коммита вызывающему неизвестен, а удаление до
 // него необратимо теряет файл при откате (см. RemoveEntityDir).
-func (s *AttachmentService) Delete(ctx context.Context, tx postgres.Tx, dto *models.DeleteAttachmentDTO) error {
+func (s *AttachmentService) Delete(ctx context.Context, tx repository.Tx, dto *models.DeleteAttachmentDTO) error {
 	att, err := s.repo.GetByID(ctx, dto.ID)
 	if err != nil {
 		return fmt.Errorf("failed to load attachment: %w", err)
@@ -315,7 +314,7 @@ func (s *AttachmentService) Delete(ctx context.Context, tx postgres.Tx, dto *mod
 // поэтому удаление до коммита необратимо теряет их при откате (в тикете после этого
 // вызова идут ещё чтение подзадач и удаление строки). Вызывающий накапливает
 // директории и чистит их после успешного коммита — см. RemoveEntityDir.
-func (s *AttachmentService) DeleteByEntity(ctx context.Context, tx postgres.Tx, entityType string, entityID uuid.UUID) error {
+func (s *AttachmentService) DeleteByEntity(ctx context.Context, tx repository.Tx, entityType string, entityID uuid.UUID) error {
 	if !allowedEntityTypes[entityType] {
 		return fmt.Errorf("invalid entity type: %s", entityType)
 	}

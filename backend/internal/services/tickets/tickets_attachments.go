@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -15,7 +15,7 @@ import (
 // исполнителю и подписанным. Файлы из комментариев отдельно не уведомляют — они уже
 // покрываются TicketCommented. Уведомление выполняется best-effort: его сбой не
 // превращает успешную загрузку файла в ошибку, но сигнализируется в лог.
-func (s *TicketService) UploadAttachment(ctx context.Context, tx postgres.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error) {
+func (s *TicketService) UploadAttachment(ctx context.Context, tx repository.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error) {
 	att, err := s.attachments.Upload(ctx, tx, dto)
 	if err != nil {
 		return nil, err

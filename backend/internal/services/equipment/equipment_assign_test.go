@@ -7,7 +7,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -59,12 +58,12 @@ func (f *fakeAssignRepo) GetOpenAssignment(_ context.Context, _ uuid.UUID) (*mod
 	return f.openAssignment, nil
 }
 
-func (f *fakeAssignRepo) CloseAssignment(_ context.Context, _ postgres.Tx, id uuid.UUID, _ time.Time, _ string) error {
+func (f *fakeAssignRepo) CloseAssignment(_ context.Context, _ repository.Tx, id uuid.UUID, _ time.Time, _ string) error {
 	f.closedIDs = append(f.closedIDs, id)
 	return nil
 }
 
-func (f *fakeAssignRepo) CreateAssignment(_ context.Context, _ postgres.Tx, a *models.EquipmentAssignment) error {
+func (f *fakeAssignRepo) CreateAssignment(_ context.Context, _ repository.Tx, a *models.EquipmentAssignment) error {
 	f.createdAssignment = a
 	return nil
 }
@@ -74,22 +73,22 @@ func (f *fakeAssignRepo) GetLastStoredPlace(_ context.Context, _ uuid.UUID) (*uu
 }
 
 func (f *fakeAssignRepo) SetHolderAndStatus(
-	_ context.Context, _ postgres.Tx, dto *models.EquipmentHolderDTO,
+	_ context.Context, _ repository.Tx, dto *models.EquipmentHolderDTO,
 ) error {
 	f.holder.userID, f.holder.siteID, f.holder.locationID = dto.UserID, dto.SiteID, dto.LocationID
 	return nil
 }
 
-func (f *fakeAssignRepo) CreateEvent(_ context.Context, _ postgres.Tx, e *models.EquipmentEvent) error {
+func (f *fakeAssignRepo) CreateEvent(_ context.Context, _ repository.Tx, e *models.EquipmentEvent) error {
 	f.events = append(f.events, e)
 	return nil
 }
 
-func (f *fakeAssignRepo) NextActSeq(_ context.Context, _ postgres.Tx, _ uuid.UUID) (int, error) {
+func (f *fakeAssignRepo) NextActSeq(_ context.Context, _ repository.Tx, _ uuid.UUID) (int, error) {
 	return 1, nil
 }
 
-func (f *fakeAssignRepo) CreateAct(_ context.Context, _ postgres.Tx, a *models.EquipmentAct) error {
+func (f *fakeAssignRepo) CreateAct(_ context.Context, _ repository.Tx, a *models.EquipmentAct) error {
 	f.createdAct = a
 	return nil
 }

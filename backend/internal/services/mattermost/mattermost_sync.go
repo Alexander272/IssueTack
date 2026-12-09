@@ -144,7 +144,7 @@ func userSiteByID(users []*models.UserData, id uuid.UUID) *string {
 
 // userSourceByID возвращает источник пользователя из списка. Пустое значение и
 // отсутствие записи трактуются как keycloak — так же нормализует источник
-// postgres.userRepo (mapUserSource), поэтому веб-ссылка таким пользователям
+// userRepo (mapUserSource), поэтому веб-ссылка таким пользователям
 // разрешена (с поправкой на coarse-право).
 func userSourceByID(users []*models.UserData, id uuid.UUID) models.UserSource {
 	for _, u := range users {

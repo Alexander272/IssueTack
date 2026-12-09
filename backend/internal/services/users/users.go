@@ -7,7 +7,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/pkg/auth"
@@ -53,12 +52,12 @@ type Users interface {
 	GetByMattermostID(ctx context.Context, mattermostID string) (*models.UserData, error)
 	GetAll(ctx context.Context, realmID *uuid.UUID) ([]*models.UserData, error)
 	GetByMembership(ctx context.Context, realmID uuid.UUID, membership models.MembershipFilter) ([]*models.UserData, error)
-	CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserDataDTO) error
+	CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserDataDTO) error
 	// Sync синхронизирует пользователей с Keycloak. force снимает защиту от удаления
 	// пользователей, связанных с Mattermost: без него Sync вернёт SY001.
 	Sync(ctx context.Context, actor *models.Actor, force bool) error
 	UpdateAccount(ctx context.Context, dto *models.UpdateAccountDTO) error
-	UpdateMMAndSite(ctx context.Context, tx postgres.Tx, dto *models.UserDataDTO) error
+	UpdateMMAndSite(ctx context.Context, tx repository.Tx, dto *models.UserDataDTO) error
 }
 
 // LoadPolicy возвращает привязки пользователей к ролям для загрузки политик Casbin.
@@ -117,7 +116,7 @@ func (s *userService) GetByMembership(ctx context.Context, realmID uuid.UUID, me
 }
 
 // UpdateMMAndSite обновляет mattermost_id и site_id пользователя (nil не трогается).
-func (s *userService) UpdateMMAndSite(ctx context.Context, tx postgres.Tx, dto *models.UserDataDTO) error {
+func (s *userService) UpdateMMAndSite(ctx context.Context, tx repository.Tx, dto *models.UserDataDTO) error {
 	err := s.repo.UpdateMMAndSite(ctx, tx, dto)
 	if err != nil {
 		return fmt.Errorf("failed to update mattermost_id and site_id: %w", err)

@@ -7,7 +7,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -47,13 +46,13 @@ func (f *fakeOperationTaskRepo) GetByID(_ context.Context, _ *models.GetEquipmen
 	return f.unit, nil
 }
 
-func (f *fakeOperationTaskRepo) CreateOperationTask(_ context.Context, _ postgres.Tx, dto *models.EquipmentOperationTaskDTO) (*models.EquipmentOperationTask, error) {
+func (f *fakeOperationTaskRepo) CreateOperationTask(_ context.Context, _ repository.Tx, dto *models.EquipmentOperationTaskDTO) (*models.EquipmentOperationTask, error) {
 	id := uuid.New()
 	return &models.EquipmentOperationTask{ID: id, RealmID: dto.RealmID, Name: dto.Name, Operation: dto.Operation,
 		Action: dto.Action, CategoryID: dto.CategoryID, Priority: dto.Priority, Enabled: dto.Enabled}, nil
 }
 
-func (f *fakeOperationTaskRepo) UpdateOperationTask(_ context.Context, _ postgres.Tx, _ *models.EquipmentOperationTaskDTO) error {
+func (f *fakeOperationTaskRepo) UpdateOperationTask(_ context.Context, _ repository.Tx, _ *models.EquipmentOperationTaskDTO) error {
 	return nil
 }
 

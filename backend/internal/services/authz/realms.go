@@ -6,7 +6,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 )
 
@@ -53,7 +52,7 @@ func (s *RealmService) GetByID(ctx context.Context, req *models.GetRealmByIdDTO)
 
 // Create создаёт новый realm в рамках транзакции.
 func (s *RealmService) Create(ctx context.Context, dto *models.RealmDTO) error {
-	return s.txManager.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.Create(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to create realm. error: %w", err)
 		}

@@ -6,7 +6,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -54,22 +53,22 @@ func (f *fakeCompositionRepo) GetOpenByComponent(_ context.Context, componentID 
 	return nil, models.ErrNotFound
 }
 
-func (f *fakeCompositionRepo) OpenComposition(_ context.Context, _ postgres.Tx, c *models.KitComposition) error {
+func (f *fakeCompositionRepo) OpenComposition(_ context.Context, _ repository.Tx, c *models.KitComposition) error {
 	f.opened = append(f.opened, c)
 	return nil
 }
 
-func (f *fakeCompositionRepo) CreateEvent(_ context.Context, _ postgres.Tx, e *models.EquipmentEvent) error {
+func (f *fakeCompositionRepo) CreateEvent(_ context.Context, _ repository.Tx, e *models.EquipmentEvent) error {
 	f.events = append(f.events, e)
 	return nil
 }
 
-func (f *fakeCompositionRepo) Update(_ context.Context, _ postgres.Tx, dto *models.EquipmentDTO) (*models.Equipment, error) {
+func (f *fakeCompositionRepo) Update(_ context.Context, _ repository.Tx, dto *models.EquipmentDTO) (*models.Equipment, error) {
 	f.updates = append(f.updates, dto)
 	return &models.Equipment{ID: *dto.ID, RealmID: dto.RealmID, Name: dto.Name, Status: dto.Status, ParentID: dto.ParentID, IsKit: dto.IsKit}, nil
 }
 
-func (f *fakeCompositionRepo) SetParent(_ context.Context, _ postgres.Tx, realmID, id uuid.UUID, parentID *uuid.UUID) error {
+func (f *fakeCompositionRepo) SetParent(_ context.Context, _ repository.Tx, realmID, id uuid.UUID, parentID *uuid.UUID) error {
 	f.updates = append(f.updates, &models.EquipmentDTO{ID: &id, RealmID: realmID, ParentID: parentID})
 	return nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/google/uuid"
 )
@@ -216,7 +217,7 @@ func (s *TicketService) LinkDuplicate(ctx context.Context, dto *models.LinkDupli
 	}
 
 	var result *models.DuplicateLinkResult
-	err := s.tx.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	err := s.tx.WithinTransaction(ctx, func(tx repository.Tx) error {
 		duplicate, err := s.repo.GetByID(ctx, &models.GetTicketByIdDTO{ID: dto.ID})
 		if err != nil {
 			return err
@@ -375,7 +376,7 @@ func (s *TicketService) UnlinkDuplicate(ctx context.Context, dto *models.UnlinkD
 	}
 
 	var result *models.DuplicateLinkResult
-	err := s.tx.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	err := s.tx.WithinTransaction(ctx, func(tx repository.Tx) error {
 		duplicate, err := s.repo.GetByID(ctx, &models.GetTicketByIdDTO{ID: dto.ID})
 		if err != nil {
 			return err
@@ -453,7 +454,7 @@ func (s *TicketService) UnlinkDuplicate(ctx context.Context, dto *models.UnlinkD
 // блокировкой. Параллельный link может добавить потомка между первым обходом
 // и захватом локов; такой потомок тоже попадает под лок, иначе граф (а с ним
 // repoint и журнал операций) считался бы по устаревшему снимку.
-func (s *TicketService) lockDuplicateTree(ctx context.Context, tx postgres.Tx, roots []uuid.UUID) error {
+func (s *TicketService) lockDuplicateTree(ctx context.Context, tx repository.Tx, roots []uuid.UUID) error {
 	locked := uniqueUUIDs(roots)
 	if len(locked) == 0 {
 		return nil
@@ -514,7 +515,7 @@ func chainIDs(nodes []postgres.DuplicateNode) []uuid.UUID {
 // writeDuplicateLogs пишет журнал операции по всем затронутым заявкам одной
 // записью на заявку — в той же транзакции, что и изменение связей.
 func (s *TicketService) writeDuplicateLogs(
-	ctx context.Context, tx postgres.Tx, actor *models.Actor,
+	ctx context.Context, tx repository.Tx, actor *models.Actor,
 	action models.ActivityType, ids []uuid.UUID, oldVal, newVal string,
 ) error {
 	// В журнал пишем человекочитаемые ссылки: activityMeta.ts рендерит эти
@@ -555,7 +556,7 @@ func (s *TicketService) writeDuplicateLogs(
 // writeStatusLog фиксирует закрытие/восстановление статуса отдельной строкой:
 // вкладка «История» показывает и саму связь дубля, и смену статуса.
 func (s *TicketService) writeStatusLog(
-	ctx context.Context, tx postgres.Tx, actor *models.Actor,
+	ctx context.Context, tx repository.Tx, actor *models.Actor,
 	ticket *models.Ticket, from, to models.TicketStatus,
 ) error {
 	log := &models.ActivityLogDTO{

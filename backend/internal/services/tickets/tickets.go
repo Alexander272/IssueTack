@@ -8,7 +8,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
@@ -99,7 +98,7 @@ func (s *TicketService) Access() *TicketAccessService {
 // «закреплённых» (temporary) при заморозке заявки. Тикетам не нужны остальные
 // операции избранного, поэтому полный repository.TicketFavorites сюда не тянем.
 type FavoriteCleaner interface {
-	DeleteTemporaryByTickets(ctx context.Context, tx postgres.Tx, ticketIDs []uuid.UUID) error
+	DeleteTemporaryByTickets(ctx context.Context, tx repository.Tx, ticketIDs []uuid.UUID) error
 }
 
 // TicketDeps — зависимости, необходимые для создания TicketService.
@@ -163,7 +162,7 @@ type Tickets interface {
 	// UploadAttachment сохраняет вложение и рассылает уведомление о новом вложении
 	// подписанным и исполнителю (для standalone-вложений без комментария; вложения,
 	// привязанные к комментарию, уведомлением не дублируют TicketCommented).
-	UploadAttachment(ctx context.Context, tx postgres.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error)
+	UploadAttachment(ctx context.Context, tx repository.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error)
 	// AutoCloseResolved закрывает resolved-тикеты по истечении задержки и возвращает их количество.
 	AutoCloseResolved(ctx context.Context, delay time.Duration) (int64, error)
 	// CreateDueDateRequest создаёт запрос исполнителем на перенос срока заявки.

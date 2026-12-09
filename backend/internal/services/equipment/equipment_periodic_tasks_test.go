@@ -7,7 +7,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -65,7 +64,7 @@ func (f *fakePeriodicRepo) GetPeriodicTaskTemplates(_ context.Context, _ uuid.UU
 	return result, nil
 }
 
-func (f *fakePeriodicRepo) GetPeriodicTaskTemplateByID(_ context.Context, _ postgres.Tx, id uuid.UUID, _ uuid.UUID) (*models.EquipmentTypePeriodicTask, error) {
+func (f *fakePeriodicRepo) GetPeriodicTaskTemplateByID(_ context.Context, _ repository.Tx, id uuid.UUID, _ uuid.UUID) (*models.EquipmentTypePeriodicTask, error) {
 	t, ok := f.templates[id]
 	if !ok {
 		return nil, models.ErrNotFound
@@ -73,7 +72,7 @@ func (f *fakePeriodicRepo) GetPeriodicTaskTemplateByID(_ context.Context, _ post
 	return t, nil
 }
 
-func (f *fakePeriodicRepo) CreatePeriodicTaskTemplate(_ context.Context, _ postgres.Tx, _ *models.EquipmentTypePeriodicTaskDTO) (*models.EquipmentTypePeriodicTask, error) {
+func (f *fakePeriodicRepo) CreatePeriodicTaskTemplate(_ context.Context, _ repository.Tx, _ *models.EquipmentTypePeriodicTaskDTO) (*models.EquipmentTypePeriodicTask, error) {
 	return &models.EquipmentTypePeriodicTask{}, nil
 }
 
@@ -81,27 +80,27 @@ func (f *fakePeriodicRepo) GetPendingPeriodicTasks(_ context.Context, _ time.Tim
 	return f.pending, nil
 }
 
-func (f *fakePeriodicRepo) CreatePeriodicTaskInstance(_ context.Context, _ postgres.Tx, instance *models.EquipmentPeriodicTaskInstance) error {
+func (f *fakePeriodicRepo) CreatePeriodicTaskInstance(_ context.Context, _ repository.Tx, instance *models.EquipmentPeriodicTaskInstance) error {
 	f.createdInstances = append(f.createdInstances, instance)
 	return nil
 }
 
-func (f *fakePeriodicRepo) UpdatePeriodicTaskInstance(_ context.Context, _ postgres.Tx, instance *models.EquipmentPeriodicTaskInstance) error {
+func (f *fakePeriodicRepo) UpdatePeriodicTaskInstance(_ context.Context, _ repository.Tx, instance *models.EquipmentPeriodicTaskInstance) error {
 	f.ticketSetInstance = instance
 	return nil
 }
 
-func (f *fakePeriodicRepo) ClaimPeriodicTaskInstance(_ context.Context, _ postgres.Tx, _ uuid.UUID, _ uuid.UUID) (bool, error) {
+func (f *fakePeriodicRepo) ClaimPeriodicTaskInstance(_ context.Context, _ repository.Tx, _ uuid.UUID, _ uuid.UUID) (bool, error) {
 	f.claimCalled = true
 	return f.claimResult, nil
 }
 
-func (f *fakePeriodicRepo) RevertPeriodicTaskClaim(_ context.Context, _ postgres.Tx, _ uuid.UUID, _ uuid.UUID, _ time.Time, _ *uuid.UUID) error {
+func (f *fakePeriodicRepo) RevertPeriodicTaskClaim(_ context.Context, _ repository.Tx, _ uuid.UUID, _ uuid.UUID, _ time.Time, _ *uuid.UUID) error {
 	f.revertCalled = true
 	return nil
 }
 
-func (f *fakePeriodicRepo) SetPeriodicTaskInstanceTicket(_ context.Context, _ postgres.Tx, instance *models.EquipmentPeriodicTaskInstance, ticketID uuid.UUID, nextScheduledAt *time.Time) error {
+func (f *fakePeriodicRepo) SetPeriodicTaskInstanceTicket(_ context.Context, _ repository.Tx, instance *models.EquipmentPeriodicTaskInstance, ticketID uuid.UUID, nextScheduledAt *time.Time) error {
 	f.ticketSetInstance = instance
 	f.ticketSetTicketID = ticketID
 	f.ticketSetNextIsNull = nextScheduledAt == nil
@@ -115,13 +114,13 @@ func (f *fakePeriodicRepo) GetPeriodicTaskInstanceByTicketID(_ context.Context, 
 	return f.instanceByTicket, nil
 }
 
-func (f *fakePeriodicRepo) SetPeriodicTaskInstanceNextScheduledAt(_ context.Context, _ postgres.Tx, _ uuid.UUID, _ uuid.UUID, nextAt time.Time) (bool, error) {
+func (f *fakePeriodicRepo) SetPeriodicTaskInstanceNextScheduledAt(_ context.Context, _ repository.Tx, _ uuid.UUID, _ uuid.UUID, nextAt time.Time) (bool, error) {
 	f.nextSetCalled = true
 	f.nextSetAt = nextAt
 	return f.nextSetClaimed, nil
 }
 
-func (f *fakePeriodicRepo) ReschedulePendingInstance(_ context.Context, _ postgres.Tx, instance *models.EquipmentPeriodicTaskInstance, scheduledAt time.Time) error {
+func (f *fakePeriodicRepo) ReschedulePendingInstance(_ context.Context, _ repository.Tx, instance *models.EquipmentPeriodicTaskInstance, scheduledAt time.Time) error {
 	f.rescheduleCalls = append(f.rescheduleCalls, struct {
 		instanceID  uuid.UUID
 		scheduledAt time.Time

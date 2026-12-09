@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/Alexander272/IssueTrack/backend/pkg/ws_hub"
 	"github.com/google/uuid"
@@ -36,7 +36,7 @@ func (s *NotificationService) SendUnread(ctx context.Context, client *ws_hub.Cli
 // persist сохраняет уведомление в БД. Запись выполняется в отдельной транзакции на каждого
 // получателя, чтобы сбой одного не откатывал создание уведомлений остальным.
 func (s *NotificationService) persist(ctx context.Context, dto *models.CreateNotificationDTO) error {
-	return s.txManager.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.Create(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to create notification: %w", err)
 		}

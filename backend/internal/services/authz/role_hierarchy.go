@@ -6,7 +6,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/google/uuid"
 )
 
@@ -32,10 +31,10 @@ type RoleHierarchy interface {
 	GetInheritedRoles(ctx context.Context, req *models.GetRolesInheritance) (map[string][]string, error)
 	GetRoleDescendants(ctx context.Context, req *models.GetRolesInheritance) (map[string][]string, error)
 	GetDirectChildren(ctx context.Context, req *models.GetRolesInheritance) (map[string][]string, error)
-	AddInheritance(ctx context.Context, tx postgres.Tx, dto *models.RoleHierarchyDTO) error
-	AddInheritances(ctx context.Context, tx postgres.Tx, realmID uuid.UUID, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error
-	RemoveInheritance(ctx context.Context, tx postgres.Tx, dto *models.RoleHierarchyDTO) error
-	RemoveInheritances(ctx context.Context, tx postgres.Tx, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error
+	AddInheritance(ctx context.Context, tx repository.Tx, dto *models.RoleHierarchyDTO) error
+	AddInheritances(ctx context.Context, tx repository.Tx, realmID uuid.UUID, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error
+	RemoveInheritance(ctx context.Context, tx repository.Tx, dto *models.RoleHierarchyDTO) error
+	RemoveInheritances(ctx context.Context, tx repository.Tx, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error
 }
 
 // LoadPolicy возвращает связи наследования ролей для загрузки политик Casbin.
@@ -86,7 +85,7 @@ func (s *RoleHierarchyService) SyncRoleInheritance(ctx context.Context, req *mod
 
 // AddInheritance делает роль dto.RoleID потомком dto.ParentRoleID (родитель наследует её
 // права), запрещая наследование от самой себя.
-func (s *RoleHierarchyService) AddInheritance(ctx context.Context, tx postgres.Tx, dto *models.RoleHierarchyDTO) error {
+func (s *RoleHierarchyService) AddInheritance(ctx context.Context, tx repository.Tx, dto *models.RoleHierarchyDTO) error {
 	// Проверка: нельзя наследовать от себя
 	if dto.ParentRoleID == dto.RoleID {
 		return models.ErrCannotInheritFromSelf
@@ -99,7 +98,7 @@ func (s *RoleHierarchyService) AddInheritance(ctx context.Context, tx postgres.T
 }
 
 // RemoveInheritance удаляет наследование роли от родительской роли.
-func (s *RoleHierarchyService) RemoveInheritance(ctx context.Context, tx postgres.Tx, dto *models.RoleHierarchyDTO) error {
+func (s *RoleHierarchyService) RemoveInheritance(ctx context.Context, tx repository.Tx, dto *models.RoleHierarchyDTO) error {
 	if err := s.repo.RemoveInheritance(ctx, tx, dto); err != nil {
 		return fmt.Errorf("failed to remove inheritance. error: %w", err)
 	}
@@ -108,7 +107,7 @@ func (s *RoleHierarchyService) RemoveInheritance(ctx context.Context, tx postgre
 
 // AddInheritances присоединяет к роли roleID наследуемые роли (её потомков): roleID становится
 // их родителем, то есть получает их права. Наследование от самой себя запрещено.
-func (s *RoleHierarchyService) AddInheritances(ctx context.Context, tx postgres.Tx, realmID uuid.UUID, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
+func (s *RoleHierarchyService) AddInheritances(ctx context.Context, tx repository.Tx, realmID uuid.UUID, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
 	for _, inheritedRoleID := range inheritedRoleIDs {
 		if roleID == inheritedRoleID {
 			return models.ErrCannotInheritFromSelf
@@ -122,7 +121,7 @@ func (s *RoleHierarchyService) AddInheritances(ctx context.Context, tx postgres.
 }
 
 // RemoveInheritances отсоединяет от роли roleID наследуемые роли (её потомков).
-func (s *RoleHierarchyService) RemoveInheritances(ctx context.Context, tx postgres.Tx, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
+func (s *RoleHierarchyService) RemoveInheritances(ctx context.Context, tx repository.Tx, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
 	if err := s.repo.RemoveInheritances(ctx, tx, roleID, inheritedRoleIDs); err != nil {
 		return fmt.Errorf("failed to remove inheritances. error: %w", err)
 	}

@@ -9,7 +9,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
@@ -276,7 +275,7 @@ func (s *RoleService) Create(ctx context.Context, dto *models.RoleDTO) error {
 		return err
 	}
 
-	err = s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		err := s.repo.Create(ctx, tx, dto)
 		if err != nil {
 			return fmt.Errorf("failed to create role: %w", err)
@@ -357,7 +356,7 @@ func (s *RoleService) Update(ctx context.Context, dto *models.RoleDTO) error {
 	var assigned map[uuid.UUID]bool
 	var oldValues, newValues []byte
 
-	err = s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.Update(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to update role: %w", err)
 		}
@@ -535,7 +534,7 @@ func (s *RoleService) Delete(ctx context.Context, dto *models.DeleteRoleDTO) err
 		return fmt.Errorf("failed to marshal old values: %w", err)
 	}
 
-	err = s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		return s.repo.Delete(ctx, tx, dto)
 	})
 	if err != nil {
@@ -565,7 +564,7 @@ func (s *RoleService) Delete(ctx context.Context, dto *models.DeleteRoleDTO) err
 
 // AssignPermission назначает право роли.
 func (s *RoleService) AssignPermission(ctx context.Context, dto *models.RolePermissionDTO) error {
-	return s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		err := s.repo.AssignPermission(ctx, tx, dto)
 		if err != nil {
 			return fmt.Errorf("failed to assign permission: %w", err)
@@ -576,7 +575,7 @@ func (s *RoleService) AssignPermission(ctx context.Context, dto *models.RolePerm
 
 // DeletePermission отзывает право у роли.
 func (s *RoleService) DeletePermission(ctx context.Context, dto *models.RolePermissionDTO) error {
-	return s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		err := s.repo.DeletePermission(ctx, tx, dto)
 		if err != nil {
 			return fmt.Errorf("failed to delete permission: %w", err)
@@ -610,7 +609,7 @@ func (s *RoleService) SetPermissions(ctx context.Context, dto *models.SetPermiss
 		return err
 	}
 
-	return s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.perms.ReplacePermissions(ctx, tx, dto.RoleID, perms); err != nil {
 			return fmt.Errorf("failed to replace permissions: %w", err)
 		}

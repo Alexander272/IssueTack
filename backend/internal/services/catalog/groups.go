@@ -6,7 +6,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/google/uuid"
 )
@@ -168,7 +167,7 @@ func (s *GroupService) GetByID(ctx context.Context, req *models.GetGroupDTO) (*m
 
 // Create создаёт группу в рамках транзакции.
 func (s *GroupService) Create(ctx context.Context, dto *models.GroupDTO) error {
-	if err := s.txManager.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	if err := s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		return s.repo.Create(ctx, tx, dto)
 	}); err != nil {
 		return fmt.Errorf("failed to create group. error: %w", err)
@@ -178,7 +177,7 @@ func (s *GroupService) Create(ctx context.Context, dto *models.GroupDTO) error {
 
 // Update обновляет группу в рамках транзакции.
 func (s *GroupService) Update(ctx context.Context, dto *models.GroupDTO) error {
-	if err := s.txManager.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	if err := s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		return s.repo.Update(ctx, tx, dto)
 	}); err != nil {
 		return fmt.Errorf("failed to update group. error: %w", err)

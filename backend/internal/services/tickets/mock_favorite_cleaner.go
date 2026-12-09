@@ -3,7 +3,7 @@ package tickets
 import (
 	"context"
 
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/google/uuid"
 )
 
@@ -14,7 +14,7 @@ type fakeFavoriteCleaner struct {
 	err   error
 }
 
-func (f *fakeFavoriteCleaner) DeleteTemporaryByTickets(_ context.Context, _ postgres.Tx, ticketIDs []uuid.UUID) error {
+func (f *fakeFavoriteCleaner) DeleteTemporaryByTickets(_ context.Context, _ repository.Tx, ticketIDs []uuid.UUID) error {
 	if f.err != nil {
 		return f.err
 	}

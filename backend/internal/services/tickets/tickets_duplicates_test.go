@@ -9,6 +9,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
@@ -569,9 +570,9 @@ func TestTicketService_GetAccessFlags_PrimaryManagerCanUnlinkChild(t *testing.T)
 
 // fixedTxManager отдаёт одну и ту же заглушку транзакции в callback: так видно,
 // что и блокировка, и проверка ссылок идут внутри одной транзакции.
-type fixedTxManager struct{ tx postgres.Tx }
+type fixedTxManager struct{ tx repository.Tx }
 
-func (m fixedTxManager) WithinTransaction(_ context.Context, fn func(postgres.Tx) error) error {
+func (m fixedTxManager) WithinTransaction(_ context.Context, fn func(repository.Tx) error) error {
 	return fn(m.tx)
 }
 

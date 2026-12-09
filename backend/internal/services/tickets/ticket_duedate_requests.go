@@ -8,7 +8,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/google/uuid"
 )
 
@@ -211,7 +211,7 @@ func (s *TicketService) DecideDueDateRequest(ctx context.Context, dto *models.De
 		decidedRequest *models.DueDateRequest
 		changes        []*models.FieldChange
 	)
-	err = s.tx.WithinTransaction(ctx, func(newTx postgres.Tx) error {
+	err = s.tx.WithinTransaction(ctx, func(newTx repository.Tx) error {
 		decided, err := s.dueRequests.Decide(ctx, newTx, request)
 		if err != nil {
 			return err

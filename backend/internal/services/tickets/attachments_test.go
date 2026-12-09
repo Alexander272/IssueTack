@@ -420,7 +420,7 @@ func TestAttachmentService_Delete_WithinCallerTransactionKeepsFile(t *testing.T)
 	assert.NoError(t, statErr, "внутри транзакции вызывающего файл не удаляется")
 }
 
-// fakeTx — заглушка postgres.Tx: нужна, чтобы проверить ветку Delete с транзакцией
+// fakeTx — заглушка repository.Tx: нужна, чтобы проверить ветку Delete с транзакцией
 // вызывающего (момент коммита снаружи неизвестен, поэтому файл удаляться не должен).
 type fakeTx struct{}
 

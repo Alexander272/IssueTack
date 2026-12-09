@@ -8,9 +8,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/migrate"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -65,8 +66,8 @@ func newStockItFixture(t *testing.T, pool *pgxpool.Pool) *stockItFixture {
 }
 
 func (f *stockItFixture) service(pool *pgxpool.Pool) *EquipmentService {
-	repo := postgres.NewEquipmentRepo(pool, postgres.NewTransactionRepo(pool))
-	return NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: txmanager.New(postgres.NewTransactionRepo(pool))})
+	repos := repository.NewRepository(pool, nil, config.AuthConfig{})
+	return NewEquipmentService(&EquipmentDeps{Repo: repos.Equipment, TxManager: txmanager.New(repos.Transaction)})
 }
 
 func (f *stockItFixture) stock(t *testing.T, pool *pgxpool.Pool) (count int, milli int64) {

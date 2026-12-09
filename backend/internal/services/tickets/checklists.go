@@ -8,7 +8,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/google/uuid"
 )
@@ -47,11 +46,11 @@ type Checklists interface {
 	// Delete удаляет шаблон чек-листа (владелец или checklist:delete).
 	Delete(ctx context.Context, dto *models.DelChecklistTemplateDTO, actorID uuid.UUID, realmID uuid.UUID) error
 	// SetItems заменяет набор пунктов шаблона чек-листа (владелец или checklist:write).
-	SetItems(ctx context.Context, tx postgres.Tx, dto *models.SetChecklistItemsDTO) error
+	SetItems(ctx context.Context, tx repository.Tx, dto *models.SetChecklistItemsDTO) error
 	// GetItems возвращает пункты шаблона чек-листа.
 	GetItems(ctx context.Context, templateID uuid.UUID, actorID uuid.UUID, realmID uuid.UUID) ([]*models.ChecklistTemplateItem, error)
 	// ApplyTemplate создаёт подзадачи тикета по шаблону чек-листа.
-	ApplyTemplate(ctx context.Context, tx postgres.Tx, dto *models.ApplyTemplateDTO) error
+	ApplyTemplate(ctx context.Context, tx repository.Tx, dto *models.ApplyTemplateDTO) error
 }
 
 // hasChecklistPerm проверяет, есть ли у пользователя право action на ресурс чек-листов в реалме.
@@ -213,7 +212,7 @@ func (s *ChecklistService) Delete(ctx context.Context, dto *models.DelChecklistT
 }
 
 // SetItems заменяет набор пунктов шаблона чек-листа. Доступно владельцу или обладателю checklist:write.
-func (s *ChecklistService) SetItems(ctx context.Context, tx postgres.Tx, dto *models.SetChecklistItemsDTO) error {
+func (s *ChecklistService) SetItems(ctx context.Context, tx repository.Tx, dto *models.SetChecklistItemsDTO) error {
 	tpl, err := s.repo.GetByID(ctx, &models.GetChecklistTemplateDTO{ID: dto.TemplateID, RealmID: dto.RealmID})
 	if err != nil {
 		return fmt.Errorf("failed to get checklist template: %w", err)
@@ -254,7 +253,7 @@ func (s *ChecklistService) GetItems(ctx context.Context, templateID uuid.UUID, a
 }
 
 // ApplyTemplate создаёт подзадачи тикета по шаблону чек-листа.
-func (s *ChecklistService) ApplyTemplate(ctx context.Context, tx postgres.Tx, dto *models.ApplyTemplateDTO) error {
+func (s *ChecklistService) ApplyTemplate(ctx context.Context, tx repository.Tx, dto *models.ApplyTemplateDTO) error {
 	tpl, err := s.repo.GetByID(ctx, &models.GetChecklistTemplateDTO{ID: dto.TemplateID, RealmID: dto.RealmID})
 	if err != nil {
 		return fmt.Errorf("failed to get checklist template: %w", err)

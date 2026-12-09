@@ -33,7 +33,7 @@ func (m *MockPermissionsRepo) LoadPolicy(ctx context.Context) ([]*models.Permiss
 	args := m.Called(ctx)
 	return args.Get(0).([]*models.Permission), args.Error(1)
 }
-func (m *MockPermissionsRepo) Sync(ctx context.Context, tx postgres.Tx, dto []*models.PermissionDTO) error {
+func (m *MockPermissionsRepo) Sync(ctx context.Context, tx repository.Tx, dto []*models.PermissionDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -53,15 +53,15 @@ func (m *MockPermissionsRepo) GetInheritedByRole(ctx context.Context, roleID uui
 	args := m.Called(ctx, roleID)
 	return args.Get(0).(map[uuid.UUID]struct{}), args.Error(1)
 }
-func (m *MockPermissionsRepo) GetRolePermissionsMap(ctx context.Context, tx postgres.Tx, roleID uuid.UUID) (map[uuid.UUID]bool, error) {
+func (m *MockPermissionsRepo) GetRolePermissionsMap(ctx context.Context, tx repository.Tx, roleID uuid.UUID) (map[uuid.UUID]bool, error) {
 	args := m.Called(ctx, tx, roleID)
 	return args.Get(0).(map[uuid.UUID]bool), args.Error(1)
 }
-func (m *MockPermissionsRepo) GetRolePermissions(ctx context.Context, tx postgres.Tx, roleID uuid.UUID) (map[uuid.UUID]bool, error) {
+func (m *MockPermissionsRepo) GetRolePermissions(ctx context.Context, tx repository.Tx, roleID uuid.UUID) (map[uuid.UUID]bool, error) {
 	args := m.Called(ctx, tx, roleID)
 	return args.Get(0).(map[uuid.UUID]bool), args.Error(1)
 }
-func (m *MockPermissionsRepo) ReplacePermissions(ctx context.Context, tx postgres.Tx, roleID uuid.UUID, permissionIDs []uuid.UUID) error {
+func (m *MockPermissionsRepo) ReplacePermissions(ctx context.Context, tx repository.Tx, roleID uuid.UUID, permissionIDs []uuid.UUID) error {
 	args := m.Called(ctx, tx, roleID, permissionIDs)
 	return args.Error(0)
 }
@@ -73,15 +73,15 @@ func (m *MockPermissionsRepo) CountForAll(ctx context.Context, roleToDescendants
 	args := m.Called(ctx, roleToDescendants)
 	return args.Get(0).(map[string]models.PermsWithCount), args.Error(1)
 }
-func (m *MockPermissionsRepo) Create(ctx context.Context, tx postgres.Tx, dto *models.PermissionDTO) error {
+func (m *MockPermissionsRepo) Create(ctx context.Context, tx repository.Tx, dto *models.PermissionDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockPermissionsRepo) Delete(ctx context.Context, tx postgres.Tx, dto *models.DeletePermissionDTO) error {
+func (m *MockPermissionsRepo) Delete(ctx context.Context, tx repository.Tx, dto *models.DeletePermissionDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockPermissionsRepo) DeleteByKeys(ctx context.Context, tx postgres.Tx, dto []*models.PermissionDTO) error {
+func (m *MockPermissionsRepo) DeleteByKeys(ctx context.Context, tx repository.Tx, dto []*models.PermissionDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -129,27 +129,27 @@ func (m *MockRolesRepo) IsExistsById(ctx context.Context, id uuid.UUID) (bool, e
 	args := m.Called(ctx, id)
 	return args.Bool(0), args.Error(1)
 }
-func (m *MockRolesRepo) Create(ctx context.Context, tx postgres.Tx, dto *models.RoleDTO) error {
+func (m *MockRolesRepo) Create(ctx context.Context, tx repository.Tx, dto *models.RoleDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockRolesRepo) Update(ctx context.Context, tx postgres.Tx, dto *models.RoleDTO) error {
+func (m *MockRolesRepo) Update(ctx context.Context, tx repository.Tx, dto *models.RoleDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockRolesRepo) Delete(ctx context.Context, tx postgres.Tx, dto *models.DeleteRoleDTO) error {
+func (m *MockRolesRepo) Delete(ctx context.Context, tx repository.Tx, dto *models.DeleteRoleDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockRolesRepo) AssignPermission(ctx context.Context, tx postgres.Tx, dto *models.RolePermissionDTO) error {
+func (m *MockRolesRepo) AssignPermission(ctx context.Context, tx repository.Tx, dto *models.RolePermissionDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockRolesRepo) AssignPermissions(ctx context.Context, tx postgres.Tx, roleID uuid.UUID, permissionIDs []uuid.UUID) error {
+func (m *MockRolesRepo) AssignPermissions(ctx context.Context, tx repository.Tx, roleID uuid.UUID, permissionIDs []uuid.UUID) error {
 	args := m.Called(ctx, tx, roleID, permissionIDs)
 	return args.Error(0)
 }
-func (m *MockRolesRepo) DeletePermission(ctx context.Context, tx postgres.Tx, dto *models.RolePermissionDTO) error {
+func (m *MockRolesRepo) DeletePermission(ctx context.Context, tx repository.Tx, dto *models.RolePermissionDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -170,15 +170,15 @@ func (m *MockRealmsRepo) GetByID(ctx context.Context, req *models.GetRealmByIdDT
 	}
 	return args.Get(0).(*models.Realm), args.Error(1)
 }
-func (m *MockRealmsRepo) Create(ctx context.Context, tx postgres.Tx, dto *models.RealmDTO) error {
+func (m *MockRealmsRepo) Create(ctx context.Context, tx repository.Tx, dto *models.RealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockRealmsRepo) Update(ctx context.Context, tx postgres.Tx, dto *models.RealmDTO) error {
+func (m *MockRealmsRepo) Update(ctx context.Context, tx repository.Tx, dto *models.RealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockRealmsRepo) Delete(ctx context.Context, tx postgres.Tx, dto *models.DeleteRealmDTO) error {
+func (m *MockRealmsRepo) Delete(ctx context.Context, tx repository.Tx, dto *models.DeleteRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -207,19 +207,19 @@ func (m *MockRoleHierarchyRepo) SyncRoleInheritance(ctx context.Context, req *mo
 	args := m.Called(ctx, req)
 	return args.Get(0).([]*models.SyncRoleInheritance), args.Error(1)
 }
-func (m *MockRoleHierarchyRepo) AddInheritance(ctx context.Context, tx postgres.Tx, dto *models.RoleHierarchyDTO) error {
+func (m *MockRoleHierarchyRepo) AddInheritance(ctx context.Context, tx repository.Tx, dto *models.RoleHierarchyDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockRoleHierarchyRepo) AddInheritances(ctx context.Context, tx postgres.Tx, realmID uuid.UUID, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
+func (m *MockRoleHierarchyRepo) AddInheritances(ctx context.Context, tx repository.Tx, realmID uuid.UUID, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
 	args := m.Called(ctx, tx, realmID, roleID, inheritedRoleIDs)
 	return args.Error(0)
 }
-func (m *MockRoleHierarchyRepo) RemoveInheritance(ctx context.Context, tx postgres.Tx, dto *models.RoleHierarchyDTO) error {
+func (m *MockRoleHierarchyRepo) RemoveInheritance(ctx context.Context, tx repository.Tx, dto *models.RoleHierarchyDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockRoleHierarchyRepo) RemoveInheritances(ctx context.Context, tx postgres.Tx, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
+func (m *MockRoleHierarchyRepo) RemoveInheritances(ctx context.Context, tx repository.Tx, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
 	args := m.Called(ctx, tx, roleID, inheritedRoleIDs)
 	return args.Error(0)
 }
@@ -243,19 +243,19 @@ func (m *MockTicketsRepo) GetRealmIDByTicketID(ctx context.Context, id uuid.UUID
 	args := m.Called(ctx, id)
 	return args.Get(0).(uuid.UUID), args.Error(1)
 }
-func (m *MockTicketsRepo) Create(ctx context.Context, tx postgres.Tx, dto *models.TicketDTO) error {
+func (m *MockTicketsRepo) Create(ctx context.Context, tx repository.Tx, dto *models.TicketDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) Update(ctx context.Context, tx postgres.Tx, dto *models.TicketDTO) error {
+func (m *MockTicketsRepo) Update(ctx context.Context, tx repository.Tx, dto *models.TicketDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) Delete(ctx context.Context, tx postgres.Tx, dto *models.DeleteTicketDTO) error {
+func (m *MockTicketsRepo) Delete(ctx context.Context, tx repository.Tx, dto *models.DeleteTicketDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) CloseResolved(ctx context.Context, tx postgres.Tx, cutoff time.Time) ([]uuid.UUID, error) {
+func (m *MockTicketsRepo) CloseResolved(ctx context.Context, tx repository.Tx, cutoff time.Time) ([]uuid.UUID, error) {
 	args := m.Called(ctx, tx, cutoff)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
@@ -284,7 +284,7 @@ func (m *MockTicketsRepo) GetDuplicateNotifiers(ctx context.Context, ticketID uu
 	}
 	return args.Get(0).([]models.UserShort), args.Error(1)
 }
-func (m *MockTicketsRepo) SyncNotifiers(ctx context.Context, tx postgres.Tx, ticketID uuid.UUID, actorID uuid.UUID, userIDs []uuid.UUID) error {
+func (m *MockTicketsRepo) SyncNotifiers(ctx context.Context, tx repository.Tx, ticketID uuid.UUID, actorID uuid.UUID, userIDs []uuid.UUID) error {
 	args := m.Called(ctx, tx, ticketID, actorID, userIDs)
 	return args.Error(0)
 }
@@ -292,57 +292,57 @@ func (m *MockTicketsRepo) IsNotifier(ctx context.Context, ticketID, userID uuid.
 	args := m.Called(ctx, ticketID, userID)
 	return args.Bool(0), args.Error(1)
 }
-func (m *MockTicketsRepo) GetDuplicateChain(ctx context.Context, tx postgres.Tx, start uuid.UUID) ([]postgres.DuplicateNode, error) {
+func (m *MockTicketsRepo) GetDuplicateChain(ctx context.Context, tx repository.Tx, start uuid.UUID) ([]postgres.DuplicateNode, error) {
 	args := m.Called(ctx, tx, start)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]postgres.DuplicateNode), args.Error(1)
 }
-func (m *MockTicketsRepo) GetDuplicateDescendants(ctx context.Context, tx postgres.Tx, roots []uuid.UUID) ([]uuid.UUID, error) {
+func (m *MockTicketsRepo) GetDuplicateDescendants(ctx context.Context, tx repository.Tx, roots []uuid.UUID) ([]uuid.UUID, error) {
 	args := m.Called(ctx, tx, roots)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]uuid.UUID), args.Error(1)
 }
-func (m *MockTicketsRepo) LockTickets(ctx context.Context, tx postgres.Tx, ids []uuid.UUID) error {
+func (m *MockTicketsRepo) LockTickets(ctx context.Context, tx repository.Tx, ids []uuid.UUID) error {
 	args := m.Called(ctx, tx, ids)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) SetDuplicate(ctx context.Context, tx postgres.Tx, id, primaryID uuid.UUID, previousStatus models.TicketStatus) error {
+func (m *MockTicketsRepo) SetDuplicate(ctx context.Context, tx repository.Tx, id, primaryID uuid.UUID, previousStatus models.TicketStatus) error {
 	args := m.Called(ctx, tx, id, primaryID, previousStatus)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) ClearDuplicate(ctx context.Context, tx postgres.Tx, id uuid.UUID) error {
+func (m *MockTicketsRepo) ClearDuplicate(ctx context.Context, tx repository.Tx, id uuid.UUID) error {
 	args := m.Called(ctx, tx, id)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) RepointDuplicates(ctx context.Context, tx postgres.Tx, from, to uuid.UUID) error {
+func (m *MockTicketsRepo) RepointDuplicates(ctx context.Context, tx repository.Tx, from, to uuid.UUID) error {
 	args := m.Called(ctx, tx, from, to)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) RepointOne(ctx context.Context, tx postgres.Tx, id, primaryID uuid.UUID) error {
+func (m *MockTicketsRepo) RepointOne(ctx context.Context, tx repository.Tx, id, primaryID uuid.UUID) error {
 	args := m.Called(ctx, tx, id, primaryID)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) MoveDuplicateNotifiers(ctx context.Context, tx postgres.Tx, from, to uuid.UUID) error {
+func (m *MockTicketsRepo) MoveDuplicateNotifiers(ctx context.Context, tx repository.Tx, from, to uuid.UUID) error {
 	args := m.Called(ctx, tx, from, to)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) MoveDuplicateNotifier(ctx context.Context, tx postgres.Tx, from, to, duplicateID uuid.UUID) error {
+func (m *MockTicketsRepo) MoveDuplicateNotifier(ctx context.Context, tx repository.Tx, from, to, duplicateID uuid.UUID) error {
 	args := m.Called(ctx, tx, from, to, duplicateID)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) DeleteDuplicateNotifiers(ctx context.Context, tx postgres.Tx, duplicateID uuid.UUID) error {
+func (m *MockTicketsRepo) DeleteDuplicateNotifiers(ctx context.Context, tx repository.Tx, duplicateID uuid.UUID) error {
 	args := m.Called(ctx, tx, duplicateID)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) AddDuplicateNotifier(ctx context.Context, tx postgres.Tx, primaryID, userID, duplicateID, actorID uuid.UUID) error {
+func (m *MockTicketsRepo) AddDuplicateNotifier(ctx context.Context, tx repository.Tx, primaryID, userID, duplicateID, actorID uuid.UUID) error {
 	args := m.Called(ctx, tx, primaryID, userID, duplicateID, actorID)
 	return args.Error(0)
 }
-func (m *MockTicketsRepo) HasDuplicateReferences(ctx context.Context, tx postgres.Tx, ticketID uuid.UUID) (bool, error) {
+func (m *MockTicketsRepo) HasDuplicateReferences(ctx context.Context, tx repository.Tx, ticketID uuid.UUID) (bool, error) {
 	args := m.Called(ctx, tx, ticketID)
 	return args.Bool(0), args.Error(1)
 }
@@ -523,7 +523,7 @@ func (m *MockTicketsService) DecideDueDateRequest(ctx context.Context, dto *mode
 	}
 	return args.Get(0).(*models.DueDateRequest), args.Error(1)
 }
-func (m *MockTicketsService) UploadAttachment(ctx context.Context, tx postgres.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error) {
+func (m *MockTicketsService) UploadAttachment(ctx context.Context, tx repository.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error) {
 	args := m.Called(ctx, tx, dto)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
@@ -574,27 +574,27 @@ func (m *MockUserRealmsService) GetByUserAndRealm(ctx context.Context, userID, r
 	}
 	return args.Get(0).(*models.UserRealm), args.Error(1)
 }
-func (m *MockUserRealmsService) Create(ctx context.Context, tx postgres.Tx, dto *models.UserRealmDTO) error {
+func (m *MockUserRealmsService) Create(ctx context.Context, tx repository.Tx, dto *models.UserRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockUserRealmsService) CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error {
+func (m *MockUserRealmsService) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockUserRealmsService) Update(ctx context.Context, tx postgres.Tx, dto *models.UserRealmDTO) error {
+func (m *MockUserRealmsService) Update(ctx context.Context, tx repository.Tx, dto *models.UserRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockUserRealmsService) UpdateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error {
+func (m *MockUserRealmsService) UpdateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockUserRealmsService) Delete(ctx context.Context, tx postgres.Tx, userID, realmID uuid.UUID) error {
+func (m *MockUserRealmsService) Delete(ctx context.Context, tx repository.Tx, userID, realmID uuid.UUID) error {
 	args := m.Called(ctx, tx, userID, realmID)
 	return args.Error(0)
 }
-func (m *MockUserRealmsService) DeleteSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error {
+func (m *MockUserRealmsService) DeleteSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -863,11 +863,11 @@ func (m *MockGroupRepo) GetByID(ctx context.Context, req *models.GetGroupDTO) (*
 	}
 	return args.Get(0).(*models.Group), args.Error(1)
 }
-func (m *MockGroupRepo) Create(ctx context.Context, tx postgres.Tx, dto *models.GroupDTO) error {
+func (m *MockGroupRepo) Create(ctx context.Context, tx repository.Tx, dto *models.GroupDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockGroupRepo) Update(ctx context.Context, tx postgres.Tx, dto *models.GroupDTO) error {
+func (m *MockGroupRepo) Update(ctx context.Context, tx repository.Tx, dto *models.GroupDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -919,7 +919,7 @@ func (m *MockActivityLogService) Get(ctx context.Context, req *models.GetLogsDTO
 	args := m.Called(ctx, req)
 	return args.Get(0).([]*models.ActivityLog), args.Error(1)
 }
-func (m *MockActivityLogService) Create(ctx context.Context, tx postgres.Tx, dto []*models.ActivityLogDTO) error {
+func (m *MockActivityLogService) Create(ctx context.Context, tx repository.Tx, dto []*models.ActivityLogDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -957,23 +957,23 @@ func (m *MockSubtaskService) GetUnresolvedCount(ctx context.Context, ticketID uu
 	args := m.Called(ctx, ticketID)
 	return args.Int(0), args.Error(1)
 }
-func (m *MockSubtaskService) Create(ctx context.Context, tx postgres.Tx, dto *models.SubtaskDTO) error {
+func (m *MockSubtaskService) Create(ctx context.Context, tx repository.Tx, dto *models.SubtaskDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockSubtaskService) CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.SubtaskDTO) error {
+func (m *MockSubtaskService) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.SubtaskDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockSubtaskService) CreateManyOnCreate(ctx context.Context, tx postgres.Tx, dto []*models.SubtaskDTO) error {
+func (m *MockSubtaskService) CreateManyOnCreate(ctx context.Context, tx repository.Tx, dto []*models.SubtaskDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockSubtaskService) Update(ctx context.Context, tx postgres.Tx, dto *models.SubtaskDTO) error {
+func (m *MockSubtaskService) Update(ctx context.Context, tx repository.Tx, dto *models.SubtaskDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockSubtaskService) Delete(ctx context.Context, tx postgres.Tx, dto *models.DelSubtaskDTO) error {
+func (m *MockSubtaskService) Delete(ctx context.Context, tx repository.Tx, dto *models.DelSubtaskDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -993,18 +993,18 @@ func (m *MockAttachmentService) GetContent(ctx context.Context, id uuid.UUID, ac
 	}
 	return args.Get(0).(*models.Attachment), args.Get(1).(io.ReadCloser), args.Error(2)
 }
-func (m *MockAttachmentService) Upload(ctx context.Context, tx postgres.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error) {
+func (m *MockAttachmentService) Upload(ctx context.Context, tx repository.Tx, dto *models.UploadAttachmentDTO) (*models.Attachment, error) {
 	args := m.Called(ctx, tx, dto)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*models.Attachment), args.Error(1)
 }
-func (m *MockAttachmentService) Delete(ctx context.Context, tx postgres.Tx, dto *models.DeleteAttachmentDTO) error {
+func (m *MockAttachmentService) Delete(ctx context.Context, tx repository.Tx, dto *models.DeleteAttachmentDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockAttachmentService) DeleteByEntity(ctx context.Context, tx postgres.Tx, entityType string, entityID uuid.UUID) error {
+func (m *MockAttachmentService) DeleteByEntity(ctx context.Context, tx repository.Tx, entityType string, entityID uuid.UUID) error {
 	args := m.Called(ctx, tx, entityType, entityID)
 	return args.Error(0)
 }
@@ -1176,11 +1176,11 @@ func (m *MockUserService) GetByMattermostID(ctx context.Context, mattermostID st
 	}
 	return args.Get(0).(*models.UserData), args.Error(1)
 }
-func (m *MockUserService) CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserDataDTO) error {
+func (m *MockUserService) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserDataDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockUserService) UpdateMMAndSite(ctx context.Context, tx postgres.Tx, dto *models.UserDataDTO) error {
+func (m *MockUserService) UpdateMMAndSite(ctx context.Context, tx repository.Tx, dto *models.UserDataDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -1212,11 +1212,11 @@ func (m *MockCommentsRepo) GetByID(ctx context.Context, id uuid.UUID) (*models.C
 	}
 	return args.Get(0).(*models.Comment), args.Error(1)
 }
-func (m *MockCommentsRepo) Create(ctx context.Context, tx postgres.Tx, dto *models.Comment) error {
+func (m *MockCommentsRepo) Create(ctx context.Context, tx repository.Tx, dto *models.Comment) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockCommentsRepo) Delete(ctx context.Context, tx postgres.Tx, id uuid.UUID) error {
+func (m *MockCommentsRepo) Delete(ctx context.Context, tx repository.Tx, id uuid.UUID) error {
 	args := m.Called(ctx, tx, id)
 	return args.Error(0)
 }
@@ -1234,7 +1234,7 @@ func (m *MockCommentsService) GetByTicket(ctx context.Context, ticketID uuid.UUI
 	return args.Get(0).([]*models.Comment), args.Error(1)
 }
 
-func (m *MockCommentsService) Create(ctx context.Context, tx postgres.Tx, dto *models.CreateCommentDTO) (*models.Comment, error) {
+func (m *MockCommentsService) Create(ctx context.Context, tx repository.Tx, dto *models.CreateCommentDTO) (*models.Comment, error) {
 	args := m.Called(ctx, tx, dto)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
@@ -1242,7 +1242,7 @@ func (m *MockCommentsService) Create(ctx context.Context, tx postgres.Tx, dto *m
 	return args.Get(0).(*models.Comment), args.Error(1)
 }
 
-func (m *MockCommentsService) Delete(ctx context.Context, tx postgres.Tx, dto *models.DeleteCommentDTO) error {
+func (m *MockCommentsService) Delete(ctx context.Context, tx repository.Tx, dto *models.DeleteCommentDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -1293,11 +1293,11 @@ func (m *MockMattermostRepo) GetByTicketID(ctx context.Context, ticketID uuid.UU
 	}
 	return args.Get(0).(*models.RealmMattermost), args.Error(1)
 }
-func (m *MockMattermostRepo) Upsert(ctx context.Context, tx postgres.Tx, dto *models.RealmMattermost) error {
+func (m *MockMattermostRepo) Upsert(ctx context.Context, tx repository.Tx, dto *models.RealmMattermost) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockMattermostRepo) Delete(ctx context.Context, tx postgres.Tx, realmID uuid.UUID) error {
+func (m *MockMattermostRepo) Delete(ctx context.Context, tx repository.Tx, realmID uuid.UUID) error {
 	args := m.Called(ctx, tx, realmID)
 	return args.Error(0)
 }
@@ -1350,19 +1350,19 @@ func (m *MockRoleHierarchyService) GetDirectChildren(ctx context.Context, req *m
 	args := m.Called(ctx, req)
 	return args.Get(0).(map[string][]string), args.Error(1)
 }
-func (m *MockRoleHierarchyService) AddInheritance(ctx context.Context, tx postgres.Tx, dto *models.RoleHierarchyDTO) error {
+func (m *MockRoleHierarchyService) AddInheritance(ctx context.Context, tx repository.Tx, dto *models.RoleHierarchyDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockRoleHierarchyService) AddInheritances(ctx context.Context, tx postgres.Tx, realmID uuid.UUID, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
+func (m *MockRoleHierarchyService) AddInheritances(ctx context.Context, tx repository.Tx, realmID uuid.UUID, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
 	args := m.Called(ctx, tx, realmID, roleID, inheritedRoleIDs)
 	return args.Error(0)
 }
-func (m *MockRoleHierarchyService) RemoveInheritance(ctx context.Context, tx postgres.Tx, dto *models.RoleHierarchyDTO) error {
+func (m *MockRoleHierarchyService) RemoveInheritance(ctx context.Context, tx repository.Tx, dto *models.RoleHierarchyDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockRoleHierarchyService) RemoveInheritances(ctx context.Context, tx postgres.Tx, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
+func (m *MockRoleHierarchyService) RemoveInheritances(ctx context.Context, tx repository.Tx, roleID uuid.UUID, inheritedRoleIDs []uuid.UUID) error {
 	args := m.Called(ctx, tx, roleID, inheritedRoleIDs)
 	return args.Error(0)
 }
@@ -1449,11 +1449,11 @@ func (m *MockActivityLogRepo) Get(ctx context.Context, req *models.GetLogsDTO) (
 	args := m.Called(ctx, req)
 	return args.Get(0).([]*models.ActivityLog), args.Error(1)
 }
-func (m *MockActivityLogRepo) Create(ctx context.Context, tx postgres.Tx, dto []*models.ActivityLogDTO) error {
+func (m *MockActivityLogRepo) Create(ctx context.Context, tx repository.Tx, dto []*models.ActivityLogDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockActivityLogRepo) GetRealmByEntity(ctx context.Context, tx postgres.Tx, entityType string, entityID uuid.UUID) (uuid.UUID, string, bool, error) {
+func (m *MockActivityLogRepo) GetRealmByEntity(ctx context.Context, tx repository.Tx, entityType string, entityID uuid.UUID) (uuid.UUID, string, bool, error) {
 	args := m.Called(ctx, tx, entityType, entityID)
 	return args.Get(0).(uuid.UUID), args.Get(1).(string), args.Bool(2), args.Error(3)
 }
@@ -1480,19 +1480,19 @@ func (m *MockSubtasksRepo) GetByID(ctx context.Context, req *models.GetSubtaskDT
 	}
 	return args.Get(0).(*models.Subtask), args.Error(1)
 }
-func (m *MockSubtasksRepo) Create(ctx context.Context, tx postgres.Tx, dto *models.SubtaskDTO) error {
+func (m *MockSubtasksRepo) Create(ctx context.Context, tx repository.Tx, dto *models.SubtaskDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockSubtasksRepo) CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.SubtaskDTO) error {
+func (m *MockSubtasksRepo) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.SubtaskDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockSubtasksRepo) Update(ctx context.Context, tx postgres.Tx, dto *models.SubtaskDTO) error {
+func (m *MockSubtasksRepo) Update(ctx context.Context, tx repository.Tx, dto *models.SubtaskDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockSubtasksRepo) Delete(ctx context.Context, tx postgres.Tx, dto *models.DelSubtaskDTO) error {
+func (m *MockSubtasksRepo) Delete(ctx context.Context, tx repository.Tx, dto *models.DelSubtaskDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -1512,15 +1512,15 @@ func (m *MockAttachmentsRepo) GetByID(ctx context.Context, id uuid.UUID) (*model
 	}
 	return args.Get(0).(*models.Attachment), args.Error(1)
 }
-func (m *MockAttachmentsRepo) Create(ctx context.Context, tx postgres.Tx, dto *models.Attachment) error {
+func (m *MockAttachmentsRepo) Create(ctx context.Context, tx repository.Tx, dto *models.Attachment) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockAttachmentsRepo) Delete(ctx context.Context, tx postgres.Tx, id uuid.UUID) error {
+func (m *MockAttachmentsRepo) Delete(ctx context.Context, tx repository.Tx, id uuid.UUID) error {
 	args := m.Called(ctx, tx, id)
 	return args.Error(0)
 }
-func (m *MockAttachmentsRepo) DeleteByEntity(ctx context.Context, tx postgres.Tx, entityType string, entityID uuid.UUID) error {
+func (m *MockAttachmentsRepo) DeleteByEntity(ctx context.Context, tx repository.Tx, entityType string, entityID uuid.UUID) error {
 	args := m.Called(ctx, tx, entityType, entityID)
 	return args.Error(0)
 }
@@ -1556,7 +1556,7 @@ func (m *MockNotifier) Notify(ctx context.Context, userID uuid.UUID, n *models.C
 	return args.Bool(0), args.Error(1)
 }
 
-func (m *MockNotificationsRepo) Create(ctx context.Context, tx postgres.Tx, dto *models.CreateNotificationDTO) error {
+func (m *MockNotificationsRepo) Create(ctx context.Context, tx repository.Tx, dto *models.CreateNotificationDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
@@ -1564,11 +1564,11 @@ func (m *MockNotificationsRepo) GetUnread(ctx context.Context, userID uuid.UUID)
 	args := m.Called(ctx, userID)
 	return args.Get(0).([]*models.Notification), args.Error(1)
 }
-func (m *MockNotificationsRepo) MarkRead(ctx context.Context, tx postgres.Tx, id uuid.UUID) error {
+func (m *MockNotificationsRepo) MarkRead(ctx context.Context, tx repository.Tx, id uuid.UUID) error {
 	args := m.Called(ctx, tx, id)
 	return args.Error(0)
 }
-func (m *MockNotificationsRepo) MarkAllRead(ctx context.Context, tx postgres.Tx, userID uuid.UUID) error {
+func (m *MockNotificationsRepo) MarkAllRead(ctx context.Context, tx repository.Tx, userID uuid.UUID) error {
 	args := m.Called(ctx, tx, userID)
 	return args.Error(0)
 }
@@ -1630,7 +1630,7 @@ func (m *MockNotificationsRepo) GetSettings(ctx context.Context, userID uuid.UUI
 	}
 	return args.Get(0).(*models.NotificationSettings), args.Error(1)
 }
-func (m *MockNotificationsRepo) SaveSettings(ctx context.Context, tx postgres.Tx, userID uuid.UUID, settings json.RawMessage) error {
+func (m *MockNotificationsRepo) SaveSettings(ctx context.Context, tx repository.Tx, userID uuid.UUID, settings json.RawMessage) error {
 	args := m.Called(ctx, tx, userID, settings)
 	return args.Error(0)
 }
@@ -1639,11 +1639,11 @@ type MockTicketFavoritesRepo struct {
 	mock.Mock
 }
 
-func (m *MockTicketFavoritesRepo) Add(ctx context.Context, tx postgres.Tx, dto *models.FavoriteDTO) error {
+func (m *MockTicketFavoritesRepo) Add(ctx context.Context, tx repository.Tx, dto *models.FavoriteDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockTicketFavoritesRepo) Remove(ctx context.Context, tx postgres.Tx, ticketID uuid.UUID, userID uuid.UUID, favoriteType models.FavoriteType) error {
+func (m *MockTicketFavoritesRepo) Remove(ctx context.Context, tx repository.Tx, ticketID uuid.UUID, userID uuid.UUID, favoriteType models.FavoriteType) error {
 	args := m.Called(ctx, tx, ticketID, userID, favoriteType)
 	return args.Error(0)
 }
@@ -1658,7 +1658,7 @@ func (m *MockTicketFavoritesRepo) GetByUser(ctx context.Context, userID uuid.UUI
 	}
 	return args.Get(0).([]*models.TicketFavorite), args.Error(1)
 }
-func (m *MockTicketFavoritesRepo) DeleteTemporaryByTickets(ctx context.Context, tx postgres.Tx, ticketIDs []uuid.UUID) error {
+func (m *MockTicketFavoritesRepo) DeleteTemporaryByTickets(ctx context.Context, tx repository.Tx, ticketIDs []uuid.UUID) error {
 	args := m.Called(ctx, tx, ticketIDs)
 	return args.Error(0)
 }
@@ -1698,7 +1698,7 @@ func (m *MockChecklistsRepo) GetItems(ctx context.Context, templateID uuid.UUID)
 	args := m.Called(ctx, templateID)
 	return args.Get(0).([]*models.ChecklistTemplateItem), args.Error(1)
 }
-func (m *MockChecklistsRepo) SetItems(ctx context.Context, tx postgres.Tx, templateID uuid.UUID, items []*models.ChecklistTemplateItemDTO) error {
+func (m *MockChecklistsRepo) SetItems(ctx context.Context, tx repository.Tx, templateID uuid.UUID, items []*models.ChecklistTemplateItemDTO) error {
 	args := m.Called(ctx, tx, templateID, items)
 	return args.Error(0)
 }
@@ -1726,31 +1726,31 @@ func (m *MockUserRealmsRepo) GetByUserAndRealm(ctx context.Context, userID, real
 	}
 	return args.Get(0).(*models.UserRealm), args.Error(1)
 }
-func (m *MockUserRealmsRepo) Create(ctx context.Context, tx postgres.Tx, dto *models.UserRealmDTO) error {
+func (m *MockUserRealmsRepo) Create(ctx context.Context, tx repository.Tx, dto *models.UserRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockUserRealmsRepo) CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error {
+func (m *MockUserRealmsRepo) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockUserRealmsRepo) Update(ctx context.Context, tx postgres.Tx, dto *models.UserRealmDTO) error {
+func (m *MockUserRealmsRepo) Update(ctx context.Context, tx repository.Tx, dto *models.UserRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockUserRealmsRepo) UpdateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error {
+func (m *MockUserRealmsRepo) UpdateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }
-func (m *MockUserRealmsRepo) Delete(ctx context.Context, tx postgres.Tx, id uuid.UUID) error {
+func (m *MockUserRealmsRepo) Delete(ctx context.Context, tx repository.Tx, id uuid.UUID) error {
 	args := m.Called(ctx, tx, id)
 	return args.Error(0)
 }
-func (m *MockUserRealmsRepo) DeleteByUserAndRealm(ctx context.Context, tx postgres.Tx, userID, realmID uuid.UUID) error {
+func (m *MockUserRealmsRepo) DeleteByUserAndRealm(ctx context.Context, tx repository.Tx, userID, realmID uuid.UUID) error {
 	args := m.Called(ctx, tx, userID, realmID)
 	return args.Error(0)
 }
-func (m *MockUserRealmsRepo) DeleteSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserRealmDTO) error {
+func (m *MockUserRealmsRepo) DeleteSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error {
 	args := m.Called(ctx, tx, dto)
 	return args.Error(0)
 }

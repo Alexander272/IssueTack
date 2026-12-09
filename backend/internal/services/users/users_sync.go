@@ -8,7 +8,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/Nerzal/gocloak/v13"
 	"github.com/google/uuid"
@@ -173,7 +173,7 @@ func (s *userService) Sync(ctx context.Context, actor *models.Actor, force bool)
 		toCreate = append(toCreate, newU)
 	}
 
-	err = s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if len(toCreate) > 0 {
 			if err := s.CreateSeveral(ctx, tx, toCreate); err != nil {
 				return err

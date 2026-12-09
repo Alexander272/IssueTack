@@ -7,13 +7,13 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/google/uuid"
 )
 
 // CreateSeveral создаёт несколько пользователей пакетно.
-func (s *userService) CreateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserDataDTO) error {
+func (s *userService) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserDataDTO) error {
 	if len(dto) == 0 {
 		return nil
 	}
@@ -65,7 +65,7 @@ func (s *userService) UpdateAccount(ctx context.Context, dto *models.UpdateAccou
 	}
 
 	var oldRealms []*models.UserRealm
-	err = s.tm.WithinTransaction(ctx, func(tx postgres.Tx) error {
+	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		var err error
 		oldRealms, err = s.userRealm.GetByUserID(ctx, dto.ID)
 		if err != nil {
@@ -141,7 +141,7 @@ func (s *userService) UpdateAccount(ctx context.Context, dto *models.UpdateAccou
 }
 
 // UpdateSeveral обновляет несколько пользователей пакетно.
-func (s *userService) UpdateSeveral(ctx context.Context, tx postgres.Tx, dto []*models.UserDataDTO) error {
+func (s *userService) UpdateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserDataDTO) error {
 	if len(dto) == 0 {
 		return nil
 	}
@@ -152,7 +152,7 @@ func (s *userService) UpdateSeveral(ctx context.Context, tx postgres.Tx, dto []*
 }
 
 // DeleteSeveral удаляет несколько пользователей по их идентификаторам.
-func (s *userService) DeleteSeveral(ctx context.Context, tx postgres.Tx, ids []uuid.UUID) error {
+func (s *userService) DeleteSeveral(ctx context.Context, tx repository.Tx, ids []uuid.UUID) error {
 	if len(ids) == 0 {
 		return nil
 	}
