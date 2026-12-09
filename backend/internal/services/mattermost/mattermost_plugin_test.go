@@ -1,4 +1,4 @@
-package services
+package mattermost
 
 import (
 	"bytes"
@@ -13,7 +13,10 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 	json "github.com/goccy/go-json"
 	"github.com/google/uuid"
@@ -27,7 +30,7 @@ import (
 // вызывают только переопределённые.
 
 type fakeRealmsSvc struct {
-	Realms
+	authz.Realms
 	getByID func(ctx context.Context, req *models.GetRealmByIdDTO) (*models.Realm, error)
 }
 
@@ -36,7 +39,7 @@ func (f *fakeRealmsSvc) GetByID(ctx context.Context, req *models.GetRealmByIdDTO
 }
 
 type fakeSitesSvc struct {
-	Sites
+	catalog.Sites
 	get func(ctx context.Context, dto *models.GetSitesDTO) ([]*models.Site, error)
 }
 
@@ -45,7 +48,7 @@ func (f *fakeSitesSvc) Get(ctx context.Context, dto *models.GetSitesDTO) ([]*mod
 }
 
 type fakeGroupsSvc struct {
-	Groups
+	catalog.Groups
 	get        func(ctx context.Context, req *models.GetGroupsDTO) ([]*models.Group, error)
 	getByID    func(ctx context.Context, req *models.GetGroupDTO) (*models.Group, error)
 	getMember  func(ctx context.Context, userID uuid.UUID, realmID *uuid.UUID) ([]uuid.UUID, error)
@@ -756,7 +759,7 @@ func TestPluginGetTicket_InvalidID(t *testing.T) {
 }
 
 type fakeCommentsSvc struct {
-	Comments
+	tickets.Comments
 	getByTicket func(ctx context.Context, ticketID uuid.UUID, userID uuid.UUID, realm string) ([]*models.Comment, error)
 	create      func(ctx context.Context, tx postgres.Tx, dto *models.CreateCommentDTO) (*models.Comment, error)
 }
@@ -858,7 +861,7 @@ func TestPluginCreateComment_EmptyFails(t *testing.T) {
 }
 
 type fakeAttachmentsSvc struct {
-	Attachments
+	tickets.Attachments
 	getContent func(ctx context.Context, id uuid.UUID, actorID uuid.UUID, realm string) (*models.Attachment, io.ReadCloser, error)
 }
 

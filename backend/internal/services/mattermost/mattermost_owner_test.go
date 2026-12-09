@@ -1,4 +1,4 @@
-package services
+package mattermost
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 	"github.com/google/uuid"
@@ -128,7 +129,7 @@ func ownerService(t *testing.T, opts ownerOpts) *ownerFixture {
 
 // ownerGroupsSvc отдаёт группы по сценарию теста.
 type ownerGroupsSvc struct {
-	Groups
+	catalog.Groups
 	role ownerRole
 }
 

@@ -349,3 +349,8 @@
 - [ ] **Корневые equipment-алиасы** (`services/equipment_aliases.go`) — временные, удалить на шаге очистки после переноса оставшихся потребителей на прямой импорт `services/equipment`.
 - [ ] **`strPtr` дублируется** в `backend/internal/services/test_helpers_test.go` и `backend/internal/services/equipment/equipment_test_helpers_test.go` (разные test-пакеты, оба `_test.go`); при следующей чистке свести к одному месту.
 - [ ] **Тестовая БД для прогонов**: дальше использовать существующую `issue_track_test_serial` (в этом прогоне создана/удалена временная `issuetrack_test_1796791623_4022712` — не плодить новые БД).
+
+### Замечания по шагу 8 (mattermost, 2026-12-09)
+
+- [ ] **Корневые mattermost-алиасы** (`services/mattermost_aliases.go`) — временные, удалить на шаге очистки после переноса потребителей (композиционный корень, `scheduler`, HTTP-обработчики) на прямой импорт `services/mattermost`.
+- [ ] **`ptr`/`strPtr` дублируются** в `backend/internal/services/test_helpers_test.go` и `backend/internal/services/mattermost/test_helpers_test.go` (разные test-пакеты, оба `_test.go`); на шаге очистки свести к одному месту — вместе с `strPtr` в equipment (см. выше).

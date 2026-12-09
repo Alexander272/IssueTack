@@ -1,4 +1,4 @@
-package services
+package mattermost
 
 import (
 	"context"
@@ -14,6 +14,11 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
@@ -38,22 +43,22 @@ const readableMode = "readable"
 // для оркестрации, и capability-уровень Most для отправки сообщений.
 type MattermostDeps struct {
 	Repo        repository.Mattermost
-	Users       Users
-	UserRealms  UserRealms
-	Roles       Roles
-	Realms      Realms
-	Tickets     Tickets
-	Groups      Groups
-	Categories  Categories
-	Sites       Sites
-	Attachments Attachments
-	Comments    Comments
-	Access      TicketAccessChecker
-	Policies    AccessPolicies
+	Users       users.Users
+	UserRealms  authz.UserRealms
+	Roles       authz.Roles
+	Realms      authz.Realms
+	Tickets     tickets.Tickets
+	Groups      catalog.Groups
+	Categories  catalog.Categories
+	Sites       catalog.Sites
+	Attachments tickets.Attachments
+	Comments    tickets.Comments
+	Access      tickets.TicketAccessChecker
+	Policies    authz.AccessPolicies
 	EventBus    *events.PolicyEventManager
 	Most        *mattermost.Most
 	BaseURL     string
-	Calendar    WorkCalendar
+	Calendar    calendar.WorkCalendar
 }
 
 // mmChannel — контекст переписки пользователя в Mattermost (DM или канал из
@@ -69,18 +74,18 @@ type mmChannel struct {
 // делегируя низкоуровневую работу с Mattermost пакету pkg/mattermost.
 type MattermostService struct {
 	repo        repository.Mattermost
-	users       Users
-	userRealms  UserRealms
-	roles       Roles
-	realms      Realms
-	tickets     Tickets
-	groups      Groups
-	categories  Categories
-	sites       Sites
-	attachments Attachments
-	comments    Comments
-	access      TicketAccessChecker
-	policies    AccessPolicies
+	users       users.Users
+	userRealms  authz.UserRealms
+	roles       authz.Roles
+	realms      authz.Realms
+	tickets     tickets.Tickets
+	groups      catalog.Groups
+	categories  catalog.Categories
+	sites       catalog.Sites
+	attachments tickets.Attachments
+	comments    tickets.Comments
+	access      tickets.TicketAccessChecker
+	policies    authz.AccessPolicies
 	eventBus    *events.PolicyEventManager
 	most        *mattermost.Most
 	baseURL     string
@@ -94,7 +99,7 @@ type MattermostService struct {
 	pendingFiles  sync.Map
 	recentTickets sync.Map
 	pluginCache   *pluginContextCache
-	calendar      WorkCalendar
+	calendar      calendar.WorkCalendar
 }
 
 // NewMattermostService создаёт фасад Mattermost с переданными зависимостями.

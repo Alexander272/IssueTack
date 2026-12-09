@@ -1,4 +1,4 @@
-package services
+package mattermost
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -174,7 +175,7 @@ func (s *MattermostService) ticketDetail(ctx context.Context, settings *models.R
 
 	// Решения владельца — из общей формулы ownerDecisions, чтобы плагин и веб
 	// (AccessFlags) не разъезжались в наборе кнопок.
-	detail.CanCancel, detail.CanConfirm, detail.CanReopen = OwnerDecisions(ticket, user.ID)
+	detail.CanCancel, detail.CanConfirm, detail.CanReopen = tickets.OwnerDecisions(ticket, user.ID)
 	if ticket.Access != nil {
 		detail.CanPickModifier = ticket.Access.CanPickModifier
 	}

@@ -1,4 +1,4 @@
-package services
+package mattermost
 
 import (
 	"context"
@@ -9,6 +9,10 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	json "github.com/goccy/go-json"
 	"github.com/goodsign/monday"
@@ -21,19 +25,22 @@ import (
 // сообщения настраивается отдельно для каждого типа события в format.
 type mattermostNotifier struct {
 	mmRepo   repository.Mattermost
-	users    Users
-	sender   MattermostSender
-	policies AccessPolicies
+	users    users.Users
+	sender   tickets.MattermostSender
+	policies authz.AccessPolicies
 	baseURL  string
 }
+
+// mattermostNotifier обязан реализовывать канал доставки уведомлений.
+var _ notifications.Notifier = (*mattermostNotifier)(nil)
 
 // NewMattermostNotifier создаёт канал Mattermost. policies нужен для проверки
 // coarse-права ticket:read: веб-ссылка на заявку ведёт на маршрут, закрытый
 // Casbin-мидлваром, и без проверки получателю уходит ссылка, которая откроет 403.
-func NewMattermostNotifier(mmRepo repository.Mattermost, users Users, sender MattermostSender, policies AccessPolicies, baseURL string) *mattermostNotifier {
+func NewMattermostNotifier(mmRepo repository.Mattermost, userSvc users.Users, sender tickets.MattermostSender, policies authz.AccessPolicies, baseURL string) *mattermostNotifier {
 	return &mattermostNotifier{
 		mmRepo:   mmRepo,
-		users:    users,
+		users:    userSvc,
 		sender:   sender,
 		policies: policies,
 		baseURL:  baseURL,

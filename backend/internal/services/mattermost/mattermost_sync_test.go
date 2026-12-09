@@ -1,4 +1,4 @@
-package services
+package mattermost
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 	"github.com/google/uuid"
@@ -82,7 +83,7 @@ func syncService(t *testing.T, opts syncFixtureOpts) *syncFixture {
 
 // fakeRolesSvc отдаёт id роли «user» для ensureRealmMembership.
 type fakeRolesSvc struct {
-	Roles
+	authz.Roles
 	idBySlug uuid.UUID
 }
 
