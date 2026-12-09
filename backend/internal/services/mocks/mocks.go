@@ -3,6 +3,7 @@ package mocks
 import (
 	"context"
 	"io"
+	"sync/atomic"
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
@@ -12,18 +13,66 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/pkg/ws_hub"
 	json "github.com/goccy/go-json"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/mock"
 )
 
 // MockTransactionManager — заглушка txmanager.Manager: выполняет функцию без
-// реальной транзакции (tx == nil). Нужна сервисам, которым транзакция не важна.
-type MockTransactionManager struct{}
+// реальной транзакции. Нулевые значения полей сохраняют прежнее поведение
+// (fn(nil)); Tx задаёт транзакцию для fn, BeginErr возвращается до вызова fn,
+// CommitErr — после успешного fn (имитация ошибок начала/завершения у
+// настоящего менеджера; откат при этом не моделируется — он внутри txmanager).
+type MockTransactionManager struct {
+	Tx        repository.Tx
+	BeginErr  error
+	CommitErr error
+	calls     atomic.Int32
+}
 
 var _ txmanager.Manager = (*MockTransactionManager)(nil)
 
 func (m *MockTransactionManager) WithinTransaction(ctx context.Context, fn func(tx repository.Tx) error) error {
-	return fn(nil)
+	m.calls.Add(1)
+	if m.BeginErr != nil {
+		return m.BeginErr
+	}
+	if err := fn(m.Tx); err != nil {
+		return err
+	}
+	return m.CommitErr
 }
+
+// CallCount возвращает, сколько раз вызывался WithinTransaction.
+func (m *MockTransactionManager) CallCount() int {
+	return int(m.calls.Load())
+}
+
+// MockTx — записывающий двойник repository.Tx для веток «транзакция уже
+// передана вызывающим»: Commit/Rollback фиксируют вызовы и отдают
+// настроенные ошибки.
+type MockTx struct {
+	CommitErr   error
+	RollbackErr error
+	commits     atomic.Int32
+	rollbacks   atomic.Int32
+}
+
+var _ repository.Tx = (*MockTx)(nil)
+
+func (m *MockTx) TX() pgx.Tx { return nil }
+
+func (m *MockTx) Commit(ctx context.Context) error {
+	m.commits.Add(1)
+	return m.CommitErr
+}
+
+func (m *MockTx) Rollback(ctx context.Context) error {
+	m.rollbacks.Add(1)
+	return m.RollbackErr
+}
+
+func (m *MockTx) CommitCalls() int   { return int(m.commits.Load()) }
+func (m *MockTx) RollbackCalls() int { return int(m.rollbacks.Load()) }
 
 type MockPermissionsRepo struct {
 	mock.Mock
@@ -1456,6 +1505,33 @@ func (m *MockActivityLogRepo) Create(ctx context.Context, tx repository.Tx, dto 
 func (m *MockActivityLogRepo) GetRealmByEntity(ctx context.Context, tx repository.Tx, entityType string, entityID uuid.UUID) (uuid.UUID, string, bool, error) {
 	args := m.Called(ctx, tx, entityType, entityID)
 	return args.Get(0).(uuid.UUID), args.Get(1).(string), args.Bool(2), args.Error(3)
+}
+
+type MockAuditLogsRepo struct {
+	mock.Mock
+}
+
+func (m *MockAuditLogsRepo) Get(ctx context.Context, req *models.GetAuditLogsDTO) ([]*models.AuditLog, error) {
+	args := m.Called(ctx, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*models.AuditLog), args.Error(1)
+}
+func (m *MockAuditLogsRepo) GetByRealm(ctx context.Context, req *models.GetAuditLogsByRealmDTO) ([]*models.AuditLog, error) {
+	args := m.Called(ctx, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*models.AuditLog), args.Error(1)
+}
+func (m *MockAuditLogsRepo) Create(ctx context.Context, tx repository.Tx, dto *models.AuditLogDTO) error {
+	args := m.Called(ctx, tx, dto)
+	return args.Error(0)
+}
+func (m *MockAuditLogsRepo) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.AuditLogDTO) error {
+	args := m.Called(ctx, tx, dto)
+	return args.Error(0)
 }
 
 type MockSubtasksRepo struct {
