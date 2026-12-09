@@ -834,4 +834,3 @@ func TestEquipmentPeriodicTaskService_OnTicketCompleted_Idempotent(t *testing.T)
 }
 
 func ptrUUID(u uuid.UUID) *uuid.UUID { return &u }
-

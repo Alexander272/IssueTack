@@ -1,12 +1,12 @@
 package equipment
 
 import (
-	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
-	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
-	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"strings"
 	"time"
 
@@ -58,7 +58,7 @@ type PeriodicTaskStarter interface {
 
 var _ PeriodicTaskStarter = (*EquipmentPeriodicTaskService)(nil)
 
-func (s *EquipmentPeriodicTaskService) Tickets() TicketCreator { return s.tickets }
+func (s *EquipmentPeriodicTaskService) Tickets() TicketCreator               { return s.tickets }
 func (s *EquipmentPeriodicTaskService) WorkingHours() *calendar.WorkingHours { return s.workingHours }
 
 // StartPeriodicTasksForAssignment заводит первую pending-задачу для выданной

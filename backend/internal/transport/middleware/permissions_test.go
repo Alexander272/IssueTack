@@ -10,15 +10,16 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/constants"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 )
 
-// fakeUserRealms — заглушка services.UserRealms: отвечает только на GetByUserAndRealm,
+// fakeUserRealms — заглушка authz.UserRealms: отвечает только на GetByUserAndRealm,
 // который вызывает checkRealmMembership.
 type fakeUserRealms struct {
-	services.UserRealms
+	authz.UserRealms
 	membership *models.UserRealm
 	err        error
 
@@ -38,7 +39,7 @@ func (f *fakeUserRealms) GetByUserAndRealm(_ context.Context, userID, realmID uu
 
 // fakeAccessPolicies разрешает всё в переданном домене и запоминает проверки.
 type fakeAccessPolicies struct {
-	services.AccessPolicies
+	authz.AccessPolicies
 	enforced []string
 }
 

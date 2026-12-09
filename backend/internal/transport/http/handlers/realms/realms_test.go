@@ -8,7 +8,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/constants"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mattermost"
 	"github.com/gin-gonic/gin"
 	"github.com/goccy/go-json"
 	"github.com/google/uuid"
@@ -16,11 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// stubSyncMattermost реализует services.Mattermost через встраивание интерфейса:
+// stubSyncMattermost реализует mattermost.Mattermost через встраивание интерфейса:
 // переопределён только SyncRealmUsers, остальные методы не вызываются.
 type stubSyncMattermost struct {
-	services.Mattermost
-	result *services.SyncUsersResult
+	mattermost.Mattermost
+	result *mattermost.SyncUsersResult
 	err    error
 
 	called     bool
@@ -29,7 +29,7 @@ type stubSyncMattermost struct {
 	gotTeams   []string
 }
 
-func (s *stubSyncMattermost) SyncRealmUsers(_ context.Context, realmID uuid.UUID, actor *models.Actor, teamNames []string) (*services.SyncUsersResult, error) {
+func (s *stubSyncMattermost) SyncRealmUsers(_ context.Context, realmID uuid.UUID, actor *models.Actor, teamNames []string) (*mattermost.SyncUsersResult, error) {
 	s.called = true
 	s.gotRealmID = realmID
 	s.gotActor = actor
@@ -63,7 +63,7 @@ func syncRequest(t *testing.T, engine *gin.Engine, realmID string) *httptest.Res
 func TestSyncMattermostUsers_ReturnsCounters(t *testing.T) {
 	realmID := uuid.New()
 	actorID := uuid.New()
-	stub := &stubSyncMattermost{result: &services.SyncUsersResult{Created: 12, Linked: 3, Failed: 1}}
+	stub := &stubSyncMattermost{result: &mattermost.SyncUsersResult{Created: 12, Linked: 3, Failed: 1}}
 
 	engine := syncHandler(t, stub, models.User{ID: actorID, Name: "admin"})
 	rec := syncRequest(t, engine, realmID.String())
@@ -71,7 +71,7 @@ func TestSyncMattermostUsers_ReturnsCounters(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	var resp struct {
-		Data services.SyncUsersResult `json:"data"`
+		Data mattermost.SyncUsersResult `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	assert.Equal(t, 12, resp.Data.Created)
@@ -85,7 +85,7 @@ func TestSyncMattermostUsers_ReturnsCounters(t *testing.T) {
 }
 
 func TestSyncMattermostUsers_RejectsBadRealmID(t *testing.T) {
-	stub := &stubSyncMattermost{result: &services.SyncUsersResult{}}
+	stub := &stubSyncMattermost{result: &mattermost.SyncUsersResult{}}
 	engine := syncHandler(t, stub, models.User{ID: uuid.New()})
 
 	rec := syncRequest(t, engine, "not-a-uuid")
@@ -114,7 +114,7 @@ func TestSyncMattermostUsers_PropagatesServiceError(t *testing.T) {
 
 func TestSyncMattermostUsers_RequiresActor(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	stub := &stubSyncMattermost{result: &services.SyncUsersResult{}}
+	stub := &stubSyncMattermost{result: &mattermost.SyncUsersResult{}}
 	h := NewHandler(nil, stub)
 
 	engine := gin.New()

@@ -6,7 +6,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	audit "github.com/Alexander272/IssueTrack/backend/internal/services/audit"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -14,16 +14,16 @@ import (
 )
 
 type Handler struct {
-	service services.AuditLogs
+	service audit.AuditLogs
 }
 
-func NewHandler(service services.AuditLogs) *Handler {
+func NewHandler(service audit.AuditLogs) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.AuditLogs, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service audit.AuditLogs, middleware *middleware.Middleware) {
 	handler := NewHandler(service)
 
 	logs := api.Group("/audit", middleware.CheckPermissions(access.Reg.R(access.ResourceAudit).Read()))

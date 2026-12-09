@@ -7,7 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	equipment "github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -25,7 +25,7 @@ import (
 // equipment_periodic_tasks.go / equipment_operation_tasks.go — задачи.
 
 type Handler struct {
-	service services.Equipment
+	service equipment.Equipment
 	// importer — импорт единиц оборудования из файла (xlsx/csv).
 	importer EquipmentImporter
 	// maxSize — предел размера подписанного акта: multipart отбрасывается еще на

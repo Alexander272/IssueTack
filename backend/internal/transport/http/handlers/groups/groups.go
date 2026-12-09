@@ -7,7 +7,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	catalog "github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -15,16 +15,16 @@ import (
 )
 
 type Handler struct {
-	service services.Groups
+	service catalog.Groups
 }
 
-func NewHandler(service services.Groups) *Handler {
+func NewHandler(service catalog.Groups) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.Groups, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service catalog.Groups, middleware *middleware.Middleware) {
 	handlers := NewHandler(service)
 
 	groups := api.Group("/groups", middleware.CheckPermissions(access.Reg.R(access.ResourceGroup).Read()))

@@ -1,9 +1,9 @@
 package equipment
 
 import (
-	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"context"
 	"fmt"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
@@ -11,7 +11,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
-
 
 // EquipmentServiceLifeRepo — узкий срез репозитория оборудования для напоминаний
 // о приближении окончания срока эксплуатации.

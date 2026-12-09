@@ -1,9 +1,9 @@
 package equipment
 
 import (
-	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"context"
 	"fmt"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"

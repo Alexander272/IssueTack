@@ -1,10 +1,10 @@
 package equipment
 
 import (
-	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"io"
 	"time"
 
@@ -88,11 +88,11 @@ func NewEquipmentService(deps *EquipmentDeps) *EquipmentService {
 	}
 }
 
-func (s *EquipmentService) Tickets() TicketCreator          { return s.tickets }
-func (s *EquipmentService) Access() EquipmentAccessChecker   { return s.access }
+func (s *EquipmentService) Tickets() TicketCreator               { return s.tickets }
+func (s *EquipmentService) Access() EquipmentAccessChecker       { return s.access }
 func (s *EquipmentService) PeriodicStarter() PeriodicTaskStarter { return s.periodicStarter }
 func (s *EquipmentService) OperationTasks() OperationTaskRunner  { return s.operationTasks }
-func (s *EquipmentService) Locations() repository.SiteLocations   { return s.locations }
+func (s *EquipmentService) Locations() repository.SiteLocations  { return s.locations }
 
 // resolveLocation проверяет, что расположение существует и принадлежит выбранной
 // площадке, и возвращает подпись для снимка журнала. Пустой locationId — «не задано»,

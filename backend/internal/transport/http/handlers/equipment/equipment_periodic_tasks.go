@@ -5,7 +5,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	equipment "github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -13,11 +13,11 @@ import (
 
 // EquipmentPeriodicTaskHandlers — HTTP-обработчики периодических задач оборудования.
 type EquipmentPeriodicTaskHandlers struct {
-	service services.EquipmentPeriodicTaskService
+	service equipment.EquipmentPeriodicTaskService
 }
 
 // NewEquipmentPeriodicTaskHandlers создаёт обработчики периодических задач.
-func NewEquipmentPeriodicTaskHandlers(service services.EquipmentPeriodicTaskService) *EquipmentPeriodicTaskHandlers {
+func NewEquipmentPeriodicTaskHandlers(service equipment.EquipmentPeriodicTaskService) *EquipmentPeriodicTaskHandlers {
 	return &EquipmentPeriodicTaskHandlers{service: service}
 }
 

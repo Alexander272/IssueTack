@@ -2,7 +2,7 @@ package equipment
 
 import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	equipment "github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
 )
@@ -11,12 +11,12 @@ import (
 // именованными полями: позиционный список из семи аргументов легко перепутать,
 // а два последних сервиса ещё и необязательны (могут быть nil).
 type Deps struct {
-	Service        services.Equipment
+	Service        equipment.Equipment
 	Importer       EquipmentImporter
 	MaxSize        int64
 	Middleware     *middleware.Middleware
-	PeriodicTasks  *services.EquipmentPeriodicTaskService
-	OperationTasks *services.EquipmentOperationTaskService
+	PeriodicTasks  *equipment.EquipmentPeriodicTaskService
+	OperationTasks *equipment.EquipmentOperationTaskService
 }
 
 // Register собирает дерево маршрутов оборудования. Регистрация разнесена по

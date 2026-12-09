@@ -28,21 +28,21 @@ type PeriodicTaskCompletionHook interface {
 // TicketService — сервис тикетов: реализует бизнес-правила доступа,
 // переходов по статусам, автозакрытия и журналирование действий.
 type TicketService struct {
-	repo            repository.Tickets
-	tx              txmanager.Manager
-	logs            ActivityLog
-	subtasks        Subtasks
-	attachments     Attachments
-	notifications   notifications.Notifications
-	groups          catalog.Groups
-	categories      catalog.Categories
-	modifiers       catalog.CategoryModifiers
-	access          TicketAccessChecker
-	users           users.Users
-	sites           catalog.Sites
-	dueRequests     repository.DueDateRequests
-	favorites       FavoriteCleaner
-	calendar        calendar.WorkCalendar
+	repo          repository.Tickets
+	tx            txmanager.Manager
+	logs          ActivityLog
+	subtasks      Subtasks
+	attachments   Attachments
+	notifications notifications.Notifications
+	groups        catalog.Groups
+	categories    catalog.Categories
+	modifiers     catalog.CategoryModifiers
+	access        TicketAccessChecker
+	users         users.Users
+	sites         catalog.Sites
+	dueRequests   repository.DueDateRequests
+	favorites     FavoriteCleaner
+	calendar      calendar.WorkCalendar
 	// periodicHook — уведомление периодических задач о завершении заявки
 	// (base_mode = completion планирует следующий запуск от даты выполнения).
 	periodicHook PeriodicTaskCompletionHook

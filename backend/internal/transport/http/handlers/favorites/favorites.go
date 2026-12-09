@@ -6,7 +6,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -14,16 +14,16 @@ import (
 )
 
 type Handler struct {
-	service services.TicketFavorites
+	service tickets.TicketFavorites
 }
 
-func NewHandler(service services.TicketFavorites) *Handler {
+func NewHandler(service tickets.TicketFavorites) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.TicketFavorites, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service tickets.TicketFavorites, middleware *middleware.Middleware) {
 	h := NewHandler(service)
 
 	api.GET("/favorites", middleware.CheckPermissions(access.Reg.R(access.ResourceTicket).Read()), h.getByUser)

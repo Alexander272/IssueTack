@@ -7,8 +7,8 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/google/uuid"
 )
 

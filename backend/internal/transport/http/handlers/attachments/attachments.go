@@ -10,7 +10,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -21,12 +21,12 @@ import (
 // а загрузка — через Tickets (сервис-владелец агрегата тикета), чтобы уведомление о
 // новом вложении рассылалось на стороне домена, а не в транспортном слое.
 type Handler struct {
-	service    services.Attachments
-	attachment services.Tickets
+	service    tickets.Attachments
+	attachment tickets.Tickets
 	maxSize    int64
 }
 
-func NewHandler(service services.Attachments, attachment services.Tickets, maxSize int64) *Handler {
+func NewHandler(service tickets.Attachments, attachment tickets.Tickets, maxSize int64) *Handler {
 	return &Handler{
 		service:    service,
 		attachment: attachment,
@@ -34,7 +34,7 @@ func NewHandler(service services.Attachments, attachment services.Tickets, maxSi
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.Attachments, attachment services.Tickets, maxSize int64, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service tickets.Attachments, attachment tickets.Tickets, maxSize int64, middleware *middleware.Middleware) {
 	handlers := NewHandler(service, attachment, maxSize)
 
 	attachments := api.Group("/attachments", middleware.CheckPermissions(access.Reg.R(access.ResourceTicket).Read()))

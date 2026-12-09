@@ -7,23 +7,23 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	notifications "github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
 )
 
 type Handler struct {
-	service services.Notifications
+	service notifications.Notifications
 }
 
-func NewHandler(service services.Notifications) *Handler {
+func NewHandler(service notifications.Notifications) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.Notifications, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service notifications.Notifications, middleware *middleware.Middleware) {
 	h := NewHandler(service)
 
 	notifications := api.Group("/notifications", middleware.CheckPermissions(access.Reg.R(access.ResourceTicket).Read()))

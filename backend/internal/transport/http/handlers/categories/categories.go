@@ -7,7 +7,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	catalog "github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -15,16 +15,16 @@ import (
 )
 
 type Handler struct {
-	service services.Categories
+	service catalog.Categories
 }
 
-func NewHandler(service services.Categories) *Handler {
+func NewHandler(service catalog.Categories) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.Categories, modifiers services.CategoryModifiers, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service catalog.Categories, modifiers catalog.CategoryModifiers, middleware *middleware.Middleware) {
 	handlers := NewHandler(service)
 	registerModifiers(api, modifiers, middleware)
 

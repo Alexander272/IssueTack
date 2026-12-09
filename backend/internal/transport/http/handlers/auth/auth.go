@@ -9,7 +9,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/constants"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
@@ -17,13 +17,13 @@ import (
 )
 
 type AuthHandler struct {
-	service    services.Session
+	service    authz.Session
 	middleware *middleware.Middleware
 	auth       config.AuthConfig
 }
 
 type Deps struct {
-	Service    services.Session
+	Service    authz.Session
 	Middleware *middleware.Middleware
 	Auth       config.AuthConfig
 }

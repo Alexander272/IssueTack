@@ -7,7 +7,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	catalog "github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -15,13 +15,13 @@ import (
 )
 
 type modifierHandler struct {
-	service services.CategoryModifiers
+	service catalog.CategoryModifiers
 }
 
 // registerModifiers — CRUD подкатегорий. Отдельный префикс, а не вложенный
 // путь под /categories/:id, чтобы не конфликтовать с GET /categories/:id.
 // Права переиспользуют ресурс category: write даётся начальнику области.
-func registerModifiers(api *gin.RouterGroup, service services.CategoryModifiers, mw *middleware.Middleware) {
+func registerModifiers(api *gin.RouterGroup, service catalog.CategoryModifiers, mw *middleware.Middleware) {
 	h := &modifierHandler{service: service}
 	group := api.Group("/category-modifiers", mw.CheckPermissions(access.Reg.R(access.ResourceCategory).Read()))
 	{

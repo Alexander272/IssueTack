@@ -6,7 +6,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -14,16 +14,16 @@ import (
 )
 
 type Handler struct {
-	service services.ActivityLog
+	service tickets.ActivityLog
 }
 
-func NewHandler(service services.ActivityLog) *Handler {
+func NewHandler(service tickets.ActivityLog) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.ActivityLog, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service tickets.ActivityLog, middleware *middleware.Middleware) {
 	handler := NewHandler(service)
 
 	logs := api.Group("/activity-log", middleware.CheckPermissions(access.Reg.R(access.ResourceActivity).Read()))

@@ -5,7 +5,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	equipment "github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -14,10 +14,10 @@ import (
 // EquipmentOperationTaskHandlers — HTTP-обработчики правил автоматических задач
 // после выдачи/возврата оборудования.
 type EquipmentOperationTaskHandlers struct {
-	service *services.EquipmentOperationTaskService
+	service *equipment.EquipmentOperationTaskService
 }
 
-func NewEquipmentOperationTaskHandlers(service *services.EquipmentOperationTaskService) *EquipmentOperationTaskHandlers {
+func NewEquipmentOperationTaskHandlers(service *equipment.EquipmentOperationTaskService) *EquipmentOperationTaskHandlers {
 	return &EquipmentOperationTaskHandlers{service: service}
 }
 

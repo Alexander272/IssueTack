@@ -6,23 +6,23 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
 type Handler struct {
-	service services.Checklists
+	service tickets.Checklists
 }
 
-func NewHandler(service services.Checklists) *Handler {
+func NewHandler(service tickets.Checklists) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.Checklists) {
+func Register(api *gin.RouterGroup, service tickets.Checklists) {
 	handlers := NewHandler(service)
 
 	// Доступ к шаблонам чек-листов проверяется на уровне сервиса: без права

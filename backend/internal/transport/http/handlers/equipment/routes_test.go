@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	equipment "github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -120,8 +120,8 @@ func TestRegister_OptionalTaskRoutes(t *testing.T) {
 	require.NotPanics(t, func() {
 		Register(api, Deps{
 			Middleware:     &middleware.Middleware{},
-			PeriodicTasks:  &services.EquipmentPeriodicTaskService{},
-			OperationTasks: &services.EquipmentOperationTaskService{},
+			PeriodicTasks:  &equipment.EquipmentPeriodicTaskService{},
+			OperationTasks: &equipment.EquipmentOperationTaskService{},
 		})
 	})
 

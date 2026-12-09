@@ -10,7 +10,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mattermost"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
@@ -20,10 +20,10 @@ import (
 )
 
 type Handler struct {
-	service services.Mattermost
+	service mattermost.Mattermost
 }
 
-func Register(r *gin.RouterGroup, svc services.Mattermost, cfg config.MattermostConfig) {
+func Register(r *gin.RouterGroup, svc mattermost.Mattermost, cfg config.MattermostConfig) {
 	h := &Handler{service: svc}
 
 	mm := r.Group("/mattermost")

@@ -11,7 +11,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mattermost"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
 	"github.com/goccy/go-json"
@@ -121,10 +121,10 @@ func TestPluginRoutesWiring(t *testing.T) {
 	}
 }
 
-// stubCreateMattermost реализует services.Mattermost через встраивание интерфейса:
+// stubCreateMattermost реализует mattermost.Mattermost через встраивание интерфейса:
 // переопределён только PluginCreateTicket, остальные методы не вызываются.
 type stubCreateMattermost struct {
-	services.Mattermost
+	mattermost.Mattermost
 	result *models.PluginCreateTicketResult
 }
 
@@ -181,7 +181,7 @@ func TestPluginCreateTicketReturnsDeepLink(t *testing.T) {
 // stubScopeMattermost захватывает scope, дошедший до сервиса, — так проверяется
 // проброс botUserId из личного диалога.
 type stubScopeMattermost struct {
-	services.Mattermost
+	mattermost.Mattermost
 	got models.PluginScope
 }
 
@@ -212,7 +212,7 @@ func TestPluginContextPassesBotUserID(t *testing.T) {
 
 // stubListMattermost захватывает query списка заявок плагина.
 type stubListMattermost struct {
-	services.Mattermost
+	mattermost.Mattermost
 	got *models.PluginTicketListQuery
 }
 
@@ -261,7 +261,7 @@ func TestPluginBoolQuery(t *testing.T) {
 
 // stubCaptureCreate захватывает input, дошедший до сервиса.
 type stubCaptureCreate struct {
-	services.Mattermost
+	mattermost.Mattermost
 	got *models.PluginCreateTicketInput
 }
 
@@ -348,7 +348,7 @@ func TestPluginCreateTicketRejectsBadPriority(t *testing.T) {
 
 // stubDMMattermost отдаёт фиксированный личный диалог и захватывает userId.
 type stubDMMattermost struct {
-	services.Mattermost
+	mattermost.Mattermost
 	gotUserID string
 }
 
@@ -404,7 +404,7 @@ func TestPluginDMMissingUserID(t *testing.T) {
 // stubPreviewMattermost захватывает scope и DTO предпросмотра: хендлер обязан
 // взять реалм из scope, а текст заявки — из тела, не подменяя одно другим.
 type stubPreviewMattermost struct {
-	services.Mattermost
+	mattermost.Mattermost
 	gotScope models.PluginScope
 	gotDTO   *models.ModifierPreviewDTO
 	result   *models.CategoryModifierShort

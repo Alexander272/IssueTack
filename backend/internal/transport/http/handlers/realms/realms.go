@@ -8,7 +8,8 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mattermost"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -16,18 +17,18 @@ import (
 )
 
 type Handler struct {
-	service    services.Realms
-	mattermost services.Mattermost
+	service    authz.Realms
+	mattermost mattermost.Mattermost
 }
 
-func NewHandler(service services.Realms, mattermost services.Mattermost) *Handler {
+func NewHandler(service authz.Realms, mattermost mattermost.Mattermost) *Handler {
 	return &Handler{
 		service:    service,
 		mattermost: mattermost,
 	}
 }
 
-func Register(api *gin.RouterGroup, svc services.Realms, mmSvc services.Mattermost, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, svc authz.Realms, mmSvc mattermost.Mattermost, middleware *middleware.Middleware) {
 	handlers := NewHandler(svc, mmSvc)
 
 	realms := api.Group("/realms", middleware.CheckPermissions(access.Reg.R(access.ResourceRealm).Read()))

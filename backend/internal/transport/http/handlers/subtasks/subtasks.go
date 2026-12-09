@@ -7,7 +7,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -15,16 +15,16 @@ import (
 )
 
 type Handler struct {
-	service services.Subtasks
+	service tickets.Subtasks
 }
 
-func NewHandler(service services.Subtasks) *Handler {
+func NewHandler(service tickets.Subtasks) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.Subtasks, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service tickets.Subtasks, middleware *middleware.Middleware) {
 	handlers := NewHandler(service)
 
 	// Роуты гейтятся только чтением тикета; решения о создании/изменении/удалении

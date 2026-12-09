@@ -7,55 +7,61 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/audit"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/mattermost"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/scheduler"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"github.com/Alexander272/IssueTrack/backend/pkg/auth"
-	"github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
+	mm "github.com/Alexander272/IssueTrack/backend/pkg/mattermost"
 )
 
 // Services — композиционный корень всех бизнес-сервисов приложения.
 // Поля сгруппированы по кластерам: доступ/аутентификация, домен, интеграции.
 type Services struct {
 	// Доступ и аутентификация
-	Realms
-	Roles
-	RoleHierarchy
-	Permissions
-	AuditLogs
-	AccessPolicies
-	Users
-	Session
+	authz.Realms
+	authz.Roles
+	authz.RoleHierarchy
+	authz.Permissions
+	audit.AuditLogs
+	authz.AccessPolicies
+	users.Users
+	authz.Session
 
 	// Домен (каталог, группы, заявки)
-	Groups
-	Categories
-	CategoryGroups
-	CategoryModifiers
-	Sites
-	Tickets
-	Statistics
-	Subtasks
-	Attachments
-	Checklists
-	Comments
-	Notifications
-	TicketFavorites
-	ActivityLog
-	UserRealms
-	Equipment
+	catalog.Groups
+	catalog.Categories
+	catalog.CategoryGroups
+	catalog.CategoryModifiers
+	catalog.Sites
+	tickets.Tickets
+	tickets.Statistics
+	tickets.Subtasks
+	tickets.Attachments
+	tickets.Checklists
+	tickets.Comments
+	notifications.Notifications
+	tickets.TicketFavorites
+	tickets.ActivityLog
+	authz.UserRealms
+	equipment.Equipment
 	// EquipmentImport — импорт единиц оборудования из файла. Отдельный сервис,
 	// а не метод сервиса оборудования: импорту нужны справочники площадок и
 	// пользователей, которых у оборудования нет.
-	EquipmentImport         *EquipmentImportService
-	EquipmentPeriodicTasks  *EquipmentPeriodicTaskService
-	EquipmentOperationTasks *EquipmentOperationTaskService
+	EquipmentImport         *equipment.EquipmentImportService
+	EquipmentPeriodicTasks  *equipment.EquipmentPeriodicTaskService
+	EquipmentOperationTasks *equipment.EquipmentOperationTaskService
 	// Интеграции
 	Calendar calendar.WorkCalendar
-	Scheduler
-	Mattermost
+	scheduler.Scheduler
+	mattermost.Mattermost
 }
 
 // Deps — готовые внешние зависимости (конфиг, репозитории, keycloak),
@@ -69,11 +75,11 @@ type Deps struct {
 
 // NewServices собирает все сервисы, разрешая их зависимости.
 func NewServices(deps *Deps) *Services {
-	transaction := NewTransactionManager(deps.Repo.Transaction)
+	transaction := txmanager.New(deps.Repo.Transaction)
 	updatePolicyEvent := &events.PolicyEventManager{}
 
 	// --- Кластер доступа и аутентификации -------------------------------
-	audit := NewAuditLogService(deps.Repo.AuditLogs, transaction)
+	auditSvc := audit.NewAuditLogService(deps.Repo.AuditLogs, transaction)
 	realms := authz.NewRealmService(deps.Repo.Realms, transaction)
 
 	perms, err := authz.NewPermissionService(deps.Repo.Permissions, transaction, updatePolicyEvent)
@@ -90,7 +96,7 @@ func NewServices(deps *Deps) *Services {
 		TM:          transaction,
 	})
 	userRealms := authz.NewUserRealmService(deps.Repo.UserRealms, transaction)
-	users := users.NewUserService(&users.UsersDeps{
+	usersSvc := users.NewUserService(&users.UsersDeps{
 		Repo:      deps.Repo.Users,
 		Tickets:   deps.Repo.Tickets,
 		TxManager: transaction,
@@ -101,7 +107,7 @@ func NewServices(deps *Deps) *Services {
 
 	cacheSvc := authz.NewSessionCacheService(deps.Repo.SessionCache)
 	adapter := authz.NewAdapter(&authz.AdapterDeps{
-		Users:         users,
+		Users:         usersSvc,
 		RoleHierarchy: rolesHierarchy,
 		Permissions:   perms,
 		Ctx:           deps.Ctx,
@@ -119,18 +125,18 @@ func NewServices(deps *Deps) *Services {
 
 	// Объект доступа к тикетам — единственный держатель Casbin-политик среди домена;
 	// все проверки прав (включая realm-supervisor и «управление») идут через него.
-	access := NewTicketAccessService(deps.Repo.Tickets, groups, policies)
+	access := tickets.NewTicketAccessService(deps.Repo.Tickets, groups, policies)
 
-	session := authz.NewSessionService(deps.Keycloak, policies, userRealms, users, groups, access, cacheSvc)
+	session := authz.NewSessionService(deps.Keycloak, policies, userRealms, usersSvc, groups, access, cacheSvc)
 
 	categoryVisibility := catalog.NewCategoryVisibility(access, groups)
 	categoryModifiers := catalog.NewCategoryModifierService(deps.Repo.CategoryModifiers, deps.Repo.Categories)
 	categories := catalog.NewCategoryService(deps.Repo.Categories, deps.Repo.Tickets, deps.Repo.CategoryModifiers, categoryVisibility)
 	categoryGroups := catalog.NewCategoryGroupService(deps.Repo.CategoryGroups, categoryVisibility)
 	sites := catalog.NewSiteService(deps.Repo.Sites, deps.Repo.SiteLocations)
-	logs := NewActivityLogService(deps.Repo.ActivityLog, transaction)
-	subtasks := NewSubtaskService(deps.Repo.Subtasks, logs, users, access)
-	statistics := NewStatisticsService(deps.Repo.Statistics, groups, access)
+	logs := tickets.NewActivityLogService(deps.Repo.ActivityLog, transaction)
+	subtasks := tickets.NewSubtaskService(deps.Repo.Subtasks, logs, usersSvc, access)
+	statistics := tickets.NewStatisticsService(deps.Repo.Statistics, groups, access)
 	subscriptionOps := notifications.NewTicketSubscriptionOpsService(deps.Repo.TicketSubscriptions)
 	calendarSvc := calendar.NewWorkCalendar(&calendar.WorkCalendarDeps{
 		Repo:           deps.Repo.Calendar,
@@ -143,11 +149,11 @@ func NewServices(deps *Deps) *Services {
 
 	// Канал уведомлений в Mattermost: DM от бота реалма. Собирается до NotificationService,
 	// чтобы уведомления всех событий тикетов доставлялись в Mattermost через него.
-	mmMost := mattermost.NewMost(mattermost.MostConfig{
+	mmMost := mm.NewMost(mm.MostConfig{
 		ServerURL: deps.Conf.Mattermost.URL,
 		BaseURL:   deps.Conf.Http.BaseURL,
 	})
-	notifChan := NewMattermostNotifier(deps.Repo.Mattermost, users, mmMost, policies, deps.Conf.Http.BaseURL)
+	notifChan := mattermost.NewMattermostNotifier(deps.Repo.Mattermost, usersSvc, mmMost, policies, deps.Conf.Http.BaseURL)
 	notificationsSvc := notifications.NewNotificationService(&notifications.NotificationDeps{
 		Repo:             deps.Repo.Notifications,
 		Subscriptions:    subscriptionOps,
@@ -156,13 +162,13 @@ func NewServices(deps *Deps) *Services {
 		TxManager:        transaction,
 		Channels:         []notifications.Notifier{notifChan},
 	})
-	attachments := NewAttachmentService(deps.Repo.Attachments, &deps.Conf.FileServer, access, subtasks)
-	checklists := NewChecklistService(deps.Repo.Checklists, subtasks, policies)
+	attachments := tickets.NewAttachmentService(deps.Repo.Attachments, &deps.Conf.FileServer, access, subtasks)
+	checklists := tickets.NewChecklistService(deps.Repo.Checklists, subtasks, policies)
 
 	// Тикеты собираются до своих потребителей (comments/favorites) и до оборудования:
 	// те зависят от сервиса — владельца агрегата тикетов, а оборудование создаёт
 	// через него заявки. TicketService от оборудования не зависит.
-	tickets := NewTicketService(&TicketDeps{
+	ticketsSvc := tickets.NewTicketService(&tickets.TicketDeps{
 		Repo:            deps.Repo.Tickets,
 		TxManager:       transaction,
 		Logs:            logs,
@@ -173,7 +179,7 @@ func NewServices(deps *Deps) *Services {
 		Categories:      categories,
 		Modifiers:       categoryModifiers,
 		Access:          access,
-		Users:           users,
+		Users:           usersSvc,
 		Sites:           sites,
 		DueDateRequests: deps.Repo.DueDateRequests,
 		Favorites:       deps.Repo.TicketFavorites,
@@ -182,32 +188,32 @@ func NewServices(deps *Deps) *Services {
 
 	// Периодические задачи оборудования: создают заявки по расписанию через
 	// TicketService, поэтому собираются после него.
-	equipmentPeriodicTasks := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+	equipmentPeriodicTasks := equipment.NewEquipmentPeriodicTaskService(&equipment.EquipmentPeriodicTaskDeps{
 		Repo:         deps.Repo.Equipment,
 		TxManager:    transaction,
-		Tickets:      tickets,
+		Tickets:      ticketsSvc,
 		Categories:   categories,
-		Users:        users,
+		Users:        usersSvc,
 		WorkingHours: workingHours,
 	})
 	// Обратная связь: завершённая заявка запускает следующий цикл в режиме
 	// «от даты выполнения» (base_mode = completion). Единственный оставшийся
 	// сеттер: периодические задачи зависят от TicketCreator, а он — от этого хука.
-	tickets.SetPeriodicCompletionHook(equipmentPeriodicTasks)
+	ticketsSvc.SetPeriodicCompletionHook(equipmentPeriodicTasks)
 
 	// Правила автоматических задач после выдачи/возврата оборудования:
 	// настраиваются в БД через UI, при отсутствии правил работает конфиг.
-	equipmentOperationTasks := NewEquipmentOperationTaskService(deps.Repo.Equipment, transaction, tickets)
+	equipmentOperationTasks := equipment.NewEquipmentOperationTaskService(deps.Repo.Equipment, transaction, ticketsSvc)
 
 	// Оборудование заводит заявку в 1C:ERP при выдаче/возврате, списание разрешает
 	// начальник области, а после выдачи стартуют периодические задачи — все
 	// зависимости уже собраны выше.
-	equipment := NewEquipmentService(&EquipmentDeps{
+	equipmentSvc := equipment.NewEquipmentService(&equipment.EquipmentDeps{
 		Repo:            deps.Repo.Equipment,
 		TxManager:       transaction,
 		Conf:            &deps.Conf.FileServer,
 		ERPConfig:       deps.Conf.Equipment,
-		Tickets:         tickets,
+		Tickets:         ticketsSvc,
 		Access:          access,
 		PeriodicStarter: equipmentPeriodicTasks,
 		OperationTasks:  equipmentOperationTasks,
@@ -216,8 +222,8 @@ func NewServices(deps *Deps) *Services {
 
 	// Импорт оборудования: создаёт единицы через сервис оборудования, а
 	// разрешает площадки, расположения и получателей по справочникам.
-	equipmentImport := NewEquipmentImportService(&EquipmentImportDeps{
-		Equipment: equipment,
+	equipmentImport := equipment.NewEquipmentImportService(&equipment.EquipmentImportDeps{
+		Equipment: equipmentSvc,
 		Sites:     deps.Repo.Sites,
 		Users:     deps.Repo.Users,
 		Locations: deps.Repo.SiteLocations,
@@ -226,20 +232,20 @@ func NewServices(deps *Deps) *Services {
 	// Цикл tickets → attachments разорван: уведомление о вложении рассылает сам
 	// TicketService (UploadAttachment), поэтому attachments не зависят от тикетов
 	// и позднее связывание не требуется.
-	favorites := NewTicketFavoritesService(deps.Repo.TicketFavorites, tickets, access)
+	favorites := tickets.NewTicketFavoritesService(deps.Repo.TicketFavorites, ticketsSvc, access)
 
-	comments := NewCommentService(deps.Repo.Comments, access, tickets, users, deps.Repo.Mattermost, mmMost, notificationsSvc, transaction, attachments)
+	comments := tickets.NewCommentService(deps.Repo.Comments, access, ticketsSvc, usersSvc, deps.Repo.Mattermost, mmMost, notificationsSvc, transaction, attachments)
 
 	// --- Кластер интеграций ---------------------------------------------
-	audit.StartListening(deps.Ctx, updatePolicyEvent)
+	auditSvc.StartListening(deps.Ctx, updatePolicyEvent)
 
-	mattermostSvc := NewMattermostService(&MattermostDeps{
+	mattermostSvc := mattermost.NewMattermostService(&mattermost.MattermostDeps{
 		Repo:        deps.Repo.Mattermost,
-		Users:       users,
+		Users:       usersSvc,
 		UserRealms:  userRealms,
 		Roles:       roles,
 		Realms:      realms,
-		Tickets:     tickets,
+		Tickets:     ticketsSvc,
 		Groups:      groups,
 		Categories:  categories,
 		Sites:       sites,
@@ -255,14 +261,14 @@ func NewServices(deps *Deps) *Services {
 
 	// Планировщик создаётся после MattermostService: автосинк пользователей
 	// работает через тот же фасад, что и ручная кнопка/команда.
-	scheduler := NewSchedulerService(&SchedulerDeps{
-		Tickets:                  tickets,
+	schedulerSvc := scheduler.NewSchedulerService(&scheduler.SchedulerDeps{
+		Tickets:                  ticketsSvc,
 		Notifications:            notificationsSvc,
 		Favorites:                favorites,
 		EquipmentReturns:         deps.Repo.Equipment,
 		EquipmentServiceLifeRepo: deps.Repo.Equipment,
 		MMRepo:                   deps.Repo.Mattermost,
-		Users:                    users,
+		Users:                    usersSvc,
 		MMSender:                 mmMost,
 		EquipmentPeriodicTasks:   equipmentPeriodicTasks,
 		EquipmentOperationTasks:  equipmentOperationTasks,
@@ -275,11 +281,11 @@ func NewServices(deps *Deps) *Services {
 	return &Services{
 		// Доступ и аутентификация
 		Realms:         realms,
-		AuditLogs:      audit,
+		AuditLogs:      auditSvc,
 		Roles:          roles,
 		RoleHierarchy:  rolesHierarchy,
 		Permissions:    perms,
-		Users:          users,
+		Users:          usersSvc,
 		AccessPolicies: policies,
 		Session:        session,
 
@@ -289,7 +295,7 @@ func NewServices(deps *Deps) *Services {
 		CategoryGroups:          categoryGroups,
 		CategoryModifiers:       categoryModifiers,
 		Sites:                   sites,
-		Tickets:                 tickets,
+		Tickets:                 ticketsSvc,
 		Statistics:              statistics,
 		Subtasks:                subtasks,
 		Attachments:             attachments,
@@ -299,14 +305,14 @@ func NewServices(deps *Deps) *Services {
 		TicketFavorites:         favorites,
 		ActivityLog:             logs,
 		UserRealms:              userRealms,
-		Equipment:               equipment,
+		Equipment:               equipmentSvc,
 		EquipmentImport:         equipmentImport,
 		EquipmentPeriodicTasks:  equipmentPeriodicTasks,
 		EquipmentOperationTasks: equipmentOperationTasks,
 
 		// Интеграции
 		Calendar:   calendarSvc,
-		Scheduler:  scheduler,
+		Scheduler:  schedulerSvc,
 		Mattermost: mattermostSvc,
 	}
 }

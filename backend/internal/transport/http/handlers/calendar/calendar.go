@@ -6,20 +6,20 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	calendar "github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
 )
 
 type Handler struct {
-	service services.WorkCalendar
+	service calendar.WorkCalendar
 }
 
-func NewHandler(service services.WorkCalendar) *Handler {
+func NewHandler(service calendar.WorkCalendar) *Handler {
 	return &Handler{service: service}
 }
 
-func Register(api *gin.RouterGroup, service services.WorkCalendar, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service calendar.WorkCalendar, middleware *middleware.Middleware) {
 	h := NewHandler(service)
 	g := api.Group("/calendar", middleware.CheckPermissions(access.Reg.R(access.ResourceTicket).Read()))
 	{

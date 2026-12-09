@@ -7,7 +7,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+		catalog "github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -17,16 +17,16 @@ import (
 // Handler — обработчики разделов категорий. Права берём от access.ResourceCategory:
 // раздел — это часть справочника категорий, отдельный Casbin-ресурс не заводим.
 type Handler struct {
-	service services.CategoryGroups
+	service catalog.CategoryGroups
 }
 
-func NewHandler(service services.CategoryGroups) *Handler {
+func NewHandler(service catalog.CategoryGroups) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.CategoryGroups, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service catalog.CategoryGroups, middleware *middleware.Middleware) {
 	handlers := NewHandler(service)
 
 	groups := api.Group("/category-groups", middleware.CheckPermissions(access.Reg.R(access.ResourceCategory).Read()))

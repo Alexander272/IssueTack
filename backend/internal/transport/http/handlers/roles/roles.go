@@ -7,7 +7,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -15,16 +15,16 @@ import (
 )
 
 type Handler struct {
-	service services.Roles
+	service authz.Roles
 }
 
-func NewHandler(service services.Roles) *Handler {
+func NewHandler(service authz.Roles) *Handler {
 	return &Handler{
 		service: service,
 	}
 }
 
-func Register(api *gin.RouterGroup, service services.Roles, middleware *middleware.Middleware) {
+func Register(api *gin.RouterGroup, service authz.Roles, middleware *middleware.Middleware) {
 	handlers := NewHandler(service)
 
 	roles := api.Group("/roles", middleware.CheckPermissions(access.Reg.R(access.ResourceRole).Read()))

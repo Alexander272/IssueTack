@@ -9,7 +9,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/constants"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/internal/services"
+	equipment "github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
@@ -21,7 +21,7 @@ import (
 // fakeStockService перехватывает только новые методы: остальной большой
 // интерфейс встраивается, чтобы тест не зависел от его эволюции.
 type fakeStockService struct {
-	services.Equipment
+	equipment.Equipment
 
 	createDTO  *models.CreateQuantityEquipmentDTO
 	addDTO     *models.AddQuantityDTO
