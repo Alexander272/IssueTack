@@ -78,6 +78,23 @@ func (s *TicketService) SetPeriodicCompletionHook(h PeriodicTaskCompletionHook) 
 	s.periodicHook = h
 }
 
+// PeriodicCompletionHook возвращает подключённый hook завершения заявки.
+// Нужен wiring-тесту корня: equipment-пакет вынесен, а прямой доступ к
+// приватному полю из другого пакета невозможен.
+func (s *TicketService) PeriodicCompletionHook() PeriodicTaskCompletionHook {
+	return s.periodicHook
+}
+
+// Access возвращает сервис проверки доступа к заявкам.
+// Нужен wiring-тесту корня после вынесения equipment в отдельный пакет.
+func (s *TicketService) Access() *TicketAccessService {
+	if s.access == nil {
+		return nil
+	}
+	v, _ := s.access.(*TicketAccessService)
+	return v
+}
+
 // FavoriteCleaner — узкий срез репозитория избранного, нужный тикетам: снятие
 // «закреплённых» (temporary) при заморозке заявки. Тикетам не нужны остальные
 // операции избранного, поэтому полный repository.TicketFavorites сюда не тянем.

@@ -27,11 +27,11 @@ type SchedulerService struct {
 	// equipmentReturn — напоминание о сроке возврата оборудования. Отдельный
 	// сценарий (не связан с тикетами), поэтому своя зависимость: тикетный
 	// NotificationService сюда не подходит по форме (Notifier получает заявку).
-	equipmentReturn *equipmentReturnReminder
+	equipmentReturn *EquipmentReturnReminder
 	// equipmentPeriodicTasks — сервис периодических задач оборудования.
 	equipmentPeriodicTasks *EquipmentPeriodicTaskService
 	// equipmentServiceLife — уведомления о приближении окончания срока эксплуатации.
-	equipmentServiceLife *equipmentServiceLifeReminder
+	equipmentServiceLife *EquipmentServiceLifeReminder
 	// equipmentOperationTasks — правила автозадач (в т.ч. service_life_expiring и
 	// return_due_expiring).
 	equipmentOperationTasks *EquipmentOperationTaskService
@@ -92,13 +92,13 @@ func NewSchedulerService(deps *SchedulerDeps) *SchedulerService {
 		tickets:       deps.Tickets,
 		notifications: deps.Notifications,
 		favorites:     deps.Favorites,
-		equipmentReturn: newEquipmentReturnReminder(&EquipmentReturnReminderDeps{
+		equipmentReturn: NewEquipmentReturnReminder(&EquipmentReturnReminderDeps{
 			Equipment: deps.EquipmentReturns,
 			MMRepo:    deps.MMRepo,
 			Users:     deps.Users,
 			Sender:    deps.MMSender,
 		}),
-		equipmentServiceLife: newEquipmentServiceLifeReminder(&EquipmentServiceLifeReminderDeps{
+		equipmentServiceLife: NewEquipmentServiceLifeReminder(&EquipmentServiceLifeReminderDeps{
 			Repo:   deps.EquipmentServiceLifeRepo,
 			MMRepo: deps.MMRepo,
 			Users:  deps.Users,

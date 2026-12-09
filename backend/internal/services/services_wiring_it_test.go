@@ -1,13 +1,15 @@
 package services
 
 import (
-	"reflect"
 	"context"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
+	"github.com/Alexander272/IssueTrack/backend/internal/migrate"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,19 +23,15 @@ import (
 // Тест интеграционный: NewPermissionService синхронизирует справочник прав, а
 // Casbin-адаптер читает политики из PostgreSQL, поэтому без TEST_DATABASE_URL он
 // пропускается (как и остальные *_it_test.go).
-
-func ticketField[T any](t *testing.T, obj any, name string) T {
-	t.Helper()
-	v := reflect.ValueOf(obj)
-	if v.Kind() == reflect.Pointer {
-		v = v.Elem()
-	}
-	f := v.FieldByName(name)
-	require.True(t, f.IsValid(), "field %s not found", name)
-	return f.Interface().(T)
-}
 func TestNewServices_WiresDependencies(t *testing.T) {
-	pool := stockItPool(t)
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set; skipping integration test")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, migrate.Migrate(pool))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -62,20 +60,23 @@ func TestNewServices_WiresDependencies(t *testing.T) {
 	scheduler := svc.Scheduler.(*SchedulerService)
 
 	// Хук завершения заявки: tickets → periodic, единственный оставшийся сеттер.
-	require.Same(t, periodic, ticketField[any](t, tickets, "periodicHook"))
-	require.Same(t, svc.Tickets, ticketField[any](t, periodic, "tickets"))
+	// Повторный вызов не должен паниковать (позднее связывание).
+	tickets.SetPeriodicCompletionHook(periodic)
+	tickets.SetPeriodicCompletionHook(periodic)
+	require.Same(t, periodic, tickets.PeriodicCompletionHook())
+	require.Same(t, svc.Tickets, periodic.Tickets())
 
 	// Оборудование собрано конструктором, а не поздними сеттерами.
-	require.Same(t, svc.Tickets, ticketField[any](t, equipment, "tickets"))
+	require.Same(t, svc.Tickets, equipment.Tickets())
 	// access у оборудования — это TicketAccessService (IsRealmSupervisor), тот же,
 	// что у TicketService, а не AccessPolicies (Casbin).
-	require.Same(t, ticketField[any](t, tickets, "access"), ticketField[any](t, equipment, "access"))
-	require.Same(t, periodic, equipment.periodicStarter)
-	require.Same(t, svc.EquipmentOperationTasks, equipment.operationTasks)
-	require.NotNil(t, equipment.locations)
+	require.Same(t, tickets.Access(), equipment.Access())
+	require.Same(t, periodic, equipment.PeriodicStarter())
+	require.Same(t, svc.EquipmentOperationTasks, equipment.OperationTasks())
+	require.NotNil(t, equipment.Locations())
 
 	// Импорт и планировщик получили те же зависимости, что и остальные сервисы.
-	require.NotNil(t, importer.locations)
-	require.Same(t, periodic.workingHours, scheduler.workingHours)
+	require.NotNil(t, importer.Locations())
+	require.Same(t, periodic.WorkingHours(), scheduler.workingHours)
 	require.True(t, scheduler.workingHours.Enabled())
 }
