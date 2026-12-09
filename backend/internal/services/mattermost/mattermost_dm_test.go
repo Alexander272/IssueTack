@@ -1570,7 +1570,7 @@ func TestHandleTicketCard_OwnerResolved_TwoButtons(t *testing.T) {
 		Priority:     models.PriorityHigh,
 		CreatedAt:    time.Date(2026, 9, 5, 12, 0, 0, 0, time.UTC),
 		DueDate:      &due,
-		TicketNumber: ptr(42),
+		TicketNumber: mocks.Ptr(42),
 		RealmID:      &realmID,
 		Category:     &models.CategoryShort{Name: "Касса"},
 		Site:         &models.SiteShort{Name: "Офис на Пушкина"},
@@ -1622,7 +1622,7 @@ func TestHandleTicketCard_Fields(t *testing.T) {
 		Status:       models.StatusOpen,
 		Priority:     models.PriorityUrgent,
 		CreatedAt:    time.Date(2026, 9, 5, 12, 30, 0, 0, time.UTC),
-		TicketNumber: ptr(5),
+		TicketNumber: mocks.Ptr(5),
 		Category:     &models.CategoryShort{Name: "Касса"},
 		Site:         &models.SiteShort{Name: "Офис"},
 		Owner:        &models.UserShort{ID: userID, Username: "u1"},
@@ -1660,7 +1660,7 @@ func TestHandleTicketCard_NonOwner_NoButtons(t *testing.T) {
 		Title:        "Чужая заявка",
 		Status:       models.StatusOpen,
 		CreatedAt:    time.Now(),
-		TicketNumber: ptr(9),
+		TicketNumber: mocks.Ptr(9),
 		Owner:        &models.UserShort{ID: uuid.New(), Username: "other"},
 	}, nil)
 
@@ -1715,7 +1715,7 @@ func TestHandleTicketCard_LongDescriptionTruncated(t *testing.T) {
 	expectNumberLookup(tickets, 3, ticketID)
 	tickets.On("GetByID", mock.Anything, mock.Anything).Return(&models.Ticket{
 		ID: ticketID, Title: "Заявка", Status: models.StatusOpen, CreatedAt: time.Now(),
-		TicketNumber: ptr(3),
+		TicketNumber: mocks.Ptr(3),
 		Description:  strings.Repeat("а", cardDetailLimit+500),
 		Owner:        &models.UserShort{ID: userID, Username: "u1"},
 	}, nil)

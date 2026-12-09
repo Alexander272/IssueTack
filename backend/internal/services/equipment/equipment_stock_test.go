@@ -174,8 +174,6 @@ func newStockService(repo *fakeStockRepo) *EquipmentService {
 	return NewEquipmentService(&EquipmentDeps{Repo: repo, TxManager: &mocks.MockTransactionManager{}})
 }
 
-func ptrString(value string) *string { return &value }
-
 func quantityDTO(realmID, typeID uuid.UUID, name, vendor, quantity string) *models.CreateQuantityEquipmentDTO {
 	return &models.CreateQuantityEquipmentDTO{
 		RealmID: realmID, TypeID: &typeID, Name: name, Vendor: vendor,
@@ -201,7 +199,7 @@ func TestEquipmentQuantity_CreateMergeAndMovement(t *testing.T) {
 	// Регистр и пробелы в ключевых полях не мешают слитию, а остальные поля
 	// новой формы (магазин, примечание) существующую карточку не меняют.
 	secondDTO := quantityDTO(realmID, typeID, " картридж hp 85a ", "hp", "2.500")
-	secondDTO.Shop = ptrString("другой магазин")
+	secondDTO.Shop = mocks.StrPtr("другой магазин")
 	secondDTO.Notes = "другое примечание"
 	second, err := service.CreateQuantity(ctx, secondDTO)
 	require.NoError(t, err)

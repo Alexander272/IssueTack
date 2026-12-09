@@ -74,6 +74,14 @@ func (m *MockTx) Rollback(ctx context.Context) error {
 func (m *MockTx) CommitCalls() int   { return int(m.commits.Load()) }
 func (m *MockTx) RollbackCalls() int { return int(m.rollbacks.Load()) }
 
+// Ptr возвращает указатель на переданное значение — общий тестовый хелпер
+// вместо локальных копий ptr в тест-пакетах сервисов.
+func Ptr[T any](v T) *T { return &v }
+
+// StrPtr возвращает указатель на строку — общий тестовый хелпер вместо
+// локальных копий strPtr в тест-пакетах сервисов.
+func StrPtr(s string) *string { return &s }
+
 type MockPermissionsRepo struct {
 	mock.Mock
 }

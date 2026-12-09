@@ -46,7 +46,7 @@ func expectSupervisor(policies *mocks.MockAccessPolicies, userID uuid.UUID, real
 func TestTicketModifier_ApplyValues_ExplicitPriorityKept(t *testing.T) {
 	days := 3
 	modifier := &models.CategoryModifier{
-		Priority:       ptrPriority(models.PriorityUrgent),
+		Priority:       mocks.Ptr(models.PriorityUrgent),
 		DefaultDueDays: &days,
 	}
 	dto := &models.TicketDTO{Priority: models.PriorityLow}
@@ -123,7 +123,7 @@ func TestTicketModifier_DueDateFromCreatedAt(t *testing.T) {
 
 			modifiers.On("GetByID", mock.Anything, &models.GetCategoryModifierByIDDTO{ID: newModifier, RealmID: realm}).
 				Return(&models.CategoryModifier{ID: newModifier, CategoryID: categoryID, IsActive: true,
-					Priority: ptrPriority(models.PriorityUrgent), DefaultDueDays: &days}, nil)
+					Priority: mocks.Ptr(models.PriorityUrgent), DefaultDueDays: &days}, nil)
 			categories.On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: categoryID, RealmID: realm}).
 				Return(&models.Category{ID: categoryID, Priority: models.PriorityMedium}, nil)
 
@@ -171,7 +171,7 @@ func TestTicketModifier_PrepareCreate(t *testing.T) {
 			supervisor:   true,
 			assignee:     &otherAssignee,
 			explicit:     true,
-			modifier:     &models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true, Priority: ptrPriority(models.PriorityUrgent), DefaultDueDays: &days},
+			modifier:     &models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true, Priority: mocks.Ptr(models.PriorityUrgent), DefaultDueDays: &days},
 			wantPriority: models.PriorityLow,
 			wantDue:      &explicitDue,
 			wantLookup:   true,
@@ -179,7 +179,7 @@ func TestTicketModifier_PrepareCreate(t *testing.T) {
 		{
 			name:         "supervisor_modifier_values_applied",
 			supervisor:   true,
-			modifier:     &models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true, Priority: ptrPriority(models.PriorityUrgent), DefaultDueDays: &days},
+			modifier:     &models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true, Priority: mocks.Ptr(models.PriorityUrgent), DefaultDueDays: &days},
 			wantPriority: models.PriorityUrgent,
 			wantLookup:   true,
 		},
@@ -188,7 +188,7 @@ func TestTicketModifier_PrepareCreate(t *testing.T) {
 			isExecutor:   true,
 			assignee:     &actor,
 			explicit:     true,
-			modifier:     &models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true, Priority: ptrPriority(models.PriorityUrgent), DefaultDueDays: &days},
+			modifier:     &models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true, Priority: mocks.Ptr(models.PriorityUrgent), DefaultDueDays: &days},
 			wantPriority: models.PriorityLow,
 			wantDue:      &explicitDue,
 			wantLookup:   true,
@@ -197,7 +197,7 @@ func TestTicketModifier_PrepareCreate(t *testing.T) {
 			name:         "executor_self_assigned_modifier_values_applied",
 			isExecutor:   true,
 			assignee:     &actor,
-			modifier:     &models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true, Priority: ptrPriority(models.PriorityUrgent), DefaultDueDays: &days},
+			modifier:     &models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true, Priority: mocks.Ptr(models.PriorityUrgent), DefaultDueDays: &days},
 			wantPriority: models.PriorityUrgent,
 			wantLookup:   true,
 		},
@@ -207,7 +207,7 @@ func TestTicketModifier_PrepareCreate(t *testing.T) {
 			name:         "executor_other_assignee_allowed",
 			isExecutor:   true,
 			assignee:     &otherAssignee,
-			modifier:     &models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true, Priority: ptrPriority(models.PriorityUrgent), DefaultDueDays: &days},
+			modifier:     &models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true, Priority: mocks.Ptr(models.PriorityUrgent), DefaultDueDays: &days},
 			wantPriority: models.PriorityUrgent,
 			wantLookup:   true,
 		},
@@ -395,7 +395,7 @@ func TestTicketModifier_PrepareUpdate_ChangeRules(t *testing.T) {
 
 			if tc.wantErr == nil {
 				modifiers.On("GetByID", mock.Anything, &models.GetCategoryModifierByIDDTO{ID: newModifier, RealmID: realm}).
-					Return(&models.CategoryModifier{ID: newModifier, CategoryID: categoryID, IsActive: true, Priority: ptrPriority(models.PriorityUrgent), DefaultDueDays: &days}, nil)
+					Return(&models.CategoryModifier{ID: newModifier, CategoryID: categoryID, IsActive: true, Priority: mocks.Ptr(models.PriorityUrgent), DefaultDueDays: &days}, nil)
 				categories.On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: categoryID, RealmID: realm}).
 					Return(&models.Category{ID: categoryID, Priority: models.PriorityMedium}, nil)
 			}
@@ -526,7 +526,7 @@ func TestTicketService_Update_ModifierByNonCreatorAssignee(t *testing.T) {
 
 	modifiers.On("GetByID", mock.Anything, &models.GetCategoryModifierByIDDTO{ID: newModifierID, RealmID: realm}).
 		Return(&models.CategoryModifier{ID: newModifierID, CategoryID: oldCategoryID, IsActive: true,
-			Priority: ptrPriority(models.PriorityUrgent), DefaultDueDays: &days}, nil)
+			Priority: mocks.Ptr(models.PriorityUrgent), DefaultDueDays: &days}, nil)
 	categories.On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: oldCategoryID, RealmID: realm}).
 		Return(&models.Category{ID: oldCategoryID, Priority: models.PriorityMedium}, nil)
 
@@ -544,10 +544,6 @@ func TestTicketService_Update_ModifierByNonCreatorAssignee(t *testing.T) {
 	expectedB := calendar.AddWorkingDaysMonFri(after, days, time.Local)
 	assert.True(t, dto.DueDate.Equal(expectedA) || dto.DueDate.Equal(expectedB),
 		"due=%v expected %v or %v", *dto.DueDate, expectedA, expectedB)
-}
-
-func ptrPriority(p models.Priority) *models.Priority {
-	return &p
 }
 
 func userShortOrNil(id *uuid.UUID) *models.UserShort {
@@ -628,7 +624,7 @@ func TestTicketModifier_PrepareCreate_AutoBypassesRights(t *testing.T) {
 	}
 	modifiers.On("GetByID", mock.Anything, &models.GetCategoryModifierByIDDTO{ID: modifierID, RealmID: realm}).
 		Return(&models.CategoryModifier{ID: modifierID, CategoryID: categoryID, IsActive: true,
-			Priority: ptrPriority(models.PriorityUrgent), DefaultDueDays: &days}, nil)
+			Priority: mocks.Ptr(models.PriorityUrgent), DefaultDueDays: &days}, nil)
 	categories.On("GetByID", mock.Anything, &models.GetCategoryByIdDTO{ID: categoryID, RealmID: realm}).
 		Return(&models.Category{ID: categoryID, Priority: models.PriorityMedium}, nil)
 

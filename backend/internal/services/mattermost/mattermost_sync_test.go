@@ -389,7 +389,7 @@ func TestSyncRealmUsers_PropagatesMattermostActivity(t *testing.T) {
 			Source: models.UserSourceMattermost}, nil)
 	f.users.On("GetByMattermostID", mock.Anything, "mm-gone").Return(
 		&models.UserData{ID: goneID, Username: "gone", IsActive: true,
-			Source: models.UserSourceMattermost, MattermostID: strPtr("mm-gone"),
+			Source: models.UserSourceMattermost, MattermostID: mocks.StrPtr("mm-gone"),
 			InternalNumber: "123"}, nil)
 	f.users.On("GetByMattermostID", mock.Anything, "mm-kc").Return(
 		&models.UserData{ID: kcID, Username: "kc", IsActive: true,

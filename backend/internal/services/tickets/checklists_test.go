@@ -79,7 +79,7 @@ func TestChecklistService_GetByID_Forbidden(t *testing.T) {
 	actorID := uuid.New()
 	templateID := uuid.New()
 	realmID := uuid.New()
-	template := &models.ChecklistTemplate{ID: templateID, Title: "Template", RealmID: realmID, CreatedBy: ptr(uuid.New())}
+	template := &models.ChecklistTemplate{ID: templateID, Title: "Template", RealmID: realmID, CreatedBy: mocks.Ptr(uuid.New())}
 
 	mockRepo.On("GetByID", mock.Anything, mock.Anything).Return(template, nil)
 	mockPolicies.On("Enforce", actorID.String(), mock.Anything, string(access.ResourceChecklist), string(access.Read)).Return(false, nil)
@@ -94,7 +94,7 @@ func TestChecklistService_GetByID_WithPerm(t *testing.T) {
 	actorID := uuid.New()
 	templateID := uuid.New()
 	realmID := uuid.New()
-	template := &models.ChecklistTemplate{ID: templateID, Title: "Template", RealmID: realmID, CreatedBy: ptr(uuid.New())}
+	template := &models.ChecklistTemplate{ID: templateID, Title: "Template", RealmID: realmID, CreatedBy: mocks.Ptr(uuid.New())}
 	items := []*models.ChecklistTemplateItem{{ID: uuid.New(), Title: "Item 1"}}
 
 	mockRepo.On("GetByID", mock.Anything, mock.Anything).Return(template, nil)
@@ -174,7 +174,7 @@ func TestChecklistService_Update_Forbidden(t *testing.T) {
 	realmID := uuid.New()
 	dto := &models.ChecklistTemplateDTO{ID: templateID, Title: "Updated", RealmID: realmID}
 	mockRepo.On("GetByID", mock.Anything, &models.GetChecklistTemplateDTO{ID: dto.ID, RealmID: realmID}).Return(
-		&models.ChecklistTemplate{ID: dto.ID, RealmID: realmID, CreatedBy: ptr(uuid.New())}, nil)
+		&models.ChecklistTemplate{ID: dto.ID, RealmID: realmID, CreatedBy: mocks.Ptr(uuid.New())}, nil)
 	mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceChecklist), string(access.Write)).Return(false, nil)
 
 	err := svc.Update(context.Background(), dto, actorID, realmID)
@@ -189,7 +189,7 @@ func TestChecklistService_Update_WithWritePerm(t *testing.T) {
 	realmID := uuid.New()
 	dto := &models.ChecklistTemplateDTO{ID: uuid.New(), Title: "Updated", RealmID: realmID}
 	mockRepo.On("GetByID", mock.Anything, &models.GetChecklistTemplateDTO{ID: dto.ID, RealmID: realmID}).Return(
-		&models.ChecklistTemplate{ID: dto.ID, RealmID: realmID, CreatedBy: ptr(uuid.New())}, nil)
+		&models.ChecklistTemplate{ID: dto.ID, RealmID: realmID, CreatedBy: mocks.Ptr(uuid.New())}, nil)
 	mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceChecklist), string(access.Write)).Return(true, nil)
 	mockRepo.On("Update", mock.Anything, dto).Return(nil)
 
@@ -204,7 +204,7 @@ func TestChecklistService_Delete_Forbidden(t *testing.T) {
 	realmID := uuid.New()
 	dto := &models.DelChecklistTemplateDTO{ID: uuid.New(), RealmID: realmID}
 	mockRepo.On("GetByID", mock.Anything, &models.GetChecklistTemplateDTO{ID: dto.ID, RealmID: realmID}).Return(
-		&models.ChecklistTemplate{ID: dto.ID, RealmID: realmID, CreatedBy: ptr(uuid.New())}, nil)
+		&models.ChecklistTemplate{ID: dto.ID, RealmID: realmID, CreatedBy: mocks.Ptr(uuid.New())}, nil)
 	mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceChecklist), string(access.Delete)).Return(false, nil)
 
 	err := svc.Delete(context.Background(), dto, actorID, realmID)
@@ -274,7 +274,7 @@ func TestChecklistService_ApplyTemplate_Forbidden(t *testing.T) {
 
 	templateID := uuid.New()
 	actor := &models.Actor{ID: uuid.New(), Name: "test"}
-	tpl := &models.ChecklistTemplate{ID: templateID, RealmID: uuid.New(), CreatedBy: ptr(uuid.New())}
+	tpl := &models.ChecklistTemplate{ID: templateID, RealmID: uuid.New(), CreatedBy: mocks.Ptr(uuid.New())}
 
 	mockRepo.On("GetByID", mock.Anything, &models.GetChecklistTemplateDTO{ID: templateID, RealmID: tpl.RealmID}).Return(tpl, nil)
 	mockPolicies.On("Enforce", actor.ID.String(), tpl.RealmID.String(), string(access.ResourceChecklist), string(access.Read)).Return(false, nil)
@@ -298,10 +298,6 @@ func TestChecklistService_ApplyTemplate_EmptyItems(t *testing.T) {
 	err := svc.ApplyTemplate(context.Background(), nil, &models.ApplyTemplateDTO{TicketID: ticketID, TemplateID: templateID, Actor: actor, RealmID: realmID})
 	assert.NoError(t, err)
 	mockSubtasks.AssertNotCalled(t, "CreateSeveral")
-}
-
-func ptr[T any](v T) *T {
-	return &v
 }
 
 // Регрессия на IDOR: автор шаблона из другого реалма не должен управлять им,

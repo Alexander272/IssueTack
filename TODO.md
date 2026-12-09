@@ -352,7 +352,7 @@
 ### Замечания по шагу 7 (equipment, 2026-05-19)
 
 - [x] **Тестовые геттеры оборудования/тикетов/планировщика — оставлены как есть** (решение): `Tickets()/Access()/PeriodicStarter()/OperationTasks()/Locations()/WorkingHours()` в equipment (включая `EquipmentImportService.Locations()`) + `TicketService.PeriodicCompletionHook()/Access()` + `SchedulerService.WorkingHours()` нужны wiring-тесту реальной сборки `NewServices` (`services_wiring_it_test.go` в корневом пакете); `export_test.go` не подходит — тест лежит в другом пакете и не видит test-экспорт чужого пакета. В интерфейсах `EquipmentImport`/`EquipmentPeriodicTasks` геттеров нет — остались на конкретных структурах.
-- [ ] **`ptr`/`strPtr` дублируются** в трёх test-пакетах: `backend/internal/services/test_helpers_test.go` (корень, `ptr`+`strPtr`), `backend/internal/services/equipment/equipment_test_helpers_test.go` (`strPtr`), `backend/internal/services/mattermost/test_helpers_test.go` (`ptr`+`strPtr`); вынести в `mocks.Ptr`/`mocks.StrPtr`, копии удалить.
+- [x] **`ptr`/`strPtr` дублируются** в трёх test-пакетах: `backend/internal/services/test_helpers_test.go` (корень, `ptr`+`strPtr`), `backend/internal/services/equipment/equipment_test_helpers_test.go` (`strPtr`), `backend/internal/services/mattermost/test_helpers_test.go` (`ptr`+`strPtr`); вынести в `mocks.Ptr`/`mocks.StrPtr`, копии удалить. Закрыто задачей 4: хелперы в `mocks.Ptr`/`mocks.StrPtr`, локальные копии (`ptr`/`strPtr`/`ptrString`/`ptrUUID`/`ptrPriority`) удалены, корневой и mattermost `test_helpers_test.go` удалены целиком.
 
 ### Замечания по шагу 10 (audit, 2026-12-09)
 

@@ -58,5 +58,3 @@ func (f *fakeSiteLocationsRepo) GetBySite(_ context.Context, siteID uuid.UUID, _
 	sort.Slice(data, func(i, j int) bool { return data[i].Name < data[j].Name })
 	return data, nil
 }
-
-func strPtr(s string) *string { return &s }

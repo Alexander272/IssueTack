@@ -232,7 +232,7 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreatesTicket(t *testin
 		Enabled:                true,
 		CreatedBy:              &authorID,
 	}
-	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
+	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: mocks.StrPtr("000001")}
 	scheduledAt := time.Now().UTC().AddDate(-2, 0, 0)
 
 	repo := &fakePeriodicRepo{
@@ -310,7 +310,7 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_ClaimFail_Skips(t *test
 		Enabled:         true,
 		CreatedBy:       &authorID,
 	}
-	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
+	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: mocks.StrPtr("000001")}
 	scheduledAt := time.Now().UTC().AddDate(-2, 0, 0)
 
 	repo := &fakePeriodicRepo{
@@ -368,7 +368,7 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_TicketFail_RevertsClaim
 		Enabled:         true,
 		CreatedBy:       &authorID,
 	}
-	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
+	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: mocks.StrPtr("000001")}
 	scheduledAt := time.Now().UTC().AddDate(-2, 0, 0)
 
 	repo := &fakePeriodicRepo{
@@ -429,7 +429,7 @@ func TestEquipmentPeriodicTaskService_ManualRun_ShiftReschedulesChain(t *testing
 		Enabled:         true,
 		CreatedBy:       &authorID,
 	}
-	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
+	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: mocks.StrPtr("000001")}
 	pending := &models.EquipmentPeriodicTaskInstance{
 		ID:               uuid.New(),
 		RealmID:          realmID,
@@ -507,7 +507,7 @@ func TestEquipmentPeriodicTaskService_ManualRun_NoPending_CreatesChainStart(t *t
 		Enabled:         true,
 		CreatedBy:       &authorID,
 	}
-	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
+	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: mocks.StrPtr("000001")}
 
 	repo := &fakePeriodicRepo{
 		unit:      eq,
@@ -563,7 +563,7 @@ func TestEquipmentPeriodicTaskService_ManualRun_CreateAhead_SetsFutureDueDate(t 
 		CreatedBy:       &authorID,
 		CreateAheadDays: 3,
 	}
-	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
+	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: mocks.StrPtr("000001")}
 	repo := &fakePeriodicRepo{
 		unit:      eq,
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
@@ -602,7 +602,7 @@ func TestEquipmentPeriodicTaskService_StartPeriodicTasksForAssignment(t *testing
 	assignedAt := time.Now().UTC().AddDate(-1, 0, 0)
 
 	repo := &fakePeriodicRepo{
-		unit: &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", TypeID: ptrUUID(uuid.New())},
+		unit: &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", TypeID: mocks.Ptr(uuid.New())},
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{uuid.New(): {
 			ID:                     uuid.New(),
 			RealmID:                realmID,
@@ -654,7 +654,7 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CreateAhead_SetsDueDate
 	scheduledAt := time.Now().UTC().AddDate(0, 0, 2)
 
 	repo := &fakePeriodicRepo{
-		unit:      &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")},
+		unit:      &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: mocks.StrPtr("000001")},
 		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
 		pending: []*models.EquipmentPeriodicTaskInstance{{
 			ID:          uuid.New(),
@@ -710,7 +710,7 @@ func TestEquipmentPeriodicTaskService_ProcessPendingTask_CompletionMode_NoNext(t
 		Enabled:         true,
 		CreatedBy:       &authorID,
 	}
-	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: strPtr("000001")}
+	eq := &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: mocks.StrPtr("000001")}
 
 	repo := &fakePeriodicRepo{
 		unit:      eq,
@@ -831,5 +831,3 @@ func TestEquipmentPeriodicTaskService_OnTicketCompleted_Idempotent(t *testing.T)
 	require.NoError(t, svc.OnTicketCompleted(ctx, uuid.New(), time.Now().UTC()))
 	assert.False(t, repo.nextSetCalled)
 }
-
-func ptrUUID(u uuid.UUID) *uuid.UUID { return &u }
