@@ -14,10 +14,10 @@ import (
 // EquipmentOperationTaskHandlers — HTTP-обработчики правил автоматических задач
 // после выдачи/возврата оборудования.
 type EquipmentOperationTaskHandlers struct {
-	service *equipment.EquipmentOperationTaskService
+	service equipment.EquipmentOperationTasks
 }
 
-func NewEquipmentOperationTaskHandlers(service *equipment.EquipmentOperationTaskService) *EquipmentOperationTaskHandlers {
+func NewEquipmentOperationTaskHandlers(service equipment.EquipmentOperationTasks) *EquipmentOperationTaskHandlers {
 	return &EquipmentOperationTaskHandlers{service: service}
 }
 

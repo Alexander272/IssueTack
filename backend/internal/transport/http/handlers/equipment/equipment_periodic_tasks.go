@@ -13,11 +13,11 @@ import (
 
 // EquipmentPeriodicTaskHandlers — HTTP-обработчики периодических задач оборудования.
 type EquipmentPeriodicTaskHandlers struct {
-	service equipment.EquipmentPeriodicTaskService
+	service equipment.EquipmentPeriodicTasks
 }
 
 // NewEquipmentPeriodicTaskHandlers создаёт обработчики периодических задач.
-func NewEquipmentPeriodicTaskHandlers(service equipment.EquipmentPeriodicTaskService) *EquipmentPeriodicTaskHandlers {
+func NewEquipmentPeriodicTaskHandlers(service equipment.EquipmentPeriodicTasks) *EquipmentPeriodicTaskHandlers {
 	return &EquipmentPeriodicTaskHandlers{service: service}
 }
 
@@ -26,7 +26,7 @@ func registerPeriodicTasks(read, write *gin.RouterGroup, deps Deps) {
 		return
 	}
 
-	h := NewEquipmentPeriodicTaskHandlers(*deps.PeriodicTasks)
+	h := NewEquipmentPeriodicTaskHandlers(deps.PeriodicTasks)
 
 	// Чтение — под equipment:read, изменение — под equipment:write.
 	read.GET("/periodic-tasks", h.getTemplates)

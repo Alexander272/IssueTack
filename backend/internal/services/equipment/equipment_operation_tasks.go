@@ -28,6 +28,23 @@ func NewEquipmentOperationTaskService(repo repository.Equipment, tm txmanager.Ma
 	return &EquipmentOperationTaskService{repo: repo, tm: tm, tickets: tickets}
 }
 
+// EquipmentOperationTasks — интерфейс правил автоматических задач после
+// операций с оборудованием: CRUD правил (HTTP), запуск по операции после
+// коммита выдачи/возврата и фоновые проверки сроков (планировщик). Узкий
+// срез OperationTaskRunner ниже остаётся для EquipmentService.
+type EquipmentOperationTasks interface {
+	RunForOperation(ctx context.Context, op models.EquipmentOperation, equipmentID, realmID uuid.UUID, actor *models.Actor) bool
+	GetOperationTasks(ctx context.Context, realmID uuid.UUID, operation *models.EquipmentOperation) ([]*models.EquipmentOperationTask, error)
+	GetOperationTaskByID(ctx context.Context, id uuid.UUID, realmID uuid.UUID) (*models.EquipmentOperationTask, error)
+	CreateOperationTask(ctx context.Context, dto *models.EquipmentOperationTaskDTO) (*models.EquipmentOperationTask, error)
+	UpdateOperationTask(ctx context.Context, dto *models.EquipmentOperationTaskDTO) error
+	DeleteOperationTask(ctx context.Context, dto *models.DelEquipmentOperationTaskDTO) error
+	ProcessServiceLifeExpiring(ctx context.Context, now time.Time, notifyBefore time.Duration) error
+	ProcessReturnDueExpiring(ctx context.Context, now time.Time, notifyBefore time.Duration) error
+}
+
+var _ EquipmentOperationTasks = (*EquipmentOperationTaskService)(nil)
+
 // OperationTaskRunner — узкий срез для EquipmentService: после коммита выдачи
 // или возврата он спрашивает, есть ли правила для этой операции. Возвращаемое
 // значение сообщает, что правила «властвуют» (список прочитан, пусть и пустым

@@ -49,6 +49,26 @@ func NewEquipmentPeriodicTaskService(deps *EquipmentPeriodicTaskDeps) *Equipment
 	}
 }
 
+// EquipmentPeriodicTasks — интерфейс сервиса периодических задач оборудования:
+// CRUD шаблонов и просмотр экземпляров (HTTP), запуск pending-задач
+// (планировщик), старт при выдаче и продолжение цепочки по завершённой заявке.
+// Узкие срезы PeriodicTaskStarter / PeriodicTaskCompletionHook ниже остаются
+// для внутренних потребителей, интерфейс их не заменяет.
+type EquipmentPeriodicTasks interface {
+	StartPeriodicTasksForAssignment(ctx context.Context, equipmentID, realmID uuid.UUID, assignedAt time.Time) error
+	OnTicketCompleted(ctx context.Context, ticketID uuid.UUID, completedAt time.Time) error
+	GetPeriodicTaskTemplates(ctx context.Context, realmID uuid.UUID, equipmentTypeID *uuid.UUID) ([]*models.EquipmentTypePeriodicTask, error)
+	GetPeriodicTaskTemplateByID(ctx context.Context, id uuid.UUID, realmID uuid.UUID) (*models.EquipmentTypePeriodicTask, error)
+	CreatePeriodicTaskTemplate(ctx context.Context, dto *models.EquipmentTypePeriodicTaskDTO) (*models.EquipmentTypePeriodicTask, error)
+	UpdatePeriodicTaskTemplate(ctx context.Context, dto *models.EquipmentTypePeriodicTaskDTO) (*models.EquipmentTypePeriodicTask, error)
+	DeletePeriodicTaskTemplate(ctx context.Context, dto *models.DelEquipmentTypePeriodicTaskDTO) error
+	GetPeriodicTaskInstances(ctx context.Context, filter *models.GetEquipmentPeriodicTaskInstancesFilter) ([]*models.EquipmentPeriodicTaskInstance, int, error)
+	ProcessPendingTasks(ctx context.Context) error
+	ManualRunTask(ctx context.Context, dto *models.ManualPeriodicTaskRunDTO, actor *models.Actor) error
+}
+
+var _ EquipmentPeriodicTasks = (*EquipmentPeriodicTaskService)(nil)
+
 // PeriodicTaskStarter — подключается из EquipmentService после коммита выдачи:
 // у типа с autoStartOnFirstAssign при первой выдаче единицы должна создаваться
 // первая pending-задача (старт = дата выдачи + период).

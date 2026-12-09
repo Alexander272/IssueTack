@@ -15,8 +15,8 @@ type Deps struct {
 	Importer       EquipmentImporter
 	MaxSize        int64
 	Middleware     *middleware.Middleware
-	PeriodicTasks  *equipment.EquipmentPeriodicTaskService
-	OperationTasks *equipment.EquipmentOperationTaskService
+	PeriodicTasks  equipment.EquipmentPeriodicTasks
+	OperationTasks equipment.EquipmentOperationTasks
 }
 
 // Register собирает дерево маршрутов оборудования. Регистрация разнесена по

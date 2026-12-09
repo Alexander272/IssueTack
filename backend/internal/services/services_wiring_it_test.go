@@ -65,6 +65,11 @@ func TestNewServices_WiresDependencies(t *testing.T) {
 	periodic := svc.EquipmentPeriodicTasks
 	equipmentSvc := svc.Equipment.(*equipment.EquipmentService)
 	importer := svc.EquipmentImport
+	// Акцессоры Tickets()/WorkingHours()/Locations() — часть конкретной
+	// реализации, а не интерфейсов (как у EquipmentService выше), поэтому
+	// для них нужен type assertion.
+	periodicSvc := periodic.(*equipment.EquipmentPeriodicTaskService)
+	importerSvc := importer.(*equipment.EquipmentImportService)
 	scheduler := svc.Scheduler.(*scheduler.SchedulerService)
 
 	// Хук завершения заявки: tickets → periodic, единственный оставшийся сеттер.
@@ -72,7 +77,7 @@ func TestNewServices_WiresDependencies(t *testing.T) {
 	ticketsSvc.SetPeriodicCompletionHook(periodic)
 	ticketsSvc.SetPeriodicCompletionHook(periodic)
 	require.Same(t, periodic, ticketsSvc.PeriodicCompletionHook())
-	require.Same(t, svc.Tickets, periodic.Tickets())
+	require.Same(t, svc.Tickets, periodicSvc.Tickets())
 
 	// Оборудование собрано конструктором, а не поздними сеттерами.
 	require.Same(t, svc.Tickets, equipmentSvc.Tickets())
@@ -84,7 +89,7 @@ func TestNewServices_WiresDependencies(t *testing.T) {
 	require.NotNil(t, equipmentSvc.Locations())
 
 	// Импорт и планировщик получили те же зависимости, что и остальные сервисы.
-	require.NotNil(t, importer.Locations())
-	require.Same(t, periodic.WorkingHours(), scheduler.WorkingHours())
+	require.NotNil(t, importerSvc.Locations())
+	require.Same(t, periodicSvc.WorkingHours(), scheduler.WorkingHours())
 	require.True(t, scheduler.WorkingHours().Enabled())
 }

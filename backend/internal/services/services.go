@@ -55,9 +55,9 @@ type Services struct {
 	// EquipmentImport — импорт единиц оборудования из файла. Отдельный сервис,
 	// а не метод сервиса оборудования: импорту нужны справочники площадок и
 	// пользователей, которых у оборудования нет.
-	EquipmentImport         *equipment.EquipmentImportService
-	EquipmentPeriodicTasks  *equipment.EquipmentPeriodicTaskService
-	EquipmentOperationTasks *equipment.EquipmentOperationTaskService
+	equipment.EquipmentImport
+	equipment.EquipmentPeriodicTasks
+	equipment.EquipmentOperationTasks
 	// Интеграции
 	Calendar calendar.WorkCalendar
 	scheduler.Scheduler

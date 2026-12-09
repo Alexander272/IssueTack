@@ -33,12 +33,12 @@ type SchedulerService struct {
 	// NotificationService сюда не подходит по форме (Notifier получает заявку).
 	equipmentReturn *equipment.ReturnReminder
 	// equipmentPeriodicTasks — сервис периодических задач оборудования.
-	equipmentPeriodicTasks *equipment.EquipmentPeriodicTaskService
+	equipmentPeriodicTasks equipment.EquipmentPeriodicTasks
 	// equipmentServiceLife — уведомления о приближении окончания срока эксплуатации.
 	equipmentServiceLife *equipment.ServiceLifeReminder
 	// equipmentOperationTasks — правила автозадач (в т.ч. service_life_expiring и
 	// return_due_expiring).
-	equipmentOperationTasks *equipment.EquipmentOperationTaskService
+	equipmentOperationTasks equipment.EquipmentOperationTasks
 	// calendar — производственный календарь: ежемесячная синхронизация праздников.
 	calendar     calendar.WorkCalendar
 	calendarConf config.CalendarConfig
@@ -71,8 +71,8 @@ type SchedulerDeps struct {
 	MMRepo                   repository.Mattermost
 	Users                    users.Users
 	MMSender                 MattermostSender
-	EquipmentPeriodicTasks   *equipment.EquipmentPeriodicTaskService
-	EquipmentOperationTasks  *equipment.EquipmentOperationTaskService
+	EquipmentPeriodicTasks   equipment.EquipmentPeriodicTasks
+	EquipmentOperationTasks  equipment.EquipmentOperationTasks
 	Calendar                 calendar.WorkCalendar
 	CalendarConf             config.CalendarConfig
 	MattermostSync           MattermostUserSyncer

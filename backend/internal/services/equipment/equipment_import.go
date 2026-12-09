@@ -42,6 +42,13 @@ type EquipmentImportDeps struct {
 	Locations repository.SiteLocations
 }
 
+// EquipmentImport — интерфейс импорта единиц оборудования из файла.
+type EquipmentImport interface {
+	Import(ctx context.Context, dto *models.EquipmentImportDTO) (*models.EquipmentImportResult, error)
+}
+
+var _ EquipmentImport = (*EquipmentImportService)(nil)
+
 // NewEquipmentImportService создаёт сервис импорта оборудования.
 func NewEquipmentImportService(deps *EquipmentImportDeps) *EquipmentImportService {
 	return &EquipmentImportService{
