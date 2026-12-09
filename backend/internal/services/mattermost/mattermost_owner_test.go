@@ -16,6 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Проверка совместимости: FakeCategoriesSvc реализует полный интерфейс
+// catalog.Categories (включая CanSeeHidden, которого нет в repository.Categories).
+var _ catalog.Categories = (*mocks.FakeCategoriesSvc)(nil)
+
 // ownerFixture — сервис для тестов выбора заказчика в диалоге создания заявки.
 type ownerFixture struct {
 	svc        *MattermostService
