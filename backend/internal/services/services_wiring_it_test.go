@@ -77,6 +77,6 @@ func TestNewServices_WiresDependencies(t *testing.T) {
 
 	// Импорт и планировщик получили те же зависимости, что и остальные сервисы.
 	require.NotNil(t, importer.Locations())
-	require.Same(t, periodic.WorkingHours(), scheduler.workingHours)
-	require.True(t, scheduler.workingHours.Enabled())
+	require.Same(t, periodic.WorkingHours(), scheduler.WorkingHours())
+	require.True(t, scheduler.WorkingHours().Enabled())
 }

@@ -1,4 +1,4 @@
-package services
+package scheduler
 
 import (
 	"context"
@@ -10,6 +10,10 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/go-co-op/gocron/v2"
 )
@@ -18,31 +22,37 @@ import (
 // уведомлениями о просроченных задачах и очисткой «закреплённых» (temporary) избранных.
 type SchedulerService struct {
 	cron          gocron.Scheduler
-	tickets       Tickets
-	notifications Notifications
-	favorites     TicketFavorites
+	tickets       tickets.Tickets
+	notifications notifications.Notifications
+	favorites     tickets.TicketFavorites
 	// workingHours гейтит периодические рассылки по рабочему времени.
 	// Заполняется в Start; nil/выключенное окно — рассылка без ограничений.
 	workingHours *calendar.WorkingHours
 	// equipmentReturn — напоминание о сроке возврата оборудования. Отдельный
 	// сценарий (не связан с тикетами), поэтому своя зависимость: тикетный
 	// NotificationService сюда не подходит по форме (Notifier получает заявку).
-	equipmentReturn *EquipmentReturnReminder
+	equipmentReturn *equipment.ReturnReminder
 	// equipmentPeriodicTasks — сервис периодических задач оборудования.
-	equipmentPeriodicTasks *EquipmentPeriodicTaskService
+	equipmentPeriodicTasks *equipment.EquipmentPeriodicTaskService
 	// equipmentServiceLife — уведомления о приближении окончания срока эксплуатации.
-	equipmentServiceLife *EquipmentServiceLifeReminder
+	equipmentServiceLife *equipment.ServiceLifeReminder
 	// equipmentOperationTasks — правила автозадач (в т.ч. service_life_expiring и
 	// return_due_expiring).
-	equipmentOperationTasks *EquipmentOperationTaskService
+	equipmentOperationTasks *equipment.EquipmentOperationTaskService
 	// calendar — производственный календарь: ежемесячная синхронизация праздников.
-	calendar     WorkCalendar
+	calendar     calendar.WorkCalendar
 	calendarConf config.CalendarConfig
 	// mattermostSync — автоматическая синхронизация пользователей по всем
 	// активным интеграциям. Не является каналом уведомлений, поэтому не гейтится
 	// workingHours: деактивированный в MM сотрудник должен пропадать из селектов
 	// и вне рабочего окна.
 	mattermostSync MattermostUserSyncer
+}
+
+// MattermostSender — минимальный интерфейс отправки DM для напоминаний
+// оборудования. Объявлен локально, чтобы пакет не зависел от домена тикетов.
+type MattermostSender interface {
+	Send(token, botUserID, targetUserID, message string) error
 }
 
 // MattermostUserSyncer — узкий срез MattermostService, нужный планировщику.
@@ -52,18 +62,18 @@ type MattermostUserSyncer interface {
 
 // SchedulerDeps содержит зависимости для создания SchedulerService.
 type SchedulerDeps struct {
-	Tickets       Tickets
-	Notifications Notifications
-	Favorites     TicketFavorites
+	Tickets       tickets.Tickets
+	Notifications notifications.Notifications
+	Favorites     tickets.TicketFavorites
 	// EquipmentReturns — репозиторий оборудования для напоминаний о сроке возврата.
-	EquipmentReturns         EquipmentDueReturns
-	EquipmentServiceLifeRepo EquipmentServiceLifeRepo
+	EquipmentReturns         equipment.EquipmentDueReturns
+	EquipmentServiceLifeRepo equipment.EquipmentServiceLifeRepo
 	MMRepo                   repository.Mattermost
-	Users                    Users
+	Users                    users.Users
 	MMSender                 MattermostSender
-	EquipmentPeriodicTasks   *EquipmentPeriodicTaskService
-	EquipmentOperationTasks  *EquipmentOperationTaskService
-	Calendar                 WorkCalendar
+	EquipmentPeriodicTasks   *equipment.EquipmentPeriodicTaskService
+	EquipmentOperationTasks  *equipment.EquipmentOperationTaskService
+	Calendar                 calendar.WorkCalendar
 	CalendarConf             config.CalendarConfig
 	MattermostSync           MattermostUserSyncer
 	// WorkingHours — окно рабочего времени, общее с сервисом периодических
@@ -92,13 +102,13 @@ func NewSchedulerService(deps *SchedulerDeps) *SchedulerService {
 		tickets:       deps.Tickets,
 		notifications: deps.Notifications,
 		favorites:     deps.Favorites,
-		equipmentReturn: NewEquipmentReturnReminder(&EquipmentReturnReminderDeps{
+		equipmentReturn: equipment.NewReturnReminder(&equipment.ReturnReminderDeps{
 			Equipment: deps.EquipmentReturns,
 			MMRepo:    deps.MMRepo,
 			Users:     deps.Users,
 			Sender:    deps.MMSender,
 		}),
-		equipmentServiceLife: NewEquipmentServiceLifeReminder(&EquipmentServiceLifeReminderDeps{
+		equipmentServiceLife: equipment.NewServiceLifeReminder(&equipment.ServiceLifeReminderDeps{
 			Repo:   deps.EquipmentServiceLifeRepo,
 			MMRepo: deps.MMRepo,
 			Users:  deps.Users,
@@ -113,9 +123,17 @@ func NewSchedulerService(deps *SchedulerDeps) *SchedulerService {
 	}
 }
 
+// WorkingHours возвращает окно рабочего времени, установленное Start.
+// Экспортирован только для wiring-тестов композиционного корня: проверяется,
+// что сервис периодических задач и планировщик используют один экземпляр.
+func (s *SchedulerService) WorkingHours() *calendar.WorkingHours {
+	return s.workingHours
+}
+
 // workingHoursOrDefault возвращает окно рабочего времени, собранное композиционным
 // корнем (оно же передано сервису периодических задач), а если его нет — собирает
-// из конфига. Второй путь нужен тестам, которые создают планировщик без корня.
+// из конфига. Fallback — явный контракт для вызовов без корня (тесты, отдельные
+// сборки): приоритет у deps.WorkingHours, conf.WorkingHours — запасной источник.
 func (s *SchedulerService) workingHoursOrDefault(conf *config.TicketConfig) *calendar.WorkingHours {
 	if s.workingHours != nil {
 		return s.workingHours

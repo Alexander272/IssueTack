@@ -330,7 +330,7 @@
 
 ### Замечания рефакторинга `services` (не исправляются в шагах)
 
-- [ ] **`SchedulerService.workingHoursOrDefault` — два источника окна рабочего времени** (`backend/internal/services/scheduler.go`). Окно приходит и из композиционного корня (`SchedulerDeps.WorkingHours`, тот же экземпляр получает `EquipmentPeriodicTaskService`), и из конфига (`calendar.NewWorkingHours(conf.WorkingHours)`); fallback на конфиг нужен только тестам, создающим планировщик без корня. При выносе `scheduler` (шаг 9) выбрать один источник (передавать окно всегда) либо зафиксировать fallback как явный контракт — сейчас это скрытая двойная проводка. На шаге 1 (`calendar`) поведение намеренно оставлено без изменений.
+- [x] **`SchedulerService.workingHoursOrDefault` — два источника окна рабочего времени** (`backend/internal/services/scheduler.go`). На шаге 9 зафиксировано решением: fallback — **явный контракт** для вызовов без композиционного корня (тесты, отдельные сборки). Приоритет: `SchedulerDeps.WorkingHours` (тот же экземпляр, что у `EquipmentPeriodicTaskService`), иначе — `calendar.NewWorkingHours(conf.WorkingHours)`. Поведение `Start` не менялось, тест `_Start_WorkingHours` по-прежнему проверяет разбор конфига.
 - [ ] **`EquipmentPeriodicTaskService` объявляет зависимость как `postgres.Equipment` вместо `repository.Equipment`** (`backend/internal/services/equipment_periodic_tasks.go:18,28`) — сервис знает конкретный драйвер, а не узкий интерфейс репозитория. Исправить при выносе `equipment`.
 - [ ] **Сервисы используют `postgres.Tx` вместо `repository.Tx`** — алиас работает, но доменные пакеты должны знать только `repository.Tx` (сейчас 25 не-тестовых файлов). Массовая замена вынесена из шагов рефакторинга: шаг очистки занимается только удалением алиасов и переводом импортов, а эту замену делать отдельной задачей.
 - [ ] **Дубли вспомогательных хелперов в `internal/services`** — устранять отдельной задачей, не в шагах выноса: `logPersonName` (`activity_values.go`) ≡ `customerLabel` (`mattermost_dialog.go`) — оба собирают «Фамилия Имя (username)»; повторяющийся `strings.TrimSpace(LastName + " " + FirstName)` в разных сервисах; похожие `LoadPolicy` у `permissions.go`/`role_hierarchy.go`/`users.go`; однотипные `CanSeeHidden`-делегаты; сравнение указателей `sameUUID`/`sameString` (`equipment_assignment.go`) и `sameModifierID` (`tickets_modifier.go`).
@@ -345,7 +345,7 @@
 
 ### Замечания по шагу 7 (equipment, 2026-05-19)
 
-- [ ] **Тестовые геттеры оборудования/тикетов**: `Tickets()/Access()/PeriodicStarter()/OperationTasks()/Locations()/WorkingHours()` в equipment + `TicketService.PeriodicCompletionHook()/Access()` добавлены только ради wiring-тестов (раскрывают внутренности в публичном API). После миграции заменить проверкой изнутри пакета или тестовым экспортом через `export_test.go`.
+- [ ] **Тестовые геттеры оборудования/тикетов/планировщика**: `Tickets()/Access()/PeriodicStarter()/OperationTasks()/Locations()/WorkingHours()` в equipment + `TicketService.PeriodicCompletionHook()/Access()` + `SchedulerService.WorkingHours()` (шаг 9) добавлены только ради wiring-тестов (раскрывают внутренности в публичном API). После миграции заменить проверкой изнутри пакета или тестовым экспортом через `export_test.go`.
 - [ ] **Корневые equipment-алиасы** (`services/equipment_aliases.go`) — временные, удалить на шаге очистки после переноса оставшихся потребителей на прямой импорт `services/equipment`.
 - [ ] **`strPtr` дублируется** в `backend/internal/services/test_helpers_test.go` и `backend/internal/services/equipment/equipment_test_helpers_test.go` (разные test-пакеты, оба `_test.go`); при следующей чистке свести к одному месту.
 - [ ] **Тестовая БД для прогонов**: дальше использовать существующую `issue_track_test_serial` (в этом прогоне создана/удалена временная `issuetrack_test_1796791623_4022712` — не плодить новые БД).
@@ -354,3 +354,8 @@
 
 - [ ] **Корневые mattermost-алиасы** (`services/mattermost_aliases.go`) — временные, удалить на шаге очистки после переноса потребителей (композиционный корень, `scheduler`, HTTP-обработчики) на прямой импорт `services/mattermost`.
 - [ ] **`ptr`/`strPtr` дублируются** в `backend/internal/services/test_helpers_test.go` и `backend/internal/services/mattermost/test_helpers_test.go` (разные test-пакеты, оба `_test.go`); на шаге очистки свести к одному месту — вместе с `strPtr` в equipment (см. выше).
+
+### Замечания по шагу 9 (scheduler, 2026-12-09)
+
+- [ ] **Корневые scheduler-алиасы** (`services/scheduler_aliases.go`) — временные, удалить на шаге очистки после перевода композиционного корня и wiring-теста на прямой импорт `services/scheduler`.
+- [ ] **`SchedulerService.WorkingHours()`** — геттер только для wiring-теста (см. общий список тестовых геттеров выше); после миграции заменить проверкой изнутри пакета или `export_test.go`.
