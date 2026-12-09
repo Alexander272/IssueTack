@@ -13,7 +13,7 @@ import (
 )
 
 // CreateSeveral создаёт несколько пользователей пакетно.
-func (s *userService) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserDataDTO) error {
+func (s *Service) CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserDataDTO) error {
 	if len(dto) == 0 {
 		return nil
 	}
@@ -29,7 +29,7 @@ func (s *userService) CreateSeveral(ctx context.Context, tx repository.Tx, dto [
 // users:write в «своём» realm не должен давать правку учётки сотрудника другой области:
 // иначе запрос вида «realm=A + чужой uuid» менял ФИО, email и активность чужого
 // пользователя. Пустой realm допускается только для внутренних вызовов без контекста.
-func (s *userService) ensureRealmMembership(ctx context.Context, userID, realmID uuid.UUID) error {
+func (s *Service) ensureRealmMembership(ctx context.Context, userID, realmID uuid.UUID) error {
 	if realmID == uuid.Nil {
 		return nil
 	}
@@ -43,7 +43,7 @@ func (s *userService) ensureRealmMembership(ctx context.Context, userID, realmID
 }
 
 // UpdateAccount обновляет учётную запись пользователя и его привязки к realm'ам, публикуя событие аудита.
-func (s *userService) UpdateAccount(ctx context.Context, dto *models.UpdateAccountDTO) error {
+func (s *Service) UpdateAccount(ctx context.Context, dto *models.UpdateAccountDTO) error {
 	// Защита от кросс-реалмовой эскалации: users:write проверяется Casbin по домену
 	// запроса (заголовок realm), поэтому менять привязки ролей можно только внутри
 	// этого же realm. Попытка выставить/изменить/удалить привязку в другом realm
@@ -141,7 +141,7 @@ func (s *userService) UpdateAccount(ctx context.Context, dto *models.UpdateAccou
 }
 
 // UpdateSeveral обновляет несколько пользователей пакетно.
-func (s *userService) UpdateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserDataDTO) error {
+func (s *Service) UpdateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserDataDTO) error {
 	if len(dto) == 0 {
 		return nil
 	}
@@ -152,7 +152,7 @@ func (s *userService) UpdateSeveral(ctx context.Context, tx repository.Tx, dto [
 }
 
 // DeleteSeveral удаляет несколько пользователей по их идентификаторам.
-func (s *userService) DeleteSeveral(ctx context.Context, tx repository.Tx, ids []uuid.UUID) error {
+func (s *Service) DeleteSeveral(ctx context.Context, tx repository.Tx, ids []uuid.UUID) error {
 	if len(ids) == 0 {
 		return nil
 	}

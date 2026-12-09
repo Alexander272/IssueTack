@@ -27,7 +27,7 @@ var internalNumberRe = regexp.MustCompile(`^(.*?)\s*\((\d*)\)$`)
 // по факту наличия заявок, а не по source/mattermost_id, потому что после бэкфилла
 // связанный с Mattermost сотрудник остаётся source=keycloak и в Keycloak не состоит —
 // привязка к Mattermost не защищает от удаления, а вот заявки защищают.
-func (s *userService) Sync(ctx context.Context, actor *models.Actor, force bool) error {
+func (s *Service) Sync(ctx context.Context, actor *models.Actor, force bool) error {
 	logger.Info("Sync users started")
 
 	token, err := s.keycloak.Login(ctx)
@@ -218,7 +218,7 @@ func (s *userService) Sync(ctx context.Context, actor *models.Actor, force bool)
 // являются автором или заказчиком основной заявки с дублями. Проверка идёт до
 // usersWithTickets и до force: такой пользователь физически исчезает из toDelete,
 // поэтому ни SY001, ни force=1 не могут вернуть его в пачку удаления.
-func (s *userService) skipDuplicatePrimaries(
+func (s *Service) skipDuplicatePrimaries(
 	ctx context.Context, toDelete []uuid.UUID, usernames map[uuid.UUID]string,
 ) ([]uuid.UUID, []string, error) {
 	skipped := make([]string, 0)
@@ -253,7 +253,7 @@ func (s *userService) skipDuplicatePrimaries(
 // getAllGroupMembers постранично (по 1000 записей) выгружает всех участников группы из Keycloak,
 // пока ответ не станет короче размера страницы. Постраничный цикл нужен, чтобы не терять участников
 // в больших группах, превышающих лимит одного ответа Keycloak.
-func (s *userService) getAllGroupMembers(ctx context.Context, token, groupID string) ([]*gocloak.User, error) {
+func (s *Service) getAllGroupMembers(ctx context.Context, token, groupID string) ([]*gocloak.User, error) {
 	var all []*gocloak.User
 	first := 0
 	max := 1000
@@ -279,7 +279,7 @@ func (s *userService) getAllGroupMembers(ctx context.Context, token, groupID str
 // collectSubGroupIDs возвращает плоский список ID группы и всех её вложенных подгрупп.
 // Синхронизация идёт по всей ветке, а не только по корневой группе, поэтому подгруппы разворачиваются
 // рекурсивно до любого уровня вложенности.
-func (s *userService) collectSubGroupIDs(group *gocloak.Group) []string {
+func (s *Service) collectSubGroupIDs(group *gocloak.Group) []string {
 	if group == nil || group.ID == nil {
 		return nil
 	}
@@ -290,7 +290,7 @@ func (s *userService) collectSubGroupIDs(group *gocloak.Group) []string {
 
 // collectNestedIDs рекурсивно обходит произвольную вложенность подгрупп и накапливает их ID в общий список,
 // пропуская подгруппы без идентификатора.
-func (s *userService) collectNestedIDs(subGroups *[]gocloak.Group, ids *[]string) {
+func (s *Service) collectNestedIDs(subGroups *[]gocloak.Group, ids *[]string) {
 	if subGroups == nil {
 		return
 	}
@@ -317,7 +317,7 @@ func extractInternalNumber(lastName string) (string, string) {
 // mapToUserData преобразует пользователя Keycloak в DTO для локальной БД, отбрасывая пользователей
 // с некорректным UUID (возвращает nil), чтобы они не сломали последующую пакетную вставку.
 // Поля Keycloak разворачиваются через nonNil, т.к. API отдаёт указатели.
-func (s *userService) mapToUserData(u *gocloak.User) *models.UserDataDTO {
+func (s *Service) mapToUserData(u *gocloak.User) *models.UserDataDTO {
 	id, err := uuid.Parse(s.nonNil(u.ID))
 	if err != nil {
 		return nil
@@ -338,7 +338,7 @@ func (s *userService) mapToUserData(u *gocloak.User) *models.UserDataDTO {
 
 // nonNil разворачивает строковый указатель в значение; Keycloak возвращает пустые поля как nil,
 // а для записи в БД удобнее всегда иметь обычную строку.
-func (s *userService) nonNil(value *string) string {
+func (s *Service) nonNil(value *string) string {
 	if value == nil {
 		return ""
 	}
@@ -375,7 +375,7 @@ func hasUnknownSource(u *models.UserData) bool {
 // isChanged сравнивает пользователя из БД с данными из Keycloak. Синхронизация идемпотентна:
 // обновляются только те записи, где хотя бы одно поле реально отличается, чтобы не перезаписывать
 // записи впустую на каждом прогоне.
-func (s *userService) isChanged(old, new *models.UserDataDTO) bool {
+func (s *Service) isChanged(old, new *models.UserDataDTO) bool {
 	return old.Username != new.Username ||
 		old.Email != new.Email ||
 		old.FirstName != new.FirstName ||

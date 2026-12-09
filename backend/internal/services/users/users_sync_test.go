@@ -20,7 +20,7 @@ import (
 // удаления вместе с заявками), а сбой проверки не должен молча удалять пользователей.
 func TestUserService_SkipDuplicatePrimaries(t *testing.T) {
 	repo := new(mocks.MockTicketsRepo)
-	svc := &userService{tickets: repo}
+	svc := &Service{tickets: repo}
 	keepID, skipID := uuid.New(), uuid.New()
 	skipName := "ivanov"
 	repo.On("GetIDsWithDuplicatePrimaries", mock.Anything, []uuid.UUID{keepID, skipID}).

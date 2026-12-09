@@ -7,19 +7,29 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/pkg/auth"
 	"github.com/google/uuid"
 )
 
-type userService struct {
+type Service struct {
 	repo      repository.Users
 	tickets   repository.Tickets
 	tm        txmanager.Manager
 	keycloak  *auth.KeycloakClient
-	userRealm authz.UserRealms
+	userRealm UserRealmStore
 	eventBus  *events.PolicyEventManager
+}
+
+// UserRealmStore — узкий порт привязок пользователей к реалмам: только
+// методы, которые реально вызывает сервис пользователей (подмножество
+// authz.UserRealms).
+type UserRealmStore interface {
+	GetByUserID(ctx context.Context, userID uuid.UUID) ([]*models.UserRealm, error)
+	GetByUserAndRealm(ctx context.Context, userID, realmID uuid.UUID) (*models.UserRealm, error)
+	CreateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error
+	UpdateSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error
+	DeleteSeveral(ctx context.Context, tx repository.Tx, dto []*models.UserRealmDTO) error
 }
 
 // UsersDeps содержит зависимости для создания сервиса пользователей.
@@ -27,14 +37,14 @@ type UsersDeps struct {
 	Repo      repository.Users
 	Tickets   repository.Tickets
 	TxManager txmanager.Manager
-	UserRealm authz.UserRealms
+	UserRealm UserRealmStore
 	Keycloak  *auth.KeycloakClient
 	EventBus  *events.PolicyEventManager
 }
 
 // NewUserService создаёт сервис пользователей.
-func NewUserService(deps *UsersDeps) *userService {
-	return &userService{
+func NewUserService(deps *UsersDeps) *Service {
+	return &Service{
 		repo:      deps.Repo,
 		tickets:   deps.Tickets,
 		tm:        deps.TxManager,
@@ -61,7 +71,7 @@ type Users interface {
 }
 
 // LoadPolicy возвращает привязки пользователей к ролям для загрузки политик Casbin.
-func (s *userService) LoadPolicy(ctx context.Context) ([]*models.UserRole, error) {
+func (s *Service) LoadPolicy(ctx context.Context) ([]*models.UserRole, error) {
 	data, err := s.repo.LoadPolicy(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load policy: %w", err)
@@ -70,7 +80,7 @@ func (s *userService) LoadPolicy(ctx context.Context) ([]*models.UserRole, error
 }
 
 // GetByID возвращает данные пользователя по его идентификатору.
-func (s *userService) GetByID(ctx context.Context, id uuid.UUID) (*models.UserData, error) {
+func (s *Service) GetByID(ctx context.Context, id uuid.UUID) (*models.UserData, error) {
 	data, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user by id. error: %w", err)
@@ -79,7 +89,7 @@ func (s *userService) GetByID(ctx context.Context, id uuid.UUID) (*models.UserDa
 }
 
 // GetByLogin возвращает данные пользователя по его логину.
-func (s *userService) GetByLogin(ctx context.Context, login string) (*models.UserData, error) {
+func (s *Service) GetByLogin(ctx context.Context, login string) (*models.UserData, error) {
 	data, err := s.repo.GetByLogin(ctx, login)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user by login. error: %w", err)
@@ -88,7 +98,7 @@ func (s *userService) GetByLogin(ctx context.Context, login string) (*models.Use
 }
 
 // GetByMattermostID возвращает данные пользователя по его Mattermost-идентификатору.
-func (s *userService) GetByMattermostID(ctx context.Context, mattermostID string) (*models.UserData, error) {
+func (s *Service) GetByMattermostID(ctx context.Context, mattermostID string) (*models.UserData, error) {
 	data, err := s.repo.GetByMattermostID(ctx, mattermostID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user by mattermost id. error: %w", err)
@@ -97,7 +107,7 @@ func (s *userService) GetByMattermostID(ctx context.Context, mattermostID string
 }
 
 // GetAll возвращает список всех пользователей, опционально отфильтрованный по realm'у.
-func (s *userService) GetAll(ctx context.Context, realmID *uuid.UUID) ([]*models.UserData, error) {
+func (s *Service) GetAll(ctx context.Context, realmID *uuid.UUID) ([]*models.UserData, error) {
 	data, err := s.repo.GetAll(ctx, realmID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get all users. error: %w", err)
@@ -107,7 +117,7 @@ func (s *userService) GetAll(ctx context.Context, realmID *uuid.UUID) ([]*models
 
 // GetByMembership возвращает пользователей realm, отфильтрованных по членству в группах
 // (customers — вне групп, executors — хотя бы в одной группе).
-func (s *userService) GetByMembership(ctx context.Context, realmID uuid.UUID, membership models.MembershipFilter) ([]*models.UserData, error) {
+func (s *Service) GetByMembership(ctx context.Context, realmID uuid.UUID, membership models.MembershipFilter) ([]*models.UserData, error) {
 	data, err := s.repo.GetByMembership(ctx, realmID, membership)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get users by membership. error: %w", err)
@@ -116,7 +126,7 @@ func (s *userService) GetByMembership(ctx context.Context, realmID uuid.UUID, me
 }
 
 // UpdateMMAndSite обновляет mattermost_id и site_id пользователя (nil не трогается).
-func (s *userService) UpdateMMAndSite(ctx context.Context, tx repository.Tx, dto *models.UserDataDTO) error {
+func (s *Service) UpdateMMAndSite(ctx context.Context, tx repository.Tx, dto *models.UserDataDTO) error {
 	err := s.repo.UpdateMMAndSite(ctx, tx, dto)
 	if err != nil {
 		return fmt.Errorf("failed to update mattermost_id and site_id: %w", err)
