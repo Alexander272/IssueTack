@@ -1,4 +1,4 @@
-package services
+package tickets
 
 import (
 	"context"
@@ -80,6 +80,10 @@ func (s *TicketService) isOwner(ticket *models.Ticket, actorID uuid.UUID) bool {
 // (см. isOwnerOnlyOrCreatorWithoutOwner и ownerTransitionAllowed в Update).
 // Набор переходов намеренно узкий: остальные статусы владелец без write/work-доступа
 // менять не может.
+func OwnerDecisions(ticket *models.Ticket, userID uuid.UUID) (canCancel, canConfirm, canReopen bool) {
+	return ownerDecisions(ticket, userID)
+}
+
 func ownerDecisions(ticket *models.Ticket, userID uuid.UUID) (canCancel, canConfirm, canReopen bool) {
 	if !isOwnerOnlyOrCreatorWithoutOwner(ticket, userID) {
 		return false, false, false

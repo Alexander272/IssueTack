@@ -1,4 +1,4 @@
-package services
+package tickets
 
 import (
 	"context"
@@ -7,16 +7,17 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 )
 
 // ActivityLogService — сервис журнала активности (аудит изменений тикетов, подзадач и вложений).
 type ActivityLogService struct {
 	repo      repository.ActivityLog
-	txManager TransactionManager
+	txManager txmanager.Manager
 }
 
 // NewActivityLogService создаёт ActivityLogService.
-func NewActivityLogService(repo repository.ActivityLog, txManager TransactionManager) *ActivityLogService {
+func NewActivityLogService(repo repository.ActivityLog, txManager txmanager.Manager) *ActivityLogService {
 	return &ActivityLogService{
 		repo:      repo,
 		txManager: txManager,

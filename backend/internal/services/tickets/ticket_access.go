@@ -1,4 +1,4 @@
-package services
+package tickets
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/google/uuid"
 )
 
@@ -87,12 +89,12 @@ type TicketAccessChecker interface {
 // TicketAccessService реализует проверку прав доступа к тикетам.
 type TicketAccessService struct {
 	repo     repository.Tickets
-	groups   Groups
-	policies AccessPolicies
+	groups   catalog.Groups
+	policies authz.AccessPolicies
 }
 
 // NewTicketAccessService создаёт TicketAccessService.
-func NewTicketAccessService(repo repository.Tickets, groups Groups, policies AccessPolicies) *TicketAccessService {
+func NewTicketAccessService(repo repository.Tickets, groups catalog.Groups, policies authz.AccessPolicies) *TicketAccessService {
 	return &TicketAccessService{
 		repo:     repo,
 		groups:   groups,

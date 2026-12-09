@@ -1,4 +1,4 @@
-package services
+package tickets
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/google/uuid"
 )
 
@@ -21,11 +22,11 @@ import (
 type ChecklistService struct {
 	repo     repository.Checklists
 	subtasks Subtasks
-	policies AccessPolicies
+	policies authz.AccessPolicies
 }
 
 // NewChecklistService создаёт ChecklistService.
-func NewChecklistService(repo repository.Checklists, subtasks Subtasks, policies AccessPolicies) *ChecklistService {
+func NewChecklistService(repo repository.Checklists, subtasks Subtasks, policies authz.AccessPolicies) *ChecklistService {
 	return &ChecklistService{
 		repo:     repo,
 		subtasks: subtasks,

@@ -1,4 +1,4 @@
-package services
+package tickets
 
 import (
 	"context"
@@ -10,27 +10,39 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"github.com/google/uuid"
 )
+
+// PeriodicTaskCompletionHook — уведомление сервиса периодических задач о том,
+// что порожденная заявка завершена. Нужно режиму base_mode = completion:
+// следующий запуск отсчитывается от даты выполнения, а не от планового расписания,
+// поэтому следующий pending создаётся не вместе с заявкой, а по её завершении.
+type PeriodicTaskCompletionHook interface {
+	OnTicketCompleted(ctx context.Context, ticketID uuid.UUID, completedAt time.Time) error
+}
 
 // TicketService — сервис тикетов: реализует бизнес-правила доступа,
 // переходов по статусам, автозакрытия и журналирование действий.
 type TicketService struct {
-	repo          repository.Tickets
-	tx            TransactionManager
-	logs          ActivityLog
-	subtasks      Subtasks
-	attachments   Attachments
-	notifications Notifications
-	groups        Groups
-	categories    Categories
-	modifiers     CategoryModifiers
-	access        TicketAccessChecker
-	users         Users
-	sites         Sites
-	dueRequests   repository.DueDateRequests
-	favorites     FavoriteCleaner
-	calendar      WorkCalendar
+	repo            repository.Tickets
+	tx              txmanager.Manager
+	logs            ActivityLog
+	subtasks        Subtasks
+	attachments     Attachments
+	notifications   notifications.Notifications
+	groups          catalog.Groups
+	categories      catalog.Categories
+	modifiers       catalog.CategoryModifiers
+	access          TicketAccessChecker
+	users           users.Users
+	sites           catalog.Sites
+	dueRequests     repository.DueDateRequests
+	favorites       FavoriteCleaner
+	calendar        calendar.WorkCalendar
 	// periodicHook — уведомление периодических задач о завершении заявки
 	// (base_mode = completion планирует следующий запуск от даты выполнения).
 	periodicHook PeriodicTaskCompletionHook
@@ -76,20 +88,20 @@ type FavoriteCleaner interface {
 // TicketDeps — зависимости, необходимые для создания TicketService.
 type TicketDeps struct {
 	Repo            repository.Tickets
-	TxManager       TransactionManager
+	TxManager       txmanager.Manager
 	Logs            ActivityLog
 	Subtasks        Subtasks
 	Attachments     Attachments
-	Notifications   Notifications
-	Groups          Groups
-	Categories      Categories
-	Modifiers       CategoryModifiers
+	Notifications   notifications.Notifications
+	Groups          catalog.Groups
+	Categories      catalog.Categories
+	Modifiers       catalog.CategoryModifiers
 	Access          TicketAccessChecker
-	Users           Users
-	Sites           Sites
+	Users           users.Users
+	Sites           catalog.Sites
 	DueDateRequests repository.DueDateRequests
 	Favorites       FavoriteCleaner
-	Calendar        WorkCalendar
+	Calendar        calendar.WorkCalendar
 }
 
 // Tickets — интерфейс сервиса тикетов: описывает чтение, создание,

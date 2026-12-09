@@ -1,4 +1,4 @@
-package services
+package tickets
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"github.com/google/uuid"
 )
 
@@ -18,11 +19,11 @@ type SubtaskService struct {
 	repo         repository.Subtasks
 	logs         ActivityLog
 	ticketAccess TicketAccessChecker
-	users        Users
+	users        users.Users
 }
 
 // NewSubtaskService создаёт SubtaskService.
-func NewSubtaskService(repo repository.Subtasks, logs ActivityLog, users Users, ticketAccess TicketAccessChecker) *SubtaskService {
+func NewSubtaskService(repo repository.Subtasks, logs ActivityLog, users users.Users, ticketAccess TicketAccessChecker) *SubtaskService {
 	return &SubtaskService{
 		repo:         repo,
 		logs:         logs,

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"reflect"
 	"context"
 	"testing"
 	"time"
@@ -20,6 +21,17 @@ import (
 // Тест интеграционный: NewPermissionService синхронизирует справочник прав, а
 // Casbin-адаптер читает политики из PostgreSQL, поэтому без TEST_DATABASE_URL он
 // пропускается (как и остальные *_it_test.go).
+
+func ticketField[T any](t *testing.T, obj any, name string) T {
+	t.Helper()
+	v := reflect.ValueOf(obj)
+	if v.Kind() == reflect.Pointer {
+		v = v.Elem()
+	}
+	f := v.FieldByName(name)
+	require.True(t, f.IsValid(), "field %s not found", name)
+	return f.Interface().(T)
+}
 func TestNewServices_WiresDependencies(t *testing.T) {
 	pool := stockItPool(t)
 
@@ -50,14 +62,14 @@ func TestNewServices_WiresDependencies(t *testing.T) {
 	scheduler := svc.Scheduler.(*SchedulerService)
 
 	// Хук завершения заявки: tickets → periodic, единственный оставшийся сеттер.
-	require.Same(t, periodic, tickets.periodicHook)
-	require.Same(t, svc.Tickets, periodic.tickets)
+	require.Same(t, periodic, ticketField[any](t, tickets, "periodicHook"))
+	require.Same(t, svc.Tickets, ticketField[any](t, periodic, "tickets"))
 
 	// Оборудование собрано конструктором, а не поздними сеттерами.
-	require.Same(t, svc.Tickets, equipment.tickets)
+	require.Same(t, svc.Tickets, ticketField[any](t, equipment, "tickets"))
 	// access у оборудования — это TicketAccessService (IsRealmSupervisor), тот же,
 	// что у TicketService, а не AccessPolicies (Casbin).
-	require.Same(t, tickets.access, equipment.access)
+	require.Same(t, ticketField[any](t, tickets, "access"), ticketField[any](t, equipment, "access"))
 	require.Same(t, periodic, equipment.periodicStarter)
 	require.Same(t, svc.EquipmentOperationTasks, equipment.operationTasks)
 	require.NotNil(t, equipment.locations)

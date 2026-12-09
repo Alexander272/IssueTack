@@ -1,4 +1,4 @@
-package services
+package tickets
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 )
@@ -33,12 +34,12 @@ type Statistics interface {
 // StatisticsService реализует Statistics.
 type StatisticsService struct {
 	repo   repository.Statistics
-	groups Groups
+	groups catalog.Groups
 	access TicketAccessChecker
 }
 
 // NewStatisticsService создаёт сервис статистики.
-func NewStatisticsService(repo repository.Statistics, groups Groups, access TicketAccessChecker) *StatisticsService {
+func NewStatisticsService(repo repository.Statistics, groups catalog.Groups, access TicketAccessChecker) *StatisticsService {
 	return &StatisticsService{
 		repo:   repo,
 		groups: groups,

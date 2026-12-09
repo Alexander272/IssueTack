@@ -98,7 +98,8 @@ func TestEquipmentConstructors_SetDependencies(t *testing.T) {
 	require.Same(t, locations, importer.locations)
 
 	ticketSvc := &TicketService{}
-	require.Nil(t, ticketSvc.periodicHook)
+	// Единственный допустимый сеттер: разрыв цикла tickets -> equipment -> tickets.
+	// Повторный вызов не должен паниковать (позднее связывание).
 	ticketSvc.SetPeriodicCompletionHook(periodic)
-	require.Same(t, periodic, ticketSvc.periodicHook)
+	ticketSvc.SetPeriodicCompletionHook(periodic)
 }

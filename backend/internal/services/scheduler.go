@@ -60,7 +60,7 @@ type SchedulerDeps struct {
 	EquipmentServiceLifeRepo EquipmentServiceLifeRepo
 	MMRepo                   repository.Mattermost
 	Users                    Users
-	MMSender                 mattermostSender
+	MMSender                 MattermostSender
 	EquipmentPeriodicTasks   *EquipmentPeriodicTaskService
 	EquipmentOperationTasks  *EquipmentOperationTaskService
 	Calendar                 WorkCalendar

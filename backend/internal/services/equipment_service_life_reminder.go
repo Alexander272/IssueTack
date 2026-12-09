@@ -22,14 +22,14 @@ type equipmentServiceLifeReminder struct {
 	repo   EquipmentServiceLifeRepo
 	mmRepo repository.Mattermost
 	users  Users
-	sender mattermostSender
+	sender MattermostSender
 }
 
 type EquipmentServiceLifeReminderDeps struct {
 	Repo   EquipmentServiceLifeRepo
 	MMRepo repository.Mattermost
 	Users  Users
-	Sender mattermostSender
+	Sender MattermostSender
 }
 
 func newEquipmentServiceLifeReminder(deps *EquipmentServiceLifeReminderDeps) *equipmentServiceLifeReminder {

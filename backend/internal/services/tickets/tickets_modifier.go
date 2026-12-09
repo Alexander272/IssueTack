@@ -1,4 +1,4 @@
-package services
+package tickets
 
 import (
 	"context"
@@ -53,7 +53,7 @@ type modifierValuesInput struct {
 	Category    *models.Category
 	MayOverride bool
 	Base        time.Time
-	Calendar    WorkCalendar
+	Calendar    calendar.WorkCalendar
 }
 
 func modifierID(t *models.Ticket) *uuid.UUID {

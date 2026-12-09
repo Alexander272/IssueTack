@@ -22,7 +22,7 @@ import (
 type mattermostNotifier struct {
 	mmRepo   repository.Mattermost
 	users    Users
-	sender   mattermostSender
+	sender   MattermostSender
 	policies AccessPolicies
 	baseURL  string
 }
@@ -30,7 +30,7 @@ type mattermostNotifier struct {
 // NewMattermostNotifier создаёт канал Mattermost. policies нужен для проверки
 // coarse-права ticket:read: веб-ссылка на заявку ведёт на маршрут, закрытый
 // Casbin-мидлваром, и без проверки получателю уходит ссылка, которая откроет 403.
-func NewMattermostNotifier(mmRepo repository.Mattermost, users Users, sender mattermostSender, policies AccessPolicies, baseURL string) *mattermostNotifier {
+func NewMattermostNotifier(mmRepo repository.Mattermost, users Users, sender MattermostSender, policies AccessPolicies, baseURL string) *mattermostNotifier {
 	return &mattermostNotifier{
 		mmRepo:   mmRepo,
 		users:    users,

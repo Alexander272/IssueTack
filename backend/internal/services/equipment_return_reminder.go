@@ -20,7 +20,7 @@ type equipmentReturnReminder struct {
 	equipment EquipmentDueReturns
 	mmRepo    repository.Mattermost
 	users     Users
-	sender    mattermostSender
+	sender    MattermostSender
 }
 
 // EquipmentDueReturns — часть репозитория оборудования, нужная напоминанию:
@@ -35,7 +35,7 @@ type EquipmentReturnReminderDeps struct {
 	Equipment EquipmentDueReturns
 	MMRepo    repository.Mattermost
 	Users     Users
-	Sender    mattermostSender
+	Sender    MattermostSender
 }
 
 // newEquipmentReturnReminder создаёт напоминание о сроке возврата. Любая из

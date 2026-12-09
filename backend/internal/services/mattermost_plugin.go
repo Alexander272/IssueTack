@@ -174,7 +174,7 @@ func (s *MattermostService) ticketDetail(ctx context.Context, settings *models.R
 
 	// Решения владельца — из общей формулы ownerDecisions, чтобы плагин и веб
 	// (AccessFlags) не разъезжались в наборе кнопок.
-	detail.CanCancel, detail.CanConfirm, detail.CanReopen = ownerDecisions(ticket, user.ID)
+	detail.CanCancel, detail.CanConfirm, detail.CanReopen = OwnerDecisions(ticket, user.ID)
 	if ticket.Access != nil {
 		detail.CanPickModifier = ticket.Access.CanPickModifier
 	}

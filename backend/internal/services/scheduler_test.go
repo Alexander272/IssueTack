@@ -64,8 +64,7 @@ func TestSchedulerService_MattermostUsersSyncJob_Error(t *testing.T) {
 }
 
 func TestSchedulerService_Start_Disabled(t *testing.T) {
-	_, _, _, _, _, _, _, ticketSvc := ticketServiceFixtures()
-	svc := NewSchedulerService(&SchedulerDeps{Tickets: ticketSvc})
+	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService)})
 
 	err := svc.Start(&config.TicketConfig{ResolvedToClosedAfter: 0})
 	assert.NoError(t, err)
@@ -73,8 +72,7 @@ func TestSchedulerService_Start_Disabled(t *testing.T) {
 }
 
 func TestSchedulerService_Start_Enabled(t *testing.T) {
-	_, _, _, _, _, _, _, ticketSvc := ticketServiceFixtures()
-	svc := NewSchedulerService(&SchedulerDeps{Tickets: ticketSvc})
+	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService)})
 
 	err := svc.Start(&config.TicketConfig{
 		ResolvedToClosedAfter: 168 * time.Hour,
@@ -86,8 +84,7 @@ func TestSchedulerService_Start_Enabled(t *testing.T) {
 }
 
 func TestSchedulerService_Start_InvalidSchedule(t *testing.T) {
-	_, _, _, _, _, _, _, ticketSvc := ticketServiceFixtures()
-	svc := NewSchedulerService(&SchedulerDeps{Tickets: ticketSvc})
+	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService)})
 
 	err := svc.Start(&config.TicketConfig{
 		ResolvedToClosedAfter: 168 * time.Hour,
@@ -100,8 +97,7 @@ func TestSchedulerService_Start_InvalidSchedule(t *testing.T) {
 // TestSchedulerService_Start_PriorityReminders проверяет, что расписания напоминаний
 // по приоритету регистрируются отдельными задачами и что пустое расписание отключает задачу.
 func TestSchedulerService_Start_PriorityReminders(t *testing.T) {
-	_, _, _, _, _, _, _, ticketSvc := ticketServiceFixtures()
-	svc := NewSchedulerService(&SchedulerDeps{Tickets: ticketSvc})
+	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService)})
 
 	err := svc.Start(&config.TicketConfig{
 		NotifyHighPriorityInterval:   3 * time.Hour,
@@ -111,7 +107,7 @@ func TestSchedulerService_Start_PriorityReminders(t *testing.T) {
 	assert.Len(t, svc.cron.Jobs(), 2)
 	assert.NoError(t, svc.Stop())
 
-	svc = NewSchedulerService(&SchedulerDeps{Tickets: ticketSvc})
+	svc = NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService)})
 	err = svc.Start(&config.TicketConfig{
 		NotifyHighPriorityInterval:   0,
 		NotifyUrgentPriorityInterval: 0,
@@ -167,8 +163,7 @@ func TestSchedulerService_NotifyHighPriorityJob(t *testing.T) {
 // TestSchedulerService_Start_WorkingHours проверяет, что окно рабочего времени
 // разбирается в Start и не меняет число зарегистрированных задач.
 func TestSchedulerService_Start_WorkingHours(t *testing.T) {
-	_, _, _, _, _, _, _, ticketSvc := ticketServiceFixtures()
-	svc := NewSchedulerService(&SchedulerDeps{Tickets: ticketSvc})
+	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService)})
 
 	err := svc.Start(&config.TicketConfig{
 		NotifyUrgentPriorityInterval: time.Hour,

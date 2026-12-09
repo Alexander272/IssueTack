@@ -1,4 +1,4 @@
-package services
+package tickets
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"github.com/google/uuid"
 )
 
@@ -58,7 +59,7 @@ func userOrNoneLabel(u *models.UserShort) string {
 // resolveUserLabel резолвит ФИО пользователя из сырого значения журнала (id или
 // "none"). Отсутствие резолвера, ошибка загрузки и не-идентификатор не проваливают
 // операцию — возвращается исходное значение.
-func resolveUserLabel(ctx context.Context, users Users, raw string) string {
+func resolveUserLabel(ctx context.Context, users users.Users, raw string) string {
 	id, err := uuid.Parse(raw)
 	if err != nil {
 		return raw // "none" или не-идентификатор
@@ -260,7 +261,7 @@ func logNotifierUsers(users []models.UserShort) string {
 
 // resolveNotifierLabels резолвит список id наблюдателей (comma-separated или "none")
 // в имена. При ошибке резолва конкретного пользователя в списке остаётся его id.
-func resolveNotifierLabels(ctx context.Context, users Users, raw string) string {
+func resolveNotifierLabels(ctx context.Context, users users.Users, raw string) string {
 	if raw == "" || raw == "none" {
 		return "none"
 	}

@@ -1,4 +1,4 @@
-package services
+package tickets
 
 import (
 	"context"
@@ -8,15 +8,18 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
 
 const commentDeleteWindow = 15 * time.Minute
 
-// mattermostSender — минимальный интерфейс отправки личного сообщения
+// MattermostSender — минимальный интерфейс отправки личного сообщения
 // Mattermost. Реализуется типом *mattermost.Most (через встраиваемый DM).
-type mattermostSender interface {
+type MattermostSender interface {
 	Send(botToken, botUserID, targetUserID, message string) error
 }
 
@@ -25,16 +28,16 @@ type CommentService struct {
 	repo          repository.Comments
 	ticketAccess  TicketAccessChecker
 	tickets       Tickets
-	users         Users
+	users         users.Users
 	mmRepo        repository.Mattermost
-	mmSender      mattermostSender
-	notifications Notifications
-	txManager     TransactionManager
+	mmSender      MattermostSender
+	notifications notifications.Notifications
+	txManager     txmanager.Manager
 	attachments   Attachments
 }
 
 // NewCommentService создаёт CommentService.
-func NewCommentService(repo repository.Comments, ticketAccess TicketAccessChecker, tickets Tickets, users Users, mmRepo repository.Mattermost, mmSender mattermostSender, notifications Notifications, txManager TransactionManager, attachments Attachments) *CommentService {
+func NewCommentService(repo repository.Comments, ticketAccess TicketAccessChecker, tickets Tickets, users users.Users, mmRepo repository.Mattermost, mmSender MattermostSender, notifications notifications.Notifications, txManager txmanager.Manager, attachments Attachments) *CommentService {
 	return &CommentService{
 		repo:          repo,
 		ticketAccess:  ticketAccess,
