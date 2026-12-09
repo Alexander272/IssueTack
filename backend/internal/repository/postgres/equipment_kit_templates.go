@@ -17,7 +17,6 @@ type EquipmentKitTemplates interface {
 	DeleteKitTemplate(ctx context.Context, dto *models.DelEquipmentKitTemplateDTO) error
 }
 
-
 // ===== Шаблоны комплектов =====
 
 // GetKitTemplates возвращает шаблоны реалма вместе с позициями. Позиции грузятся

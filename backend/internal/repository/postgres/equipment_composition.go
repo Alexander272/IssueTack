@@ -19,7 +19,6 @@ type EquipmentCompositions interface {
 	CloseOpenByKit(ctx context.Context, tx Tx, kitID uuid.UUID, endedBy *uuid.UUID, reason string, actID *uuid.UUID) error
 }
 
-
 // ===== Состав логического комплекта =====
 
 func (r *EquipmentRepo) GetOpenComposition(ctx context.Context, kitID uuid.UUID) ([]*models.Equipment, error) {

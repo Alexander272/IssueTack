@@ -7,10 +7,10 @@ import (
 )
 
 type Site struct {
-	ID             uuid.UUID `json:"id" db:"id"`
-	Name           string    `json:"name" db:"name"`
-	Address        string    `json:"address" db:"address"`
-	IsArchived     bool      `json:"isArchived" db:"is_archived"`
+	ID         uuid.UUID `json:"id" db:"id"`
+	Name       string    `json:"name" db:"name"`
+	Address    string    `json:"address" db:"address"`
+	IsArchived bool      `json:"isArchived" db:"is_archived"`
 	// IsHidden — площадка видна только в оборудовании и не предлагается в заявках.
 	IsHidden       bool      `json:"isHidden" db:"is_hidden"`
 	LocationsCount int       `json:"locationsCount" db:"locations_count"`

@@ -18,7 +18,6 @@ type EquipmentInventoryNumbers interface {
 	InventoryNumberExists(ctx context.Context, tx Tx, realmID uuid.UUID, number string) (bool, error)
 }
 
-
 // NextInventoryNumber выдаёт следующее значение счётчика инвентарных номеров
 // реалма для серии. Тот же приём, что у ticket_counters: вставка-или-инкремент
 // одной командой, поэтому параллельные создания не получат одно значение, а

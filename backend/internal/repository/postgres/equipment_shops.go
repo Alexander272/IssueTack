@@ -15,7 +15,6 @@ type EquipmentShops interface {
 	EnsureShop(ctx context.Context, tx Tx, realmID uuid.UUID, name string) error
 }
 
-
 // GetShops возвращает справочник магазинов реалма — варианты для поля «Магазин».
 func (r *EquipmentRepo) GetShops(ctx context.Context, req *models.GetEquipmentShopsDTO) ([]*models.EquipmentShop, error) {
 	query := fmt.Sprintf(`SELECT id, realm_id, name, created_at FROM %s
