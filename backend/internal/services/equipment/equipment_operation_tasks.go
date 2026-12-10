@@ -3,8 +3,9 @@ package equipment
 import (
 	"context"
 	"fmt"
-	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"time"
+
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"

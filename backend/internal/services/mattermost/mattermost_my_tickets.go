@@ -434,3 +434,28 @@ func (s *MattermostService) sendMyTicketsChunks(ctx context.Context, botToken, c
 	}
 	return firstErr
 }
+
+// sendMyTickets отвечает на нажатие «Мои заявки»: находит realm по context,
+// разрешает пользователя Mattermost в ApplicationUser и отправляет в диалог
+// карточки его активных заявок.
+func (s *MattermostService) sendMyTickets(ctx context.Context, input *models.InteractiveActionDTO) error {
+	realmID, err := uuid.Parse(input.Context["realm_id"])
+	if err != nil {
+		return fmt.Errorf("failed to send my tickets: invalid realm_id: %w", err)
+	}
+
+	settings, err := s.repo.GetByRealm(ctx, realmID)
+	if err != nil {
+		return fmt.Errorf("failed to find realm settings: %w", err)
+	}
+	if settings == nil {
+		return fmt.Errorf("failed to send my tickets: mattermost is not configured for realm %s", realmID)
+	}
+
+	ch := &mmChannel{
+		Settings:  settings,
+		MmUserID:  input.UserID,
+		ChannelID: input.ChannelID,
+	}
+	return s.sendStatusMessage(ctx, ch)
+}
