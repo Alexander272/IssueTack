@@ -8,7 +8,6 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/pkg/ws_hub"
 	json "github.com/goccy/go-json"
@@ -349,12 +348,12 @@ func (m *MockTicketsRepo) IsNotifier(ctx context.Context, ticketID, userID uuid.
 	args := m.Called(ctx, ticketID, userID)
 	return args.Bool(0), args.Error(1)
 }
-func (m *MockTicketsRepo) GetDuplicateChain(ctx context.Context, tx repository.Tx, start uuid.UUID) ([]postgres.DuplicateNode, error) {
+func (m *MockTicketsRepo) GetDuplicateChain(ctx context.Context, tx repository.Tx, start uuid.UUID) ([]repository.DuplicateNode, error) {
 	args := m.Called(ctx, tx, start)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).([]postgres.DuplicateNode), args.Error(1)
+	return args.Get(0).([]repository.DuplicateNode), args.Error(1)
 }
 func (m *MockTicketsRepo) GetDuplicateDescendants(ctx context.Context, tx repository.Tx, roots []uuid.UUID) ([]uuid.UUID, error) {
 	args := m.Called(ctx, tx, roots)
@@ -410,12 +409,12 @@ func (m *MockTicketsRepo) GetIDsWithDuplicatePrimaries(ctx context.Context, user
 	}
 	return args.Get(0).([]uuid.UUID), args.Error(1)
 }
-func (m *MockTicketsRepo) CountDuplicateActivity(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]postgres.DuplicateActivityCounts, error) {
+func (m *MockTicketsRepo) CountDuplicateActivity(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]repository.DuplicateActivityCounts, error) {
 	args := m.Called(ctx, ids)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(map[uuid.UUID]postgres.DuplicateActivityCounts), args.Error(1)
+	return args.Get(0).(map[uuid.UUID]repository.DuplicateActivityCounts), args.Error(1)
 }
 func (m *MockTicketsRepo) GetStatisticsSummary(ctx context.Context, query models.StatisticsQuery) (*models.StatisticsSummary, error) {
 	args := m.Called(ctx, query)

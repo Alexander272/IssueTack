@@ -10,7 +10,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/google/uuid"
 )
 
@@ -279,7 +278,7 @@ func (s *TicketService) LinkDuplicate(ctx context.Context, dto *models.LinkDupli
 			}
 		}
 		root := chain[len(chain)-1].ID
-		result = &models.DuplicateLinkResult{RootID: root, Chain: chainIDs(append([]postgres.DuplicateNode{{ID: duplicate.ID}}, chain...))}
+		result = &models.DuplicateLinkResult{RootID: root, Chain: chainIDs(append([]repository.DuplicateNode{{ID: duplicate.ID}}, chain...))}
 
 		// Основная сама дубль → переносим всех её дублей на корень, чтобы
 		// цепочка не углублялась и её устойчивость не зависела от порядка операций.
@@ -504,7 +503,7 @@ func uniqueUUIDs(ids []uuid.UUID) []uuid.UUID {
 	return out
 }
 
-func chainIDs(nodes []postgres.DuplicateNode) []uuid.UUID {
+func chainIDs(nodes []repository.DuplicateNode) []uuid.UUID {
 	ids := make([]uuid.UUID, 0, len(nodes))
 	for _, n := range nodes {
 		ids = append(ids, n.ID)

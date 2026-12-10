@@ -10,7 +10,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
-	"github.com/Alexander272/IssueTrack/backend/internal/repository/postgres"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -81,9 +80,9 @@ func TestTicketService_LinkDuplicate_ClosesAndNotifies(t *testing.T) {
 
 	// До блокировки читаем цепочки дубля и новой основной, после — основную ещё раз.
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, dupID).
-		Return([]postgres.DuplicateNode{{ID: dupID}}, nil).Once()
+		Return([]repository.DuplicateNode{{ID: dupID}}, nil).Once()
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, primaryID).
-		Return([]postgres.DuplicateNode{{ID: primaryID}}, nil).Twice()
+		Return([]repository.DuplicateNode{{ID: primaryID}}, nil).Twice()
 	expectDuplicateTxFallback(repo)
 
 	repo.On("SetDuplicate", mock.Anything, mock.Anything, dupID, primaryID, models.StatusInProgress).Return(nil).Once()
@@ -116,9 +115,9 @@ func TestTicketService_LinkDuplicate_WatchersFollowPrimary(t *testing.T) {
 	expectDuplicateReads(repo, dup, primary)
 
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, dupID).
-		Return([]postgres.DuplicateNode{{ID: dupID}}, nil).Once()
+		Return([]repository.DuplicateNode{{ID: dupID}}, nil).Once()
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, primaryID).
-		Return([]postgres.DuplicateNode{{ID: primaryID}}, nil).Twice()
+		Return([]repository.DuplicateNode{{ID: primaryID}}, nil).Twice()
 	expectDuplicateTxFallback(repo)
 
 	repo.On("SetDuplicate", mock.Anything, mock.Anything, dupID, primaryID, models.StatusInProgress).Return(nil).Once()
@@ -152,9 +151,9 @@ func TestTicketService_LinkDuplicate_ActorIsAuthorStillObserver(t *testing.T) {
 	expectDuplicateReads(repo, dup, primary)
 
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, dupID).
-		Return([]postgres.DuplicateNode{{ID: dupID}}, nil).Once()
+		Return([]repository.DuplicateNode{{ID: dupID}}, nil).Once()
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, primaryID).
-		Return([]postgres.DuplicateNode{{ID: primaryID}}, nil).Twice()
+		Return([]repository.DuplicateNode{{ID: primaryID}}, nil).Twice()
 	expectDuplicateTxFallback(repo)
 
 	repo.On("SetDuplicate", mock.Anything, mock.Anything, dupID, primaryID, models.StatusInProgress).Return(nil).Once()
@@ -183,10 +182,10 @@ func TestTicketService_LinkDuplicate_RepointKeepsOtherDuplicates(t *testing.T) {
 	primary := primaryTicket(primaryID, actor.ID, models.StatusOpen)
 	expectDuplicateReads(repo, dup, oldPrimary, primary)
 
-	chain := []postgres.DuplicateNode{{ID: dupID, DuplicateOf: &oldPrimaryID}, {ID: oldPrimaryID}}
+	chain := []repository.DuplicateNode{{ID: dupID, DuplicateOf: &oldPrimaryID}, {ID: oldPrimaryID}}
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, dupID).Return(chain, nil).Once()
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, primaryID).
-		Return([]postgres.DuplicateNode{{ID: primaryID}}, nil).Twice()
+		Return([]repository.DuplicateNode{{ID: primaryID}}, nil).Twice()
 	expectDuplicateTxFallback(repo)
 
 	// Перенаправляется только этот дубль: RepointDuplicates (вся ветка старой
@@ -218,9 +217,9 @@ func TestTicketService_LinkDuplicate_FlattensChain(t *testing.T) {
 	primary.DuplicateOf = &rootID
 	expectDuplicateReads(repo, dup, primary, root)
 
-	chain := []postgres.DuplicateNode{{ID: primaryID, DuplicateOf: &rootID}, {ID: rootID}}
+	chain := []repository.DuplicateNode{{ID: primaryID, DuplicateOf: &rootID}, {ID: rootID}}
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, dupID).
-		Return([]postgres.DuplicateNode{{ID: dupID}}, nil).Once()
+		Return([]repository.DuplicateNode{{ID: dupID}}, nil).Once()
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, primaryID).Return(chain, nil).Twice()
 	// Второй обход потомков — только по старой основной, после переcalc цепочки.
 	repo.On("GetDuplicateDescendants", mock.Anything, mock.Anything, []uuid.UUID{primaryID}).
@@ -253,9 +252,9 @@ func TestTicketService_LinkDuplicate_CycleRejected(t *testing.T) {
 	expectDuplicateReads(repo, dup, primary)
 
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, dupID).
-		Return([]postgres.DuplicateNode{{ID: dupID}}, nil).Once()
+		Return([]repository.DuplicateNode{{ID: dupID}}, nil).Once()
 	// Основная уже ведёт цепочку через дубль → замыкать нельзя.
-	cycle := []postgres.DuplicateNode{{ID: primaryID, DuplicateOf: &dupID}, {ID: dupID}}
+	cycle := []repository.DuplicateNode{{ID: primaryID, DuplicateOf: &dupID}, {ID: dupID}}
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, primaryID).Return(cycle, nil).Twice()
 	expectDuplicateTxFallback(repo)
 
@@ -328,9 +327,9 @@ func TestTicketService_LinkDuplicate_ClosedOrResolvedPrimaryAllowed(t *testing.T
 			expectDuplicateReads(repo, dup, primary)
 
 			repo.On("GetDuplicateChain", mock.Anything, mock.Anything, dupID).
-				Return([]postgres.DuplicateNode{{ID: dupID}}, nil).Once()
+				Return([]repository.DuplicateNode{{ID: dupID}}, nil).Once()
 			repo.On("GetDuplicateChain", mock.Anything, mock.Anything, primaryID).
-				Return([]postgres.DuplicateNode{{ID: primaryID}}, nil).Twice()
+				Return([]repository.DuplicateNode{{ID: primaryID}}, nil).Twice()
 			expectDuplicateTxFallback(repo)
 
 			repo.On("SetDuplicate", mock.Anything, mock.Anything, dupID, primaryID, models.StatusInProgress).Return(nil).Once()
@@ -359,9 +358,9 @@ func TestTicketService_LinkDuplicate_NoOpRepoint(t *testing.T) {
 	expectDuplicateReads(repo, dup, primary)
 
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, dupID).
-		Return([]postgres.DuplicateNode{{ID: dupID, DuplicateOf: &primaryID}, {ID: primaryID}}, nil).Once()
+		Return([]repository.DuplicateNode{{ID: dupID, DuplicateOf: &primaryID}, {ID: primaryID}}, nil).Once()
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, primaryID).
-		Return([]postgres.DuplicateNode{{ID: primaryID}}, nil).Twice()
+		Return([]repository.DuplicateNode{{ID: primaryID}}, nil).Twice()
 	expectDuplicateTxFallback(repo)
 
 	repo.On("AddDuplicateNotifier", mock.Anything, mock.Anything, primaryID, creator, dupID, actor.ID).Return(nil).Once()
@@ -391,7 +390,7 @@ func TestTicketService_UnlinkDuplicate_RestoresStatus(t *testing.T) {
 	primary := primaryTicket(primaryID, actor.ID, models.StatusOpen)
 	expectDuplicateReads(repo, dup, primary)
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, primaryID).
-		Return([]postgres.DuplicateNode{{ID: primaryID}}, nil).Once()
+		Return([]repository.DuplicateNode{{ID: primaryID}}, nil).Once()
 	expectDuplicateTxFallback(repo)
 
 	repo.On("ClearDuplicate", mock.Anything, mock.Anything, dupID).Return(nil).Once()
@@ -420,7 +419,7 @@ func TestTicketService_UnlinkDuplicate_ChildAfterFlatten(t *testing.T) {
 	root := primaryTicket(rootID, creator, models.StatusOpen)
 	expectDuplicateReads(repo, dup, root)
 	repo.On("GetDuplicateChain", mock.Anything, mock.Anything, rootID).
-		Return([]postgres.DuplicateNode{{ID: rootID}}, nil).Once()
+		Return([]repository.DuplicateNode{{ID: rootID}}, nil).Once()
 	expectDuplicateTxFallback(repo)
 
 	repo.On("ClearDuplicate", mock.Anything, mock.Anything, dupID).Return(nil).Once()
@@ -469,7 +468,7 @@ func TestTicketService_GetDuplicates_FiltersByReadAccess(t *testing.T) {
 	repo.On("GetDuplicateDescendants", mock.Anything, mock.Anything, []uuid.UUID{primaryID}).
 		Return([]uuid.UUID{primaryID, dupID, hiddenID}, nil).Once()
 	repo.On("CountDuplicateActivity", mock.Anything, mock.Anything).
-		Return(map[uuid.UUID]postgres.DuplicateActivityCounts{
+		Return(map[uuid.UUID]repository.DuplicateActivityCounts{
 			dupID: {Comments: 3, Attachments: 2},
 		}, nil).Once()
 
@@ -509,7 +508,7 @@ func TestTicketService_GetDuplicates_CanUnlinkPerChild(t *testing.T) {
 	repo.On("GetDuplicateDescendants", mock.Anything, mock.Anything, []uuid.UUID{primaryID}).
 		Return([]uuid.UUID{primaryID, dupID}, nil).Once()
 	repo.On("CountDuplicateActivity", mock.Anything, mock.Anything).
-		Return(map[uuid.UUID]postgres.DuplicateActivityCounts{}, nil).Once()
+		Return(map[uuid.UUID]repository.DuplicateActivityCounts{}, nil).Once()
 
 	refs, err := svc.GetDuplicates(context.Background(), &models.GetDuplicatesDTO{ID: primaryID, Actor: actor})
 	require.NoError(t, err)

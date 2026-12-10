@@ -13,6 +13,14 @@ import (
 // каждый файл сервисов тянет в импорты конкретный драйвер.
 type Tx = postgres.Tx
 
+// DuplicateNode — узел цепочки дублей. Алиас, а не интерфейс: сервисам нужен
+// только тип, конкретный драйвер остаётся в postgres (как у Tx).
+type DuplicateNode = postgres.DuplicateNode
+
+// DuplicateActivityCounts — счётчики активности связанной заявки. Алиас по той
+// же причине, что и DuplicateNode.
+type DuplicateActivityCounts = postgres.DuplicateActivityCounts
+
 type Transaction interface {
 	postgres.Transaction
 }
