@@ -44,16 +44,20 @@ func (s StatisticsScope) IsManagerial() bool {
 	return s.AllRealm || len(s.GroupIDs) > 0
 }
 
-// StatisticsSummary — агрегаты верхнего уровня. Total и Resolved привязаны к периоду
-// (created_at / resolved_at в диапазоне), Active и Overdue характеризуют текущее
-// состояние видимых заявок и от периода не зависят. TotalPrev и ResolvedPrev —
-// те же периодные метрики за предыдущее окно той же длины, для расчёта дельт.
-// Subtasks — подзадачи в разрезе KPI-карточки (свои цифры у каждой).
+// StatisticsSummary — агрегаты верхнего уровня. Total, Resolved и Cancelled
+// привязаны к периоду (created_at / resolved_at / closed_at в диапазоне), Active
+// и Overdue характеризуют текущее состояние видимых заявок и от периода не
+// зависят. TotalPrev и ResolvedPrev — те же периодные метрики за предыдущее окно
+// той же длины, для расчёта дельт. Subtasks — подзадачи в разрезе KPI-карточки
+// (свои цифры у каждой). Cancelled — отмены, которые не проходили через resolved:
+// отмена уже решённой заявки учтена в Resolved, иначе она вычиталась бы из
+// притока дважды (заявка покидает очередь один раз).
 type StatisticsSummary struct {
 	Total             int                       `json:"total"`
 	Active            int                       `json:"active"`
 	Overdue           int                       `json:"overdue"`
 	Resolved          int                       `json:"resolved"`
+	Cancelled         int                       `json:"cancelled"`
 	TotalPrev         int                       `json:"totalPrev"`
 	ResolvedPrev      int                       `json:"resolvedPrev"`
 	MaxCreatedPerDay  int                       `json:"maxCreatedPerDay"`
@@ -159,11 +163,13 @@ type WorkloadBucket struct {
 	ClosedSubtasks int       `json:"closedSubtasks"`
 }
 
-// TrendPoint — точка динамики заявок: создано и решено за бакет.
+// TrendPoint — точка динамики заявок: создано, решено и отменено за бакет.
+// Cancelled — только отмены без решения (см. StatisticsSummary.Cancelled).
 type TrendPoint struct {
-	Date     string `json:"date"` // YYYY-MM-DD
-	Created  int    `json:"created"`
-	Resolved int    `json:"resolved"`
+	Date      string `json:"date"` // YYYY-MM-DD
+	Created   int    `json:"created"`
+	Resolved  int    `json:"resolved"`
+	Cancelled int    `json:"cancelled"`
 }
 
 // TicketStatistics — ответ страницы статистики. Все срезы всегда не-nil: фронт

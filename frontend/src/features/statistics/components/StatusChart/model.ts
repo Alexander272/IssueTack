@@ -25,6 +25,7 @@ export type PeriodStats = {
 	workingDays: number
 	total: number
 	resolved: number
+	cancelled: number
 	net: number
 	netWorkDays: number
 	netTone: 'up' | 'down' | 'neutral'

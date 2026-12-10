@@ -8,6 +8,8 @@ export interface IStatisticsSummary {
 	active: number
 	overdue: number
 	resolved: number
+	// cancelled — отмены периода без решения: отмена после resolved учтена в resolved.
+	cancelled: number
 	totalPrev: number
 	resolvedPrev: number
 	maxCreatedPerDay: number
@@ -52,6 +54,8 @@ export interface ITrendPoint {
 	date: string
 	created: number
 	resolved: number
+	// cancelled — отмены дня без решения (см. IStatisticsSummary.cancelled).
+	cancelled: number
 }
 
 export interface ITicketStatistics {

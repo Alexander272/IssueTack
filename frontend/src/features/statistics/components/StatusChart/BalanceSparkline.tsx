@@ -89,7 +89,7 @@ export const BalanceSparkline: FC<Props> = ({ points, toneColor: toneColorProp }
 				width='100%'
 				height={h}
 				role='img'
-				aria-label='Изменение с начала периода: накопленная разница создано минус решено'
+				aria-label='Изменение с начала периода: накопленная разница создано минус решено и отменено'
 			>
 				<line
 					x1={padX}

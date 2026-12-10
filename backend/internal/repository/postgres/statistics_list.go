@@ -25,11 +25,12 @@ func (r *StatisticsRepo) GetStatisticsTrend(ctx context.Context, q models.Statis
 	fromPh, toPh := w.rangeArgs(from, to)
 	where := strings.Join(w.clauses, " AND ")
 
-	query := fmt.Sprintf(`SELECT bucket, created, resolved
+	query := fmt.Sprintf(`SELECT bucket, created, resolved, cancelled
 		FROM (
 			SELECT to_char(bucket, 'YYYY-MM-DD') AS bucket,
 				COUNT(*) FILTER (WHERE kind = 'created') AS created,
-				COUNT(*) FILTER (WHERE kind = 'resolved') AS resolved
+				COUNT(*) FILTER (WHERE kind = 'resolved') AS resolved,
+				COUNT(*) FILTER (WHERE kind = 'cancelled') AS cancelled
 			FROM (
 				SELECT date_trunc('%s', t.created_at) AS bucket, 'created' AS kind
 				FROM %s t
@@ -38,10 +39,16 @@ func (r *StatisticsRepo) GetStatisticsTrend(ctx context.Context, q models.Statis
 				SELECT date_trunc('%s', t.resolved_at) AS bucket, 'resolved' AS kind
 				FROM %s t
 				WHERE %s AND t.resolved_at >= %s AND t.resolved_at < %s
+				UNION ALL
+				SELECT date_trunc('%s', t.closed_at) AS bucket, 'cancelled' AS kind
+				FROM %s t
+				WHERE %s AND t.status = 'cancelled' AND t.resolved_at IS NULL
+					AND t.closed_at >= %s AND t.closed_at < %s
 			) series
 			GROUP BY bucket
 		) points
 		ORDER BY bucket`,
+		gran, Tables.Tickets, where, fromPh, toPh,
 		gran, Tables.Tickets, where, fromPh, toPh,
 		gran, Tables.Tickets, where, fromPh, toPh,
 	)
@@ -55,7 +62,7 @@ func (r *StatisticsRepo) GetStatisticsTrend(ctx context.Context, q models.Statis
 	data := []*models.TrendPoint{}
 	for rows.Next() {
 		point := &models.TrendPoint{}
-		if err := rows.Scan(&point.Date, &point.Created, &point.Resolved); err != nil {
+		if err := rows.Scan(&point.Date, &point.Created, &point.Resolved, &point.Cancelled); err != nil {
 			return nil, MapError(fmt.Errorf("scan row error: %w", err))
 		}
 		data = append(data, point)

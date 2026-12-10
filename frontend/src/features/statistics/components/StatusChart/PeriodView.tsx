@@ -23,7 +23,7 @@ const formatWorkDays = (value: number) => `${Math.round(Math.abs(value) * 10) / 
 const getNetExplanation = (stats: PeriodStats) => {
 	if (stats.netTone === 'neutral') return 'баланс почти не изменился'
 
-	const direction = stats.net > 0 ? 'создано больше, чем решено' : 'решено больше, чем создано'
+	const direction = stats.net > 0 ? 'создано больше, чем решено и отменено' : 'решено и отменено больше, чем создано'
 	const hasWorkDayEstimate = Number.isFinite(stats.netWorkDays) && Math.abs(stats.netWorkDays) <= 30
 	if (!hasWorkDayEstimate) return direction
 
@@ -60,7 +60,7 @@ export const PeriodView: FC<Props> = ({ stats, onCreatedDayClick, onResolvedDayC
 				<Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, alignItems: 'flex-start', mb: 1 }}>
 					<Box>
 						<Typography sx={{ fontSize: '0.8125rem', color: '#6b7280', mb: 0.25 }}>
-							Создано − решено за период
+							Создано − решено − отменено за период
 						</Typography>
 						<Typography sx={{ fontSize: '1.6rem', fontWeight: 700, lineHeight: 1.2, color: tone.value }}>
 							{stats.net > 0 ? '+' : ''}
@@ -71,9 +71,9 @@ export const PeriodView: FC<Props> = ({ stats, onCreatedDayClick, onResolvedDayC
 						</Typography>
 					</Box>
 					<Box sx={{ textAlign: 'right', flexShrink: 0 }}>
-						<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af' }}>создано / решено</Typography>
+						<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af' }}>создано / решено / отменено</Typography>
 						<Typography sx={{ fontSize: '0.9375rem', fontWeight: 600, color: '#374151', mt: 0.25 }}>
-							{stats.total} / {stats.resolved}
+							{stats.total} / {stats.resolved} / {stats.cancelled}
 						</Typography>
 					</Box>
 				</Box>

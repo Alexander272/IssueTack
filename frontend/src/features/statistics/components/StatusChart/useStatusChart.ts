@@ -27,7 +27,10 @@ export function useStatusChart({ buckets, summary, trend, from, to, workingDays 
 		const wd = workingDays && workingDays > 0 ? workingDays : 0
 		const total = summary?.total ?? 0
 		const resolved = summary?.resolved ?? 0
-		const net = total - resolved
+		const cancelled = summary?.cancelled ?? 0
+		// Отмена — такой же отток из очереди, как решение: без неё «прирост»
+		// на всей истории не сходится с числом активных заявок.
+		const net = total - resolved - cancelled
 		const resolvedPerWorkDay = wd > 0 ? resolved / wd : 0
 		// Насколько "тяжёлый" прирост: переводим в рабочие дни текущего темпа решения.
 		// При нулевом/микроскопическом темпе решения эквивалент в "раб. днях" бессмыслен.
@@ -41,13 +44,14 @@ export function useStatusChart({ buckets, summary, trend, from, to, workingDays 
 			return net > 0 ? 'up' : 'down'
 		})()
 
-		// Накопленное изменение «создано - решено» с начала периода (авто-гранулярность).
-		// Начинаем с нуля на старте периода: 0 — точка отсчёта, не размер очереди.
+		// Накопленное изменение «создано − решено − отменено» с начала периода
+		// (авто-гранулярность). Начинаем с нуля на старте периода: 0 — точка
+		// отсчёта, не размер очереди.
 		const sorted = [...trend].sort((a, b) => a.date.localeCompare(b.date))
 		let running = 0
 		const balance: PeriodStats['balance'] = [{ date: from, value: 0, delta: 0 }]
 		for (const point of sorted) {
-			const delta = point.created - point.resolved
+			const delta = point.created - point.resolved - point.cancelled
 			running += delta
 			balance.push({ date: point.date, value: running, delta })
 		}
@@ -62,6 +66,7 @@ export function useStatusChart({ buckets, summary, trend, from, to, workingDays 
 			workingDays: wd,
 			total,
 			resolved,
+			cancelled,
 			net,
 			netWorkDays,
 			netTone,
