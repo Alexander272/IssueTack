@@ -88,7 +88,12 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 
 	permissions.Register(secure, h.services.Permissions, h.middleware)
 	roles.Register(secure, h.services.Roles, h.middleware)
-	realms.Register(secure, h.services.Realms, h.services.Mattermost, h.middleware)
+	realms.Register(secure, realms.Deps{
+		Service:    h.services.Realms,
+		Mattermost: h.services.Mattermost,
+		MaxSize:    h.conf.FileServer.MaxSize,
+		Middleware: h.middleware,
+	})
 	users.Register(secure, h.services.Users, h.services.Session, h.middleware)
 
 	notifications.Register(secure, h.services.Notifications, h.middleware)

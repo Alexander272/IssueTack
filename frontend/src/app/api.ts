@@ -10,6 +10,10 @@ export const API = {
 		byId: (id: string) => `/realms/${id}`,
 		mattermost: (id: string) => `/realms/${id}/mattermost`,
 		mattermostSync: (id: string) => `/realms/${id}/mattermost/sync`,
+		mattermostRecipients: (id: string) => `/realms/${id}/mattermost/recipients`,
+		mattermostMessage: (id: string) => `/realms/${id}/mattermost/message`,
+		mattermostMessageStatus: (id: string, jobId: string) =>
+			`/realms/${id}/mattermost/message/${jobId}`,
 	},
 
 	users: {

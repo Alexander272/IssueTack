@@ -2,7 +2,14 @@ import { toast } from 'react-toastify'
 
 import type { IBaseFetchError } from '@/app/types/error'
 import type { IRealm, IRealmDTO } from './types/realm'
-import type { IRealmMattermost, IMattermostSyncResult, IRealmMattermostDTO } from './types/mattermost'
+import type {
+	IRealmMattermost,
+	IMattermostSyncResult,
+	IRealmMattermostDTO,
+	IMattermostRecipient,
+	IMattermostBroadcastJob,
+	IMattermostBroadcastDTO,
+} from './types/mattermost'
 import { apiSlice } from '@/app/apiSlice'
 import { API } from '@/app/api'
 
@@ -112,6 +119,43 @@ const realmsApiSlice = apiSlice.injectEndpoints({
 				{ type: 'Users', id: 'available' },
 			],
 		}),
+
+		getMattermostRecipients: builder.query<{ data: IMattermostRecipient[] }, string>({
+			query: realmId => ({
+				url: API.realms.mattermostRecipients(realmId),
+				method: 'GET',
+			}),
+		}),
+
+		sendMattermostMessage: builder.mutation<
+			{ data: IMattermostBroadcastJob },
+			{ realmId: string; dto: IMattermostBroadcastDTO }
+		>({
+			query: ({ realmId, dto }) => {
+				const formData = new FormData()
+				formData.append('text', dto.text)
+				formData.append('all', String(dto.all))
+				dto.recipients.forEach(id => formData.append('recipients', id))
+				dto.files.forEach(file => formData.append('files', file))
+				return {
+					url: API.realms.mattermostMessage(realmId),
+					method: 'POST',
+					body: formData,
+				}
+			},
+		}),
+
+		// Прогресс фоновой рассылки: интерфейс опрашивает задачу, пока она не
+		// завершится (pollingInterval передаёт компонент).
+		getMattermostMessage: builder.query<
+			{ data: IMattermostBroadcastJob },
+			{ realmId: string; jobId: string }
+		>({
+			query: ({ realmId, jobId }) => ({
+				url: API.realms.mattermostMessageStatus(realmId, jobId),
+				method: 'GET',
+			}),
+		}),
 	}),
 })
 
@@ -125,4 +169,8 @@ export const {
 	useSaveMattermostSettingsMutation,
 	useDeleteMattermostSettingsMutation,
 	useSyncMattermostUsersMutation,
+	useGetMattermostRecipientsQuery,
+	useSendMattermostMessageMutation,
+	useGetMattermostMessageQuery,
+	useLazyGetMattermostMessageQuery,
 } = realmsApiSlice

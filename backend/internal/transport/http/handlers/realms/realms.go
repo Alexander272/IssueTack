@@ -19,26 +19,38 @@ import (
 type Handler struct {
 	service    authz.Realms
 	mattermost mattermost.Mattermost
+	// maxSize — предел размера одного вложения произвольного сообщения от бота.
+	// Тело запроса ограничивается до разбора multipart (см. mattermost_broadcast.go).
+	maxSize int64
 }
 
-func NewHandler(service authz.Realms, mattermost mattermost.Mattermost) *Handler {
+// Deps — зависимости обработчиков областей.
+type Deps struct {
+	Service    authz.Realms
+	Mattermost mattermost.Mattermost
+	MaxSize    int64
+	Middleware *middleware.Middleware
+}
+
+func NewHandler(deps Deps) *Handler {
 	return &Handler{
-		service:    service,
-		mattermost: mattermost,
+		service:    deps.Service,
+		mattermost: deps.Mattermost,
+		maxSize:    deps.MaxSize,
 	}
 }
 
-func Register(api *gin.RouterGroup, svc authz.Realms, mmSvc mattermost.Mattermost, middleware *middleware.Middleware) {
-	handlers := NewHandler(svc, mmSvc)
+func Register(api *gin.RouterGroup, deps Deps) {
+	handlers := NewHandler(deps)
 
-	realms := api.Group("/realms", middleware.CheckPermissions(access.Reg.R(access.ResourceRealm).Read()))
+	realms := api.Group("/realms", deps.Middleware.CheckPermissions(access.Reg.R(access.ResourceRealm).Read()))
 	{
 		realms.GET("", handlers.getAll)
 		realms.GET("/:id", handlers.getByID)
 
 		realms.GET("/:id/mattermost", handlers.getMattermostSettings)
 
-		realms.Use(middleware.CheckPermissions(access.Reg.R(access.ResourceRealm).Write()))
+		realms.Use(deps.Middleware.CheckPermissions(access.Reg.R(access.ResourceRealm).Write()))
 		realms.POST("", handlers.create)
 		realms.PUT("/:id", handlers.update)
 
@@ -46,8 +58,19 @@ func Register(api *gin.RouterGroup, svc authz.Realms, mmSvc mattermost.Mattermos
 		realms.DELETE("/:id/mattermost", handlers.deleteMattermostSettings)
 		realms.POST("/:id/mattermost/sync", handlers.syncMattermostUsers)
 
-		realms.Use(middleware.CheckPermissions(access.Reg.R(access.ResourceRealm).Delete()))
+		realms.Use(deps.Middleware.CheckPermissions(access.Reg.R(access.ResourceRealm).Delete()))
 		realms.DELETE("/:id", handlers.delete)
+	}
+
+	// Рассылка от бота живёт вне Casbin-группы областей: её делает начальник
+	// области, у которого realm:read/write может отсутствовать, а решение
+	// принимает сервис (isRealmSupervisor). Маршруты остаются под VerifyToken,
+	// как у checklists.
+	broadcast := api.Group("/realms")
+	{
+		broadcast.GET("/:id/mattermost/recipients", handlers.getMattermostRecipients)
+		broadcast.POST("/:id/mattermost/message", handlers.sendMattermostMessage)
+		broadcast.GET("/:id/mattermost/message/:jobId", handlers.getMattermostMessage)
 	}
 }
 

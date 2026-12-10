@@ -59,6 +59,9 @@ type MattermostDeps struct {
 	Most        *mattermost.Most
 	BaseURL     string
 	Calendar    calendar.WorkCalendar
+	// MaxFileSize — предел размера одного вложения произвольного сообщения
+	// (UPLOAD_MAX_SIZE). 0 — без проверки (конфиг по умолчанию задаёт 10 МБ).
+	MaxFileSize int64
 }
 
 // mmChannel — контекст переписки пользователя в Mattermost (DM или канал из
@@ -100,31 +103,35 @@ type MattermostService struct {
 	recentTickets sync.Map
 	pluginCache   *pluginContextCache
 	calendar      calendar.WorkCalendar
+	maxFileSize   int64
+	broadcastJobs *broadcastJobStore
 }
 
 // NewMattermostService создаёт фасад Mattermost с переданными зависимостями.
 func NewMattermostService(deps *MattermostDeps) *MattermostService {
 	return &MattermostService{
-		repo:        deps.Repo,
-		users:       deps.Users,
-		userRealms:  deps.UserRealms,
-		roles:       deps.Roles,
-		realms:      deps.Realms,
-		tickets:     deps.Tickets,
-		groups:      deps.Groups,
-		categories:  deps.Categories,
-		sites:       deps.Sites,
-		attachments: deps.Attachments,
-		comments:    deps.Comments,
-		access:      deps.Access,
-		policies:    deps.Policies,
-		eventBus:    deps.EventBus,
-		most:        deps.Most,
-		baseURL:     deps.BaseURL,
-		wsClients:   make(map[string]*mattermost.WSClient),
-		wsGuard:     newInboundGuard(),
-		pluginCache: newPluginContextCache(),
-		calendar:    deps.Calendar,
+		repo:          deps.Repo,
+		users:         deps.Users,
+		userRealms:    deps.UserRealms,
+		roles:         deps.Roles,
+		realms:        deps.Realms,
+		tickets:       deps.Tickets,
+		groups:        deps.Groups,
+		categories:    deps.Categories,
+		sites:         deps.Sites,
+		attachments:   deps.Attachments,
+		comments:      deps.Comments,
+		access:        deps.Access,
+		policies:      deps.Policies,
+		eventBus:      deps.EventBus,
+		most:          deps.Most,
+		baseURL:       deps.BaseURL,
+		wsClients:     make(map[string]*mattermost.WSClient),
+		wsGuard:       newInboundGuard(),
+		pluginCache:   newPluginContextCache(),
+		calendar:      deps.Calendar,
+		maxFileSize:   deps.MaxFileSize,
+		broadcastJobs: newBroadcastJobStore(),
 	}
 }
 
@@ -140,6 +147,19 @@ type Mattermost interface {
 	// с системными по mattermost_id/email/username/ФИО и создаёт недостающих.
 	// Доступно только администратору realm и только при активной интеграции.
 	SyncRealmUsers(ctx context.Context, realmID uuid.UUID, actor *models.Actor, teamNames []string) (*SyncUsersResult, error)
+
+	// CheckBroadcastAccess проверяет право на рассылку до разбора тела запроса:
+	// вложения в память читаются только после этой проверки.
+	CheckBroadcastAccess(ctx context.Context, realmID uuid.UUID, actor *models.Actor) error
+	// ListMessageRecipients — пользователи области, которым можно отправить
+	// произвольное сообщение от бота (активные и привязанные к Mattermost).
+	ListMessageRecipients(ctx context.Context, realmID uuid.UUID, actor *models.Actor) ([]*models.BroadcastRecipient, error)
+	// BroadcastMessage запускает фоновую рассылку произвольного сообщения с
+	// вложениями в личные диалоги и сразу возвращает задачу: доставка сотням
+	// получателей не укладывается в WriteTimeout HTTP-сервера.
+	BroadcastMessage(ctx context.Context, dto *models.BroadcastMessageDTO) (*models.BroadcastJob, error)
+	// GetBroadcastJob — состояние рассылки для опроса из интерфейса.
+	GetBroadcastJob(ctx context.Context, realmID uuid.UUID, jobID string, actor *models.Actor) (*models.BroadcastJob, error)
 
 	HandleDM(ctx context.Context, input *models.HandleDMInput) error
 	HandleDialogOpen(ctx context.Context, input *models.DialogOpenDTO) error

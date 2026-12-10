@@ -1,4 +1,5 @@
 export { SubscriptionsTab } from './SubscriptionsTab'
+export { BroadcastTab } from './BroadcastTab'
 export { GeneralChannelsCard } from './GeneralChannelsCard'
 export { CategoriesCard } from './CategoriesCard'
 export { HowItWorksCard } from './HowItWorksCard'

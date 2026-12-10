@@ -43,7 +43,7 @@ func syncHandler(t *testing.T, stub *stubSyncMattermost, user models.User) *gin.
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
-	h := NewHandler(nil, stub)
+	h := NewHandler(Deps{Mattermost: stub})
 	engine := gin.New()
 	engine.POST("/realms/:id/mattermost/sync", func(c *gin.Context) {
 		c.Set(constants.CtxUser, user)
@@ -115,7 +115,7 @@ func TestSyncMattermostUsers_PropagatesServiceError(t *testing.T) {
 func TestSyncMattermostUsers_RequiresActor(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	stub := &stubSyncMattermost{result: &mattermost.SyncUsersResult{}}
-	h := NewHandler(nil, stub)
+	h := NewHandler(Deps{Mattermost: stub})
 
 	engine := gin.New()
 	engine.POST("/realms/:id/mattermost/sync", h.syncMattermostUsers)

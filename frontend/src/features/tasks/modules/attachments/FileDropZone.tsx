@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Box, IconButton, Stack, Typography } from '@mui/material'
 import { toast } from 'react-toastify'
 import { CloudUploadIcon, Paperclip, XIcon } from 'lucide-mui'
+import { clipboardFiles } from '@/utils/clipboardFiles'
 
 // Максимальный размер файла — должно совпадать с UPLOAD_MAX_SIZE бэкенда (по умолчанию 10 МБ).
 const MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -26,20 +27,6 @@ const formatFileSize = (bytes: number) => {
 // dataTransfer.types ещё содержит "Files". Без этой проверки оверлей вылезал бы
 // при перетаскивании выделенного текста.
 const dragHasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
-
-// Файлы из буфера обмена (скриншот, файл из проводника). Опираться на
-// navigator.clipboard нельзя: на LAN без TLS это не secure context и API нет.
-// В событии paste clipboardData доступен всегда, поэтому Ctrl+V работает везде.
-const clipboardFiles = (e: ClipboardEvent): File[] | null => {
-	const dt = e.clipboardData
-	if (!dt) return null
-	if (dt.files && dt.files.length > 0) return Array.from(dt.files)
-	const fromItems = Array.from(dt.items ?? [])
-		.filter(item => item.kind === 'file')
-		.map(item => item.getAsFile())
-		.filter((f): f is File => f !== null)
-	return fromItems.length > 0 ? fromItems : null
-}
 
 export const FileDropZone = ({ files = [], onChange, onUpload, compact = false }: Props) => {
 	const inputRef = useRef<HTMLInputElement>(null)

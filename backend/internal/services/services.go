@@ -257,6 +257,7 @@ func NewServices(deps *Deps) *Services {
 		Most:        mmMost,
 		BaseURL:     deps.Conf.Http.BaseURL,
 		Calendar:    calendarSvc,
+		MaxFileSize: deps.Conf.FileServer.MaxSize,
 	})
 
 	// Планировщик создаётся после MattermostService: автосинк пользователей

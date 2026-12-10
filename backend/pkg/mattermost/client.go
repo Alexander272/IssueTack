@@ -390,3 +390,19 @@ func (c *Client) GetAllUsers(botToken string) ([]*model.User, error) {
 func (c *Client) GetInactiveUsers(botToken string) ([]*model.User, error) {
 	return c.getUsersPages(botToken, "inactive=true")
 }
+
+// GetUsersByIDs возвращает пользователей по их id. Несуществующие id в ответ
+// не попадают (Mattermost не считает это ошибкой) — по этой разнице рассылка и
+// понимает, что учётная запись удалена. Деактивированные приходят с DeleteAt.
+func (c *Client) GetUsersByIDs(botToken string, userIDs []string) ([]*model.User, error) {
+	if len(userIDs) == 0 {
+		return nil, nil
+	}
+
+	api := c.newAPI(botToken)
+	users, _, err := api.GetUsersByIds(context.Background(), userIDs)
+	if err != nil {
+		return nil, fmt.Errorf("get users by ids: %w", err)
+	}
+	return users, nil
+}
