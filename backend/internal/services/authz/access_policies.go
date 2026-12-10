@@ -9,6 +9,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/casbin/casbin/v3"
 )
@@ -49,6 +50,10 @@ func NewAccessPoliciesService(deps *PoliciesDeps) *accessPoliciesService {
 	updateChan := deps.EventBus.Subscribe()
 	go func() {
 		defer deps.EventBus.Unsubscribe(updateChan)
+		// reloadFailed — сбой перезагрузки политик сигнализируется в error_bot один
+		// раз подряд: события приходят на каждое изменение прав, и при недоступной
+		// БД бот получал бы сообщение на каждое из них. Полный лог остаётся всегда.
+		reloadFailed := false
 		for {
 			select {
 			case <-s.quit:
@@ -61,7 +66,13 @@ func NewAccessPoliciesService(deps *PoliciesDeps) *accessPoliciesService {
 				deps.Cache.Flush(context.Background())
 				if err := s.enforcer.LoadPolicy(); err != nil {
 					logger.Warn("failed to reload policy after event", "error", err.Error())
+					if !reloadFailed {
+						error_bot.Send(nil, "failed to reload policy after event: "+err.Error(), nil)
+						reloadFailed = true
+					}
+					continue
 				}
+				reloadFailed = false
 			}
 		}
 	}()

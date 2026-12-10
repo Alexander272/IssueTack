@@ -6,11 +6,16 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/goccy/go-json"
 )
+
+// notConfiguredOnce — предупреждение о незаданном ERR_URL пишется один раз, а не
+// на каждую ошибку: при выключенном боте иначе весь лог состоял бы из него.
+var notConfiguredOnce sync.Once
 
 type Message struct {
 	Service *Service     `json:"service" binding:"required"`
@@ -65,6 +70,9 @@ func Send(c *gin.Context, e string, request interface{}) {
 
 	url := os.Getenv("ERR_URL")
 	if url == "" {
+		notConfiguredOnce.Do(func() {
+			slog.Warn("error_bot is disabled: ERR_URL is not set, error notifications will not be sent")
+		})
 		return
 	}
 

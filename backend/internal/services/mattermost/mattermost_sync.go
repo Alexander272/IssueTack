@@ -415,10 +415,7 @@ func (s *MattermostService) SyncAllActiveRealms(ctx context.Context) error {
 		}
 		result, err := s.syncRealmUsers(ctx, st.RealmID, actor, nil)
 		if err != nil {
-			logger.Error("mattermost auto sync failed",
-				logger.StringAttr("realm_id", st.RealmID.String()),
-				logger.ErrAttr(err),
-			)
+			error_bot.BestEffort("mattermost auto sync failed", err, map[string]string{"realm_id": st.RealmID.String()})
 			failed++
 			continue
 		}

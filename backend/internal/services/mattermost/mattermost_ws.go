@@ -83,10 +83,9 @@ func (s *MattermostService) resolveBotUserID(ctx context.Context, settings *mode
 
 	settings.BotUserID = me.ID
 	if err := s.repo.Upsert(ctx, nil, settings); err != nil {
-		logger.Error("failed to save healed mattermost bot user id",
-			logger.StringAttr("realm_id", settings.RealmID.String()),
-			logger.ErrAttr(err),
-		)
+		error_bot.BestEffort("failed to save healed mattermost bot user id", err, map[string]string{
+			"realm_id": settings.RealmID.String(),
+		})
 	}
 	return me.ID
 }
@@ -128,16 +127,15 @@ func (s *MattermostService) StartAllActiveWS(ctx context.Context) {
 
 	settings, err := s.repo.GetActive(ctx)
 	if err != nil {
-		logger.Error("failed to get active mattermost settings for startup", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to get active mattermost settings for startup", err, nil)
 		return
 	}
 
 	for _, st := range settings {
 		if err := s.StartWSForRealm(ctx, st.RealmID); err != nil {
-			logger.Error("failed to start WS for realm on startup",
-				logger.StringAttr("realm_id", st.RealmID.String()),
-				logger.ErrAttr(err),
-			)
+			error_bot.BestEffort("failed to start WS for realm on startup", err, map[string]string{
+				"realm_id": st.RealmID.String(),
+			})
 		}
 	}
 }
@@ -185,10 +183,9 @@ func (s *MattermostService) handleWSEvent(ctx context.Context, realmID uuid.UUID
 				logger.StringAttr("channel_id", channelID),
 				logger.IntAttr("limit", inboundDMEventLimit),
 			)
-			// Лог виден только в логах приложения, а срабатывание ограничителя —
-			// аварийный признак петли «бот — сам себе», которую нужно гасить
-			// вручную (перечитать настройки/перезапустить интеграцию). Поэтому
-			// дополнительно сигнализируем разработчику через error_bot.
+			// Срабатывание ограничителя — аварийный признак петли «бот — сам себе»,
+			// которую нужно гасить вручную (перечитать настройки/перезапустить
+			// интеграцию), поэтому сигнал дополнительно уходит в error_bot.
 			error_bot.Send(nil, "mattermost DM message flood detected, channel muted", map[string]string{
 				"realm_id":   realmID.String(),
 				"channel_id": channelID,
@@ -207,10 +204,9 @@ func (s *MattermostService) handleWSEvent(ctx context.Context, realmID uuid.UUID
 
 	settings, err := s.repo.GetByRealm(ctx, realmID)
 	if err != nil {
-		logger.Error("failed to get realm settings for WS event",
-			logger.StringAttr("realm_id", realmID.String()),
-			logger.ErrAttr(err),
-		)
+		error_bot.BestEffort("failed to get realm settings for WS event", err, map[string]string{
+			"realm_id": realmID.String(),
+		})
 		return
 	}
 
@@ -225,10 +221,7 @@ func (s *MattermostService) handleWSEvent(ctx context.Context, realmID uuid.UUID
 	switch {
 	case syncCommands.MatchString(msg):
 		if err := s.handleSync(ctx, ch, msg); err != nil {
-			logger.Error("failed to handle sync from WS",
-				logger.StringAttr("user_id", userID),
-				logger.ErrAttr(err),
-			)
+			error_bot.BestEffort("failed to handle sync from WS", err, map[string]string{"user_id": userID})
 		}
 
 	case createCommands.MatchString(msg):
@@ -237,62 +230,47 @@ func (s *MattermostService) handleWSEvent(ctx context.Context, realmID uuid.UUID
 		}
 		if err := s.sendMenu(settings.BotToken, channelID, realmID.String(),
 			"Для оформления заявки нажмите на кнопку ниже"); err != nil {
-			logger.Error("failed to send bot menu from WS",
-				logger.StringAttr("user_id", userID),
-				logger.ErrAttr(err),
-			)
+			error_bot.BestEffort("failed to send bot menu from WS", err, map[string]string{"user_id": userID})
 		}
 
 	case helpCommands.MatchString(msg):
 		isAdmin := s.checkIsAdmin(ctx, realmID, userID)
 		if err := s.sendHelpMessage(settings.BotToken, channelID, realmID.String(), isAdmin); err != nil {
-			logger.Error("failed to send help message from WS", logger.ErrAttr(err))
+			error_bot.BestEffort("failed to send help message from WS", err, nil)
 		}
 
 	case statusCommands.MatchString(msg):
 		if err := s.sendStatusMessage(ctx, ch); err != nil {
-			logger.Error("failed to send status message from WS", logger.ErrAttr(err))
+			error_bot.BestEffort("failed to send status message from WS", err, nil)
 		}
 
 	case attachCommands.MatchString(msg) && len(event.Post.FileIds) > 0:
 		parts := attachCommands.FindStringSubmatch(msg)
 		number, _ := strconv.Atoi(parts[1])
 		if err := s.handleAttachFiles(ctx, ch, number, event.Post.FileIds, ""); err != nil {
-			logger.Error("failed to handle attach from WS",
-				logger.StringAttr("user_id", userID),
-				logger.ErrAttr(err),
-			)
+			error_bot.BestEffort("failed to handle attach from WS", err, map[string]string{"user_id": userID})
 		}
 
 	case len(event.Post.FileIds) > 0 && !attachCommands.MatchString(msg):
 		if err := s.handleTextWithFiles(ctx, ch, msg, event.Post.FileIds); err != nil {
-			logger.Error("failed to handle text with files from WS",
-				logger.StringAttr("user_id", userID),
-				logger.ErrAttr(err),
-			)
+			error_bot.BestEffort("failed to handle text with files from WS", err, map[string]string{"user_id": userID})
 		}
 
 	case commentCommands.MatchString(msg):
 		if err := s.handleComment(ctx, ch, msg); err != nil {
-			logger.Error("failed to handle comment from WS",
-				logger.StringAttr("user_id", userID),
-				logger.ErrAttr(err),
-			)
+			error_bot.BestEffort("failed to handle comment from WS", err, map[string]string{"user_id": userID})
 		}
 
 	default:
 		if len(event.Post.FileIds) > 0 {
 			if err := s.handleAttachFiles(ctx, ch, 0, event.Post.FileIds, ""); err != nil {
-				logger.Error("failed to handle auto-attach from WS",
-					logger.StringAttr("user_id", userID),
-					logger.ErrAttr(err),
-				)
+				error_bot.BestEffort("failed to handle auto-attach from WS", err, map[string]string{"user_id": userID})
 			}
 			return
 		}
 		isAdmin := s.checkIsAdmin(ctx, realmID, userID)
 		if err := s.sendHelpMessage(settings.BotToken, channelID, realmID.String(), isAdmin); err != nil {
-			logger.Error("failed to send help message from WS", logger.ErrAttr(err))
+			error_bot.BestEffort("failed to send help message from WS", err, nil)
 		}
 	}
 }
@@ -314,27 +292,24 @@ func (s *MattermostService) handleDirectAddedEvent(ctx context.Context, realmID 
 
 	settings, err := s.repo.GetByRealm(ctx, realmID)
 	if err != nil {
-		logger.Error("failed to get realm settings for direct_added",
-			logger.StringAttr("realm_id", realmID.String()),
-			logger.ErrAttr(err),
-		)
+		error_bot.BestEffort("failed to get realm settings for direct_added", err, map[string]string{
+			"realm_id": realmID.String(),
+		})
 		return
 	}
 
 	user, err := s.resolveOrCreateUser(ctx, settings.RealmID, event.CreatorID, nil)
 	if err != nil {
-		logger.Error("failed to resolve user for direct_added",
-			logger.StringAttr("realm_id", realmID.String()),
-			logger.ErrAttr(err),
-		)
+		error_bot.BestEffort("failed to resolve user for direct_added", err, map[string]string{
+			"realm_id": realmID.String(),
+		})
 		return
 	}
 
 	if err := s.sendGreeting(ctx, settings, user.ID, event.ChannelID); err != nil {
-		logger.Error("failed to send greeting on direct_added",
-			logger.StringAttr("user_id", user.ID.String()),
-			logger.ErrAttr(err),
-		)
+		error_bot.BestEffort("failed to send greeting on direct_added", err, map[string]string{
+			"user_id": user.ID.String(),
+		})
 	}
 }
 

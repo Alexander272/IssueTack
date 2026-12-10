@@ -310,7 +310,7 @@ func (r *EquipmentRepo) GetPendingPeriodicTasks(ctx context.Context, now time.Ti
 	JOIN %s pt ON pt.id = i.template_id AND pt.realm_id = i.realm_id AND pt.enabled = true
 	LEFT JOIN %s eq ON eq.id = i.equipment_id
 	LEFT JOIN %s t ON t.id = i.ticket_id
-	WHERE i.status = 'pending' AND i.scheduled_at <= $1 + make_interval(days => pt.create_ahead_days)
+	WHERE i.status = 'pending' AND i.scheduled_at <= $1::timestamptz + make_interval(days => pt.create_ahead_days)
 	ORDER BY i.scheduled_at ASC LIMIT $2`,
 		Tables.EquipmentPeriodicTaskInstances, Tables.EquipmentTypePeriodicTasks, Tables.Equipment, Tables.Tickets)
 

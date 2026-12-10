@@ -265,10 +265,9 @@ func (s *MattermostService) SaveSettings(ctx context.Context, realmID uuid.UUID,
 	s.StopWSForRealm(realmID)
 
 	if err := s.StartWSForRealm(ctx, realmID); err != nil {
-		logger.Error("failed to start WS after save",
-			logger.StringAttr("realm_id", realmID.String()),
-			logger.ErrAttr(err),
-		)
+		error_bot.BestEffort("failed to start WS after save", err, map[string]string{
+			"realm_id": realmID.String(),
+		})
 	}
 
 	return nil
@@ -476,11 +475,10 @@ func (s *MattermostService) checkIsAdmin(ctx context.Context, realmID uuid.UUID,
 func (s *MattermostService) isRealmSupervisor(ctx context.Context, userID uuid.UUID, realmID uuid.UUID) bool {
 	ok, err := s.access.IsRealmSupervisor(ctx, userID, realmID.String())
 	if err != nil {
-		logger.Error("failed to check realm supervisor",
-			logger.StringAttr("user_id", userID.String()),
-			logger.StringAttr("realm_id", realmID.String()),
-			logger.ErrAttr(err),
-		)
+		error_bot.BestEffort("failed to check realm supervisor", err, map[string]string{
+			"user_id":  userID.String(),
+			"realm_id": realmID.String(),
+		})
 		return false
 	}
 	return ok

@@ -13,7 +13,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mattermost"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
-	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/gin-gonic/gin"
 	"github.com/goccy/go-json"
 	"github.com/mattermost/mattermost/server/public/model"
@@ -227,7 +227,7 @@ func (h *Handler) handleWSEvent(c *gin.Context) {
 
 	token := c.GetHeader("Token")
 	if err := h.checkWebhookToken(c, token, post.ChannelId); err != nil {
-		logger.Error("failed to authorize WS event", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to authorize WS event", err, map[string]string{"channel_id": post.ChannelId})
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
@@ -239,10 +239,9 @@ func (h *Handler) handleWSEvent(c *gin.Context) {
 		FileIDs:   post.FileIds,
 	})
 	if err != nil {
-		logger.Error("failed to handle WS event",
-			logger.StringAttr("user_id", post.UserId),
-			logger.ErrAttr(err),
-		)
+		error_bot.BestEffort("failed to handle WS event", err, map[string]string{
+			"user_id": post.UserId,
+		})
 	}
 
 	c.Status(http.StatusOK)

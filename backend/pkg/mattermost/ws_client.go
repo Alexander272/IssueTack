@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/goccy/go-json"
 	"github.com/gorilla/websocket"
@@ -76,6 +77,10 @@ func (c *WSClient) Run(ctx context.Context, botToken string) {
 
 	backoff := 1 * time.Second
 	maxBackoff := 60 * time.Second
+	// outageNotified — сигнал в error_bot отправляется один раз за простой, а не
+	// на каждую попытку переподключения: сокет ретраится раз в минуту, иначе бот
+	// получал бы сообщение о недоступности Mattermost каждую минуту.
+	outageNotified := false
 
 	for {
 		select {
@@ -85,7 +90,14 @@ func (c *WSClient) Run(ctx context.Context, botToken string) {
 		}
 
 		if err := c.connect(ctx, botToken); err != nil {
-			logger.Error("mattermost WS connect failed, retrying...", logger.ErrAttr(err))
+			if !outageNotified {
+				error_bot.BestEffort("mattermost WS connect failed, retrying", err, map[string]string{
+					"server_url": c.serverURL,
+				})
+				outageNotified = true
+			} else {
+				logger.Error("mattermost WS connect failed, retrying...", logger.ErrAttr(err))
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -98,6 +110,7 @@ func (c *WSClient) Run(ctx context.Context, botToken string) {
 			continue
 		}
 		backoff = 1 * time.Second
+		outageNotified = false
 
 		logger.Info("mattermost WS connected")
 		c.listen(ctx)
@@ -196,7 +209,9 @@ func (c *WSClient) listen(ctx context.Context) {
 			if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
 				logger.Info("mattermost WS closed")
 			} else {
-				logger.Error("mattermost WS read error", logger.ErrAttr(err))
+				error_bot.BestEffort("mattermost WS read error", err, map[string]string{
+					"server_url": c.serverURL,
+				})
 			}
 			return
 		}

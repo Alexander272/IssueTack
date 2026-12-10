@@ -12,6 +12,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
@@ -381,11 +382,10 @@ func (s *EquipmentPeriodicTaskService) ProcessPendingTasks(ctx context.Context) 
 
 	for _, instance := range pending {
 		if err := s.processSingleTask(ctx, instance); err != nil {
-			logger.Error("failed to process equipment periodic task",
-				logger.StringAttr("instance_id", instance.ID.String()),
-				logger.StringAttr("equipment_id", instance.EquipmentID.String()),
-				logger.ErrAttr(err),
-			)
+			error_bot.BestEffort("failed to process equipment periodic task", err, map[string]string{
+				"instance_id":  instance.ID.String(),
+				"equipment_id": instance.EquipmentID.String(),
+			})
 		}
 	}
 

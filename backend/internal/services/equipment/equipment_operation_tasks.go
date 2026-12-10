@@ -9,7 +9,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
-	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
 
@@ -241,7 +240,7 @@ func (s *EquipmentOperationTaskService) ProcessServiceLifeExpiring(ctx context.C
 		op := models.EquipmentOperationServiceLifeExpiring
 		rules, err := s.repo.GetOperationTasks(ctx, item.RealmID, &op)
 		if err != nil {
-			logger.Error("failed to load service life operation tasks", logger.StringAttr("realm_id", item.RealmID.String()), logger.ErrAttr(err))
+			error_bot.BestEffort("failed to load service life operation tasks", err, map[string]string{"realm_id": item.RealmID.String()})
 			rulesByRealm[item.RealmID] = nil
 			continue
 		}
@@ -268,18 +267,17 @@ func (s *EquipmentOperationTaskService) ProcessServiceLifeExpiring(ctx context.C
 			event := fmt.Sprintf("sl_task:%s", rule.ID.String())
 			ok, err := s.repo.CanSendEquipmentReminder(ctx, item.EquipmentID, event, 365*24*time.Hour)
 			if err != nil {
-				logger.Error("failed to check service life task dedup", logger.StringAttr("equipment_id", item.EquipmentID.String()), logger.ErrAttr(err))
+				error_bot.BestEffort("failed to check service life task dedup", err, map[string]string{"equipment_id": item.EquipmentID.String()})
 				continue
 			}
 			if !ok {
 				continue
 			}
 			if err := s.createServiceLifeTicket(ctx, item, rule); err != nil {
-				logger.Error("failed to create service life expiry ticket",
-					logger.StringAttr("equipment_id", item.EquipmentID.String()),
-					logger.StringAttr("rule_id", rule.ID.String()),
-					logger.ErrAttr(err),
-				)
+				error_bot.BestEffort("failed to create service life expiry ticket", err, map[string]string{
+					"equipment_id": item.EquipmentID.String(),
+					"rule_id":      rule.ID.String(),
+				})
 			}
 		}
 	}
@@ -365,7 +363,7 @@ func (s *EquipmentOperationTaskService) ProcessReturnDueExpiring(ctx context.Con
 		op := models.EquipmentOperationReturnDueExpiring
 		rules, err := s.repo.GetOperationTasks(ctx, item.RealmID, &op)
 		if err != nil {
-			logger.Error("failed to load return due operation tasks", logger.StringAttr("realm_id", item.RealmID.String()), logger.ErrAttr(err))
+			error_bot.BestEffort("failed to load return due operation tasks", err, map[string]string{"realm_id": item.RealmID.String()})
 			rulesByRealm[item.RealmID] = nil
 			continue
 		}
@@ -392,18 +390,17 @@ func (s *EquipmentOperationTaskService) ProcessReturnDueExpiring(ctx context.Con
 			event := fmt.Sprintf("rd_task:%s:%s", rule.ID.String(), item.AssignmentID.String())
 			ok, err := s.repo.CanSendEquipmentReminder(ctx, item.EquipmentID, event, 365*24*time.Hour)
 			if err != nil {
-				logger.Error("failed to check return due task dedup", logger.StringAttr("equipment_id", item.EquipmentID.String()), logger.ErrAttr(err))
+				error_bot.BestEffort("failed to check return due task dedup", err, map[string]string{"equipment_id": item.EquipmentID.String()})
 				continue
 			}
 			if !ok {
 				continue
 			}
 			if err := s.createReturnDueTicket(ctx, item, rule); err != nil {
-				logger.Error("failed to create return due expiry ticket",
-					logger.StringAttr("equipment_id", item.EquipmentID.String()),
-					logger.StringAttr("rule_id", rule.ID.String()),
-					logger.ErrAttr(err),
-				)
+				error_bot.BestEffort("failed to create return due expiry ticket", err, map[string]string{
+					"equipment_id": item.EquipmentID.String(),
+					"rule_id":      rule.ID.String(),
+				})
 			}
 		}
 	}

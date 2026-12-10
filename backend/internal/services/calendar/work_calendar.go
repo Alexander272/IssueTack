@@ -98,8 +98,8 @@ func resolveCalendarLocation(calendarTZ, workingHoursTZ string) (*time.Location,
 	}
 	loc, err := time.LoadLocation(tz)
 	if err != nil {
-		logger.Error("calendar: unknown timezone, using server time",
-			logger.StringAttr("timezone", tz), logger.ErrAttr(err))
+		error_bot.BestEffort("calendar: unknown timezone, using server time", err,
+			map[string]string{"timezone": tz})
 		return time.Local, ""
 	}
 	return loc, tz

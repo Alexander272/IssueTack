@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
-	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 )
 
 // workingHours — разобранный интервал рабочего времени периодических рассылок.
@@ -36,25 +36,26 @@ func NewWorkingHours(cfg config.WorkingHoursConfig) *WorkingHours {
 
 	start, err := parseDayTime(cfg.Start)
 	if err != nil {
-		logger.Error("working hours disabled: invalid start", logger.StringAttr("value", cfg.Start), logger.ErrAttr(err))
+		error_bot.BestEffort("working hours disabled: invalid start", err, map[string]string{"value": cfg.Start})
 		return wh
 	}
 	end, err := parseDayTime(cfg.End)
 	if err != nil {
-		logger.Error("working hours disabled: invalid end", logger.StringAttr("value", cfg.End), logger.ErrAttr(err))
+		error_bot.BestEffort("working hours disabled: invalid end", err, map[string]string{"value": cfg.End})
 		return wh
 	}
 	if start >= end {
-		logger.Error("working hours disabled: start must be earlier than end",
-			logger.StringAttr("start", cfg.Start), logger.StringAttr("end", cfg.End))
+		error_bot.BestEffort("working hours disabled: start must be earlier than end",
+			fmt.Errorf("start %s is not earlier than end %s", cfg.Start, cfg.End),
+			map[string]string{"start": cfg.Start, "end": cfg.End})
 		return wh
 	}
 
 	if tz := strings.TrimSpace(cfg.Timezone); tz != "" {
 		loc, err := time.LoadLocation(tz)
 		if err != nil {
-			logger.Error("working hours: unknown timezone, using server time",
-				logger.StringAttr("timezone", tz), logger.ErrAttr(err))
+			error_bot.BestEffort("working hours: unknown timezone, using server time", err,
+				map[string]string{"timezone": tz})
 		} else {
 			wh.loc = loc
 		}
@@ -63,7 +64,8 @@ func NewWorkingHours(cfg config.WorkingHoursConfig) *WorkingHours {
 	for _, name := range cfg.Days {
 		day, ok := parseWeekday(name)
 		if !ok {
-			logger.Error("working hours: unknown day ignored", logger.StringAttr("day", name))
+			error_bot.BestEffort("working hours: unknown day ignored",
+				fmt.Errorf("unknown weekday %q", name), map[string]string{"day": name})
 			continue
 		}
 		wh.days[day] = struct{}{}

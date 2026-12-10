@@ -14,6 +14,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/go-co-op/gocron/v2"
 )
@@ -316,7 +317,7 @@ func (s *SchedulerService) mattermostUsersSyncJob(ctx context.Context) {
 		return
 	}
 	if err := s.mattermostSync.SyncAllActiveRealms(ctx); err != nil {
-		logger.Error("failed to sync mattermost users", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to sync mattermost users", err, nil)
 	}
 }
 
@@ -325,7 +326,7 @@ func (s *SchedulerService) mattermostUsersSyncJob(ctx context.Context) {
 func (s *SchedulerService) autoCloseJob(ctx context.Context, delay time.Duration) {
 	n, err := s.tickets.AutoCloseResolved(ctx, delay)
 	if err != nil {
-		logger.Error("failed to auto-close resolved tickets:", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to auto-close resolved tickets", err, nil)
 		return
 	}
 	if n > 0 {
@@ -342,17 +343,17 @@ func (s *SchedulerService) notifyOverdueJob(ctx context.Context) {
 	}
 	ids, err := s.notifications.GetOverdueTicketIDs(ctx, time.Now())
 	if err != nil {
-		logger.Error("failed to get overdue tickets:", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to get overdue tickets", err, nil)
 		return
 	}
 	for _, id := range ids {
 		ticket, err := s.tickets.GetSummary(ctx, id)
 		if err != nil {
-			logger.Error("failed to load overdue ticket", logger.StringAttr("ticket_id", id.String()), logger.ErrAttr(err))
+			error_bot.BestEffort("failed to load overdue ticket", err, map[string]string{"ticket_id": id.String()})
 			continue
 		}
 		if err := s.notifications.NotifyOverdue(ctx, ticket); err != nil {
-			logger.Error("failed to notify overdue ticket:", logger.StringAttr("ticket_id", id.String()), logger.ErrAttr(err))
+			error_bot.BestEffort("failed to notify overdue ticket", err, map[string]string{"ticket_id": id.String()})
 		}
 	}
 	if len(ids) > 0 {
@@ -370,17 +371,17 @@ func (s *SchedulerService) notifyDeadlineSoonJob(ctx context.Context) {
 	}
 	ids, err := s.notifications.GetUpcomingDeadlineTicketIDs(ctx, time.Now())
 	if err != nil {
-		logger.Error("failed to get upcoming-deadline tickets:", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to get upcoming-deadline tickets", err, nil)
 		return
 	}
 	for _, id := range ids {
 		ticket, err := s.tickets.GetSummary(ctx, id)
 		if err != nil {
-			logger.Error("failed to load upcoming-deadline ticket", logger.StringAttr("ticket_id", id.String()), logger.ErrAttr(err))
+			error_bot.BestEffort("failed to load upcoming-deadline ticket", err, map[string]string{"ticket_id": id.String()})
 			continue
 		}
 		if err := s.notifications.NotifyDeadlineSoon(ctx, ticket); err != nil {
-			logger.Error("failed to notify deadline soon:", logger.StringAttr("ticket_id", id.String()), logger.ErrAttr(err))
+			error_bot.BestEffort("failed to notify deadline soon", err, map[string]string{"ticket_id": id.String()})
 		}
 	}
 	if len(ids) > 0 {
@@ -398,7 +399,7 @@ func (s *SchedulerService) favoriteCleanupJob(ctx context.Context) {
 	}
 	n, err := s.favorites.CleanupTemporary(ctx)
 	if err != nil {
-		logger.Error("failed to cleanup temporary favorites:", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to cleanup temporary favorites", err, nil)
 		return
 	}
 	if n > 0 {
@@ -421,17 +422,17 @@ func (s *SchedulerService) notifyHighPriorityJob(ctx context.Context, interval, 
 	}
 	ids, err := s.notifications.GetActiveByPriorityGlobal(ctx, models.PriorityHigh, before)
 	if err != nil {
-		logger.Error("failed to get high-priority tickets:", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to get high-priority tickets", err, nil)
 		return
 	}
 	for _, id := range ids {
 		ticket, err := s.tickets.GetSummary(ctx, id)
 		if err != nil {
-			logger.Error("failed to load high-priority ticket", logger.StringAttr("ticket_id", id.String()), logger.ErrAttr(err))
+			error_bot.BestEffort("failed to load high-priority ticket", err, map[string]string{"ticket_id": id.String()})
 			continue
 		}
 		if err := s.notifications.NotifyReminderHigh(ctx, ticket, interval); err != nil {
-			logger.Error("failed to notify reminder high:", logger.StringAttr("ticket_id", id.String()), logger.ErrAttr(err))
+			error_bot.BestEffort("failed to notify reminder high", err, map[string]string{"ticket_id": id.String()})
 		}
 	}
 	if len(ids) > 0 {
@@ -446,17 +447,17 @@ func (s *SchedulerService) notifyUrgentPriorityJob(ctx context.Context, interval
 	}
 	ids, err := s.notifications.GetActiveByPriorityGlobal(ctx, models.PriorityUrgent, before)
 	if err != nil {
-		logger.Error("failed to get critical-priority tickets:", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to get critical-priority tickets", err, nil)
 		return
 	}
 	for _, id := range ids {
 		ticket, err := s.tickets.GetSummary(ctx, id)
 		if err != nil {
-			logger.Error("failed to load critical-priority ticket", logger.StringAttr("ticket_id", id.String()), logger.ErrAttr(err))
+			error_bot.BestEffort("failed to load critical-priority ticket", err, map[string]string{"ticket_id": id.String()})
 			continue
 		}
 		if err := s.notifications.NotifyReminderUrgent(ctx, ticket, interval); err != nil {
-			logger.Error("failed to notify reminder critical:", logger.StringAttr("ticket_id", id.String()), logger.ErrAttr(err))
+			error_bot.BestEffort("failed to notify reminder critical", err, map[string]string{"ticket_id": id.String()})
 		}
 	}
 	if len(ids) > 0 {
@@ -473,14 +474,14 @@ func (s *SchedulerService) equipmentReturnJob(ctx context.Context, notifyBefore 
 	now := time.Now()
 	sent, err := s.equipmentReturn.NotifyDueReturns(ctx, now)
 	if err != nil {
-		logger.Error("failed to notify equipment return due:", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to notify equipment return due", err, nil)
 	} else if sent > 0 {
 		logger.Info(fmt.Sprintf("Sent %d equipment return reminders", sent))
 	}
 
 	if s.equipmentOperationTasks != nil {
 		if err := s.equipmentOperationTasks.ProcessReturnDueExpiring(ctx, now, notifyBefore); err != nil {
-			logger.Error("failed to process equipment return due operation tasks:", logger.ErrAttr(err))
+			error_bot.BestEffort("failed to process equipment return due operation tasks", err, nil)
 		}
 	}
 }
@@ -490,7 +491,7 @@ func (s *SchedulerService) equipmentReturnJob(ctx context.Context, notifyBefore 
 // следующий старт планируется автоматически.
 func (s *SchedulerService) equipmentPeriodicTasksJob(ctx context.Context) {
 	if err := s.equipmentPeriodicTasks.ProcessPendingTasks(ctx); err != nil {
-		logger.Error("failed to process equipment periodic tasks:", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to process equipment periodic tasks", err, nil)
 		return
 	}
 }
@@ -506,7 +507,7 @@ func (s *SchedulerService) equipmentServiceLifeJob(ctx context.Context, notifyBe
 	if s.equipmentServiceLife != nil {
 		sent, err := s.equipmentServiceLife.NotifyExpiring(ctx, time.Now(), notifyBefore)
 		if err != nil {
-			logger.Error("failed to notify equipment service life expiring:", logger.ErrAttr(err))
+			error_bot.BestEffort("failed to notify equipment service life expiring", err, nil)
 		} else if sent > 0 {
 			logger.Info(fmt.Sprintf("Sent %d equipment service life reminders", sent))
 		}
@@ -514,7 +515,7 @@ func (s *SchedulerService) equipmentServiceLifeJob(ctx context.Context, notifyBe
 
 	if s.equipmentOperationTasks != nil {
 		if err := s.equipmentOperationTasks.ProcessServiceLifeExpiring(ctx, time.Now(), notifyBefore); err != nil {
-			logger.Error("failed to process equipment service life operation tasks:", logger.ErrAttr(err))
+			error_bot.BestEffort("failed to process equipment service life operation tasks", err, nil)
 		}
 	}
 }
@@ -527,6 +528,6 @@ func (s *SchedulerService) calendarSyncJob(ctx context.Context) {
 	}
 	now := time.Now()
 	if err := s.calendar.Sync(ctx, now.Year(), now.Year()+1); err != nil {
-		logger.Error("failed to sync production calendar:", logger.ErrAttr(err))
+		error_bot.BestEffort("failed to sync production calendar", err, nil)
 	}
 }
