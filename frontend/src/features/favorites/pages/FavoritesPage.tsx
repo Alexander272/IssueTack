@@ -10,13 +10,17 @@ import { useAppSelector } from '@/hooks/redux'
 import { clampHiddenFields } from '@/features/tasks/utils/clampFilters'
 import { getHasNoGroups } from '@/features/user/userSlice'
 import { TaskFilters } from '@/features/tasks/components/filters'
-import { TaskListView, useTaskTableSettings } from '@/features/tasks/components/Table'
-import { clampSort } from '@/features/tasks/components/Table/sort'
+import { TaskListView, useTabbedSort, useTaskTableSettings } from '@/features/tasks/components/Table'
 
 type FavoriteTab = 'temporary' | 'permanent'
 
+// Сортировка у вкладок своя: закреплённые и избранные не задают порядок друг другу.
+const DEFAULT_SORTS: Record<FavoriteTab, string> = {
+	temporary: 'dueDate_asc',
+	permanent: 'dueDate_asc',
+}
+
 const DEFAULT_FILTERS: FilterValues = {
-	sort: 'dueDate_asc',
 	search: '',
 	groupBy: 'site',
 	groupEnabled: true,
@@ -35,6 +39,7 @@ export const FavoritesPage = () => {
 	const hasNoGroups = useAppSelector(getHasNoGroups)
 
 	const STORAGE_KEY = '@issueTrack/favoritesFilters'
+	const SORTS_KEY = '@issueTrack/favoritesSorts'
 
 	// clampStatuses — фильтр по статусам должен уметься во вкладку: сохранённые
 	// в localStorage статусы сверх допустимых выкидываем, иначе висящий чип
@@ -60,8 +65,11 @@ export const FavoritesPage = () => {
 		try {
 			const saved = localStorage.getItem(STORAGE_KEY)
 			if (saved) {
-				const parsed = { ...DEFAULT_FILTERS, ...JSON.parse(saved) } as FilterValues
-				return clampFilters(clampStatuses({ ...parsed, sort: clampSort(parsed.sort) }, false))
+				const parsed = { ...DEFAULT_FILTERS, ...JSON.parse(saved) } as FilterValues & { sort?: unknown }
+				// Сортировка переехала в отдельный ключ по вкладкам (useTabbedSort);
+				// старый sort в фильтрах больше не нужен.
+				delete parsed.sort
+				return clampFilters(clampStatuses(parsed, false))
 			}
 		} catch {
 			/* ignore */
@@ -72,6 +80,10 @@ export const FavoritesPage = () => {
 	const [filters, setFilters] = useState<FilterValues>(loadFilters)
 	const [page, setPage] = useState(0)
 	const [tab, setTab] = useState<FavoriteTab>('temporary')
+	const { sort, setSort, resetSort } = useTabbedSort(tab, SORTS_KEY, DEFAULT_SORTS, {
+		storageKey: STORAGE_KEY,
+		tab: 'temporary',
+	})
 	// Настройки таблицы общие с «Заявками» (один ключ localStorage) и не сбрасываются
 	// вместе с фильтрами.
 	const tableSettings = useTaskTableSettings()
@@ -102,7 +114,7 @@ export const FavoritesPage = () => {
 			dueDateFrom: effectiveFilters.dueDateFrom || undefined,
 			dueDateTo: effectiveFilters.dueDateTo || undefined,
 			search: effectiveFilters.search || undefined,
-			sort: effectiveFilters.sort,
+			sort,
 			favoritesType: tab,
 			// archived для избранного — только триггер пагинации (бэкенд statusMode
 			// при FavoritesByUser не применяет, статусы не режутся по вкладке).
@@ -110,7 +122,7 @@ export const FavoritesPage = () => {
 			limit: isArchive ? TASKS_PAGE_SIZE : undefined,
 			offset: isArchive ? page * TASKS_PAGE_SIZE : undefined,
 		}),
-		[effectiveFilters, tab, page, isArchive],
+		[effectiveFilters, tab, page, isArchive, sort],
 	)
 
 	const handleFilterChange = useCallback((patch: Partial<FilterValues>) => {
@@ -121,8 +133,18 @@ export const FavoritesPage = () => {
 	const handleReset = useCallback(() => {
 		setFilters(DEFAULT_FILTERS)
 		setPage(0)
+		resetSort()
 		localStorage.removeItem(STORAGE_KEY)
-	}, [STORAGE_KEY])
+	}, [STORAGE_KEY, resetSort])
+
+	// Смена сортировки меняет порядок строк — архивную пагинацию возвращаем на первую.
+	const handleSortChange = useCallback(
+		(value: string) => {
+			setSort(value)
+			setPage(0)
+		},
+		[setSort],
+	)
 
 	const handlePageChange = useCallback((p: number) => setPage(p - 1), [])
 
@@ -170,8 +192,8 @@ export const FavoritesPage = () => {
 				isArchive={isArchive}
 				groupBy={effectiveFilters.groupBy as GroupByField}
 				groupEnabled={!isArchive && effectiveFilters.groupEnabled}
-				sort={effectiveFilters.sort}
-				onSortChange={sort => handleFilterChange({ sort })}
+				sort={sort}
+				onSortChange={handleSortChange}
 				page={page}
 				onPageChange={handlePageChange}
 				settings={tableSettings.settings}

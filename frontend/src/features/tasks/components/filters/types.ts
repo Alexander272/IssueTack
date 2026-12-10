@@ -12,7 +12,6 @@ export interface FilterOption {
 }
 
 export interface FilterValues {
-	sort: string
 	search: string
 	groupBy: GroupByField
 	groupEnabled: boolean

@@ -1,4 +1,5 @@
 export { TaskTable } from './TaskTable'
 export { TaskListView } from './TaskListView'
 export { useTaskTableSettings } from './tableSettings'
+export { useTabbedSort } from './useTabbedSort'
 export type { TaskTableSettings, TaskTableSettingsState } from './tableSettings'

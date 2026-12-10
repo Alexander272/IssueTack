@@ -13,8 +13,7 @@ import { useCan } from '@/features/access/utils/can'
 import { clampHiddenFields } from '../utils/clampFilters'
 import { getHasNoGroups, getIsManager } from '@/features/user/userSlice'
 import { TaskFilters } from '../components/filters'
-import { TaskListView, useTaskTableSettings } from '../components/Table'
-import { clampSort } from '../components/Table/sort'
+import { TaskListView, useTabbedSort, useTaskTableSettings } from '../components/Table'
 import { TaskCreateModal } from '../components/TaskCreateModal'
 
 type Mode = 'created' | 'created_or_owned' | 'assigned'
@@ -24,8 +23,14 @@ type Props = {
 	mode?: Mode
 }
 
+// Сортировка у вкладок разная: на «Активных» по сроку (колонка есть), в «Архиве» —
+// по дате закрытия, потому что срок там не показывается и задавать им порядок странно.
+const DEFAULT_SORTS: Record<Tab, string> = {
+	active: 'dueDate_asc',
+	archive: 'closedAt_desc',
+}
+
 const DEFAULT_FILTERS: FilterValues = {
-	sort: 'dueDate_asc',
 	search: '',
 	groupBy: 'site',
 	groupEnabled: true,
@@ -96,6 +101,7 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 			: PAGE_DESC[mode]
 
 	const STORAGE_KEY = `@issueTrack/taskFilters_${mode}`
+	const SORTS_KEY = `@issueTrack/taskSorts_${mode}`
 
 	// clampStatuses — фильтр по статусам должен уметься во вкладку: сохранённые
 	// в localStorage статусы, которых на текущей вкладке уже нет (например «Решены»
@@ -120,8 +126,11 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 		try {
 			const saved = localStorage.getItem(STORAGE_KEY)
 			if (saved) {
-				const parsed = { ...DEFAULT_FILTERS, ...JSON.parse(saved) } as FilterValues
-				return clampFilters(clampStatuses({ ...parsed, sort: clampSort(parsed.sort) }, false))
+				const parsed = { ...DEFAULT_FILTERS, ...JSON.parse(saved) } as FilterValues & { sort?: unknown }
+				// Сортировка переехала в отдельный ключ по вкладкам (useTabbedSort);
+				// старый sort в фильтрах больше не нужен.
+				delete parsed.sort
+				return clampFilters(clampStatuses(parsed, false))
 			}
 		} catch {
 			/* ignore */
@@ -136,6 +145,12 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 	const [createOpen, setCreateOpen] = useState(false)
 	const [page, setPage] = useState(0)
 	const [tab, setTab] = useState<Tab>('active')
+	// Сортировка живёт отдельно от фильтров и запоминается по вкладкам: порядок
+	// «Активных» не должен задавать список «Архива» (у них разные колонки).
+	const { sort, setSort, resetSort } = useTabbedSort(tab, SORTS_KEY, DEFAULT_SORTS, {
+		storageKey: STORAGE_KEY,
+		tab: 'active',
+	})
 	// Настройки таблицы (колонки/ширины/описание) живут отдельно от фильтров,
 	// поэтому «Сбросить фильтры» их не сбрасывает.
 	const tableSettings = useTaskTableSettings()
@@ -194,7 +209,7 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 			dueDateTo: effectiveFilters.dueDateTo || undefined,
 			equipmentId: effectiveFilters.equipmentId || undefined,
 			search: debouncedSearch || undefined,
-			sort: effectiveFilters.sort,
+			sort,
 			mode: listMode,
 			archived: isArchive || undefined,
 			// Дубли всегда закрыты, поэтому фильтр имеет смысл только в архиве.
@@ -207,7 +222,7 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 			limit: isArchive ? TASKS_PAGE_SIZE : undefined,
 			offset: isArchive ? page * TASKS_PAGE_SIZE : undefined,
 		}),
-		[effectiveFilters, listMode, page, isArchive, numberFilter, debouncedSearch, urlEquipmentId],
+		[effectiveFilters, listMode, page, isArchive, numberFilter, debouncedSearch, urlEquipmentId, sort],
 	)
 
 	// Название единицы для чипа фильтра: едет в ссылке, чтобы не тянуть запрос.
@@ -236,9 +251,21 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 	const handleReset = useCallback(() => {
 		setFilters(DEFAULT_FILTERS)
 		setPage(0)
+		resetSort()
 		localStorage.removeItem(STORAGE_KEY)
 		dropEquipmentParam()
-	}, [STORAGE_KEY, dropEquipmentParam])
+	}, [STORAGE_KEY, dropEquipmentParam, resetSort])
+
+	// Смена сортировки меняет порядок строк, поэтому архивную пагинацию
+	// возвращаем на первую страницу — иначе пользователь остаётся на «странице 3»
+	// уже другого списка.
+	const handleSortChange = useCallback(
+		(value: string) => {
+			setSort(value)
+			setPage(0)
+		},
+		[setSort],
+	)
 
 	const handlePageChange = useCallback((p: number) => setPage(p - 1), [])
 
@@ -319,8 +346,8 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 				isArchive={isArchive}
 				groupBy={effectiveFilters.groupBy}
 				groupEnabled={!isArchive && effectiveFilters.groupEnabled}
-				sort={effectiveFilters.sort}
-				onSortChange={sort => handleFilterChange({ sort })}
+				sort={sort}
+				onSortChange={handleSortChange}
 				page={page}
 				onPageChange={handlePageChange}
 				settings={tableSettings.settings}
