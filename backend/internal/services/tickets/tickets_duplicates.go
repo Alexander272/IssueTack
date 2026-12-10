@@ -49,7 +49,7 @@ func duplicateUserLabel(user *models.UserShort) string {
 	if user == nil || user.ID == uuid.Nil {
 		return ""
 	}
-	name := strings.TrimSpace(user.LastName + " " + user.FirstName)
+	name := models.PersonName(user.LastName, user.FirstName)
 	if name == "" {
 		name = strings.TrimSpace(user.Username)
 	}

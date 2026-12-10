@@ -2,6 +2,7 @@ package authz
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
@@ -35,6 +36,34 @@ func TestPermissionService_GetAll_RepoError(t *testing.T) {
 
 	got, err := svc.GetAll(context.Background())
 	assert.Error(t, err)
+	assert.Nil(t, got)
+}
+
+func TestPermissionService_LoadPolicy(t *testing.T) {
+	mockRepo := new(mocks.MockPermissionsRepo)
+	svc := &PermissionService{repo: mockRepo}
+
+	expected := []*models.Permission{
+		{Role: "admin", Realm: "default", Object: "ticket", Action: "read"},
+	}
+	mockRepo.On("LoadPolicy", mock.Anything).Return(expected, nil)
+
+	got, err := svc.LoadPolicy(context.Background())
+	assert.NoError(t, err)
+	assert.Equal(t, expected, got)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestPermissionService_LoadPolicy_RepoError(t *testing.T) {
+	mockRepo := new(mocks.MockPermissionsRepo)
+	svc := &PermissionService{repo: mockRepo}
+
+	mockRepo.On("LoadPolicy", mock.Anything).Return([]*models.Permission(nil), assert.AnError)
+
+	got, err := svc.LoadPolicy(context.Background())
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to load policy")
+	assert.True(t, errors.Is(err, assert.AnError), "ошибка репозитория обёрнута слоистой обёрткой, errors.Is должен её видеть")
 	assert.Nil(t, got)
 }
 

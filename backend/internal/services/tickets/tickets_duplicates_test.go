@@ -724,3 +724,25 @@ func TestTicketService_writeDuplicateLogs_HumanizesTicketIDs(t *testing.T) {
 	repo.AssertExpectations(t)
 	logs.AssertExpectations(t)
 }
+
+// TestDuplicateUserLabel фиксирует подпись в карточке дубля: без скобок,
+// с fallback на тримленный username и отсечением nil/нулевого id.
+func TestDuplicateUserLabel(t *testing.T) {
+	id := uuid.New()
+	for _, tt := range []struct {
+		name string
+		user *models.UserShort
+		want string
+	}{
+		{name: "nil", user: nil, want: ""},
+		{name: "нулевой id", user: &models.UserShort{}, want: ""},
+		{name: "полные данные", user: &models.UserShort{ID: id, LastName: "Иванов", FirstName: "Иван", Username: "iivanov"}, want: "Иванов Иван"},
+		{name: "только логин с пробелами", user: &models.UserShort{ID: id, Username: " iivanov "}, want: "iivanov"},
+		{name: "всё пусто, id задан", user: &models.UserShort{ID: id}, want: ""},
+		{name: "пробелы по краям ФИО", user: &models.UserShort{ID: id, LastName: " Иванов ", FirstName: " Иван "}, want: "Иванов   Иван"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, duplicateUserLabel(tt.user))
+		})
+	}
+}

@@ -483,6 +483,15 @@ func TestCustomerLabel(t *testing.T) {
 			want: "Петрова (client)"},
 		{name: "только логин", user: &models.UserData{Username: "client"}, want: "client"},
 		{name: "без логина", user: &models.UserData{LastName: "Петрова"}, want: "Петрова"},
+		{name: "ФИО равно логину", user: &models.UserData{LastName: "Иванов", FirstName: "Иван", Username: "Иванов Иван"},
+			want: "Иванов Иван"},
+		{name: "ФИО равно логину в другом регистре", user: &models.UserData{LastName: "Иванов", FirstName: "Иван", Username: "иванов иван"},
+			want: "Иванов Иван (иванов иван)"},
+		{name: "пусто", user: &models.UserData{}, want: ""},
+		{name: "пробелы по краям", user: &models.UserData{LastName: " Иванов ", FirstName: " Иван ", Username: "iivanov"},
+			want: "Иванов   Иван (iivanov)"},
+		{name: "логин с пробелами не тримится", user: &models.UserData{LastName: "Иванов", FirstName: "Иван", Username: " iivanov "},
+			want: "Иванов Иван ( iivanov )"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, customerLabel(tt.user))

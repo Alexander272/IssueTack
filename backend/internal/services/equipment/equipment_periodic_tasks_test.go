@@ -10,6 +10,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -830,4 +831,59 @@ func TestEquipmentPeriodicTaskService_OnTicketCompleted_Idempotent(t *testing.T)
 	repo.nextSetCalled = false
 	require.NoError(t, svc.OnTicketCompleted(ctx, uuid.New(), time.Now().UTC()))
 	assert.False(t, repo.nextSetCalled)
+}
+
+// TestEquipmentPeriodicTaskService_AuthorName фиксирует подпись автора
+// периодической задачи: «Фамилия Имя (username)», без скобок при пустом логине.
+// Пустое ФИО с логином сейчас даёт " (username)" — ведущий пробел подозрителен,
+// но поведение сохраняется до отдельного решения (см. TODO.md).
+func TestEquipmentPeriodicTaskService_AuthorName(t *testing.T) {
+	userID := uuid.New()
+
+	newSvc := func(mockUsers *mocks.MockUserService) *EquipmentPeriodicTaskService {
+		return NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{Users: mockUsers})
+	}
+
+	t.Run("полные данные", func(t *testing.T) {
+		mockUsers := new(mocks.MockUserService)
+		mockUsers.On("GetByID", mock.Anything, userID).
+			Return(&models.UserData{ID: userID, LastName: "Иванов", FirstName: "Иван", Username: "iivanov"}, nil).Once()
+		assert.Equal(t, "Иванов Иван (iivanov)", newSvc(mockUsers).authorName(context.Background(), userID))
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("без логина", func(t *testing.T) {
+		mockUsers := new(mocks.MockUserService)
+		mockUsers.On("GetByID", mock.Anything, userID).
+			Return(&models.UserData{ID: userID, LastName: "Иванов", FirstName: "Иван"}, nil).Once()
+		assert.Equal(t, "Иванов Иван", newSvc(mockUsers).authorName(context.Background(), userID))
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("только логин — ведущий пробел", func(t *testing.T) {
+		mockUsers := new(mocks.MockUserService)
+		mockUsers.On("GetByID", mock.Anything, userID).
+			Return(&models.UserData{ID: userID, Username: "iivanov"}, nil).Once()
+		assert.Equal(t, " (iivanov)", newSvc(mockUsers).authorName(context.Background(), userID))
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("ошибка загрузки", func(t *testing.T) {
+		mockUsers := new(mocks.MockUserService)
+		mockUsers.On("GetByID", mock.Anything, userID).Return(nil, models.ErrNotFound).Once()
+		assert.Equal(t, "", newSvc(mockUsers).authorName(context.Background(), userID))
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("пользователь не найден", func(t *testing.T) {
+		mockUsers := new(mocks.MockUserService)
+		mockUsers.On("GetByID", mock.Anything, userID).Return(nil, nil).Once()
+		assert.Equal(t, "", newSvc(mockUsers).authorName(context.Background(), userID))
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("сервис пользователей не задан", func(t *testing.T) {
+		svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{})
+		assert.Equal(t, "", svc.authorName(context.Background(), userID))
+	})
 }

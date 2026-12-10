@@ -7,7 +7,6 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
-	"strings"
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
@@ -574,7 +573,7 @@ func (s *EquipmentPeriodicTaskService) authorName(ctx context.Context, userID uu
 	if err != nil || user == nil {
 		return ""
 	}
-	name := strings.TrimSpace(user.LastName + " " + user.FirstName)
+	name := models.PersonName(user.LastName, user.FirstName)
 	if user.Username != "" {
 		name = fmt.Sprintf("%s (%s)", name, user.Username)
 	}

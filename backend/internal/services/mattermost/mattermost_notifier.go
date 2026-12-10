@@ -312,11 +312,11 @@ func (n *mattermostNotifier) resolveUserName(ctx context.Context, id uuid.UUID) 
 	if err != nil || u == nil {
 		return ""
 	}
-	name := strings.TrimSpace(u.LastName + " " + u.FirstName)
-	if name == "" {
-		return u.Username
-	}
-	return name
+	return models.UserShortLabel(&models.UserShort{
+		LastName:  u.LastName,
+		FirstName: u.FirstName,
+		Username:  u.Username,
+	})
 }
 
 // reassignedFromMeText возвращает персональное уведомление для получателя,

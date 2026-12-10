@@ -29,7 +29,7 @@ const dialogCustomersWarnThreshold = 300
 // customerLabel собирает подпись заказчика для селекта в том же виде, что и веб-форма
 // («Фамилия Имя (username)»), но без пустых скобок, если ФИО или username отсутствуют.
 func customerLabel(u *models.UserData) string {
-	name := strings.TrimSpace(u.LastName + " " + u.FirstName)
+	name := models.PersonName(u.LastName, u.FirstName)
 	switch {
 	case name == "":
 		return u.Username

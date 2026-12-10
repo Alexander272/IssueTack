@@ -66,12 +66,19 @@ func ActorID(a *Actor) *uuid.UUID {
 	return &id
 }
 
+// PersonName собирает «Фамилия Имя» и убирает пробелы только по краям:
+// внутренние пробелы не схлопываются. Единая формула для всех подписей
+// пользователя (журнал, уведомления, плагин, оборудование).
+func PersonName(lastName, firstName string) string {
+	return strings.TrimSpace(lastName + " " + firstName)
+}
+
 // UserShortLabel собирает «Фамилия Имя» пользователя; без ФИО — username.
 func UserShortLabel(u *UserShort) string {
 	if u == nil {
 		return ""
 	}
-	name := strings.TrimSpace(u.LastName + " " + u.FirstName)
+	name := PersonName(u.LastName, u.FirstName)
 	if name == "" {
 		return u.Username
 	}

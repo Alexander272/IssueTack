@@ -14,7 +14,7 @@ import (
 // формат, что в веб-форме выбора заказчика (см. customerLabel), но без пустых скобок.
 // При неполных данных — то, что есть; при полностью пустых (запись удалена) — сырой id.
 func logPersonName(firstName, lastName, username string, id uuid.UUID) string {
-	name := strings.TrimSpace(lastName + " " + firstName)
+	name := models.PersonName(lastName, firstName)
 	switch {
 	case name == "" && username == "":
 		return id.String()

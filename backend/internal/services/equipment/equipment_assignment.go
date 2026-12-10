@@ -582,7 +582,7 @@ func sameHolder(open *models.EquipmentAssignment, dto *models.AssignEquipmentDTO
 	if open == nil {
 		return false
 	}
-	return sameUUID(open.UserID, dto.UserID) && sameString(open.HolderName, dto.HolderName)
+	return models.SamePtr(open.UserID, dto.UserID) && models.SamePtr(open.HolderName, dto.HolderName)
 }
 
 // conflictsWith сообщает, что единица закреплена за другим держателем: только чужая
@@ -612,20 +612,6 @@ func hasText(s *string) bool {
 // «стереть место»): пустое поле означает отказ от изменения, а не сброс.
 func placeAbsent(siteID, locationID *uuid.UUID) bool {
 	return siteID == nil && locationID == nil
-}
-
-func sameUUID(a, b *uuid.UUID) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return *a == *b
-}
-
-func sameString(a, b *string) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return *a == *b
 }
 
 // assignmentJSON сериализует держателя/локацию для old/new_value события. Кроме
@@ -707,5 +693,5 @@ func equipmentCreatedJSON(eq *models.Equipment) []byte {
 // такие правки попадают в журнал как перемещение. Форма редактирования присылает
 // все поля целиком, поэтому сравнивать нужно со состоянием до правки.
 func equipmentRelocated(previous, updated *models.Equipment) bool {
-	return !sameUUID(previous.SiteID, updated.SiteID) || !sameUUID(previous.LocationID, updated.LocationID)
+	return !models.SamePtr(previous.SiteID, updated.SiteID) || !models.SamePtr(previous.LocationID, updated.LocationID)
 }

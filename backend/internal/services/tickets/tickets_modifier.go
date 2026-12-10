@@ -64,13 +64,6 @@ func modifierID(t *models.Ticket) *uuid.UUID {
 	return &id
 }
 
-func sameModifierID(a, b *uuid.UUID) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return *a == *b
-}
-
 // findModifierByKeywords — общая точка подбора для создания заявки и для
 // предпросмотра в форме. Ошибка справочника не блокирует операцию: автоподбор
 // это удобство, а не обязательное поле, поэтому здесь только Warn-лог.
@@ -213,7 +206,7 @@ func (s *TicketService) prepareUpdateModifier(ctx context.Context, in *updateMod
 		(dto.AssigneeID == nil || *dto.AssigneeID == in.ActorID)
 	result.MayOverride = supervisor || isManager || executorCreator
 
-	result.Changed = !sameModifierID(oldID, newID)
+	result.Changed = !models.SamePtr(oldID, newID)
 	if !result.Changed {
 		return result, nil
 	}

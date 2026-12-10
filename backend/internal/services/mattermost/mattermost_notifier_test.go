@@ -852,3 +852,52 @@ func TestMattermostNotifier_SendsCommentedDM_WithAuthorAndText(t *testing.T) {
 		})
 	}
 }
+
+// TestMattermostNotifier_ResolveUserName фиксирует подпись исполнителя в DM:
+// формат «Фамилия Имя» без скобок, fallback на username, пустая строка при
+// ошибке/nil/отсутствии сервиса пользователей. В UserShort копируются только
+// имя, фамилия и логин.
+func TestMattermostNotifier_ResolveUserName(t *testing.T) {
+	userID := uuid.New()
+
+	t.Run("полные данные", func(t *testing.T) {
+		_, mockUsers, _, svc := mattermostNotifierServiceFixtures()
+		mockUsers.On("GetByID", mock.Anything, userID).
+			Return(&models.UserData{ID: userID, LastName: "Иванов", FirstName: "Иван", Username: "iivanov"}, nil).Once()
+		assert.Equal(t, "Иванов Иван", svc.resolveUserName(context.Background(), userID))
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("только логин", func(t *testing.T) {
+		_, mockUsers, _, svc := mattermostNotifierServiceFixtures()
+		mockUsers.On("GetByID", mock.Anything, userID).
+			Return(&models.UserData{ID: userID, Username: "iivanov"}, nil).Once()
+		assert.Equal(t, "iivanov", svc.resolveUserName(context.Background(), userID))
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("ошибка загрузки", func(t *testing.T) {
+		_, mockUsers, _, svc := mattermostNotifierServiceFixtures()
+		mockUsers.On("GetByID", mock.Anything, userID).Return(nil, models.ErrNotFound).Once()
+		assert.Equal(t, "", svc.resolveUserName(context.Background(), userID))
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("пользователь не найден", func(t *testing.T) {
+		_, mockUsers, _, svc := mattermostNotifierServiceFixtures()
+		mockUsers.On("GetByID", mock.Anything, userID).Return(nil, nil).Once()
+		assert.Equal(t, "", svc.resolveUserName(context.Background(), userID))
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("нулевой id — без запроса", func(t *testing.T) {
+		_, mockUsers, _, svc := mattermostNotifierServiceFixtures()
+		assert.Equal(t, "", svc.resolveUserName(context.Background(), uuid.Nil))
+		mockUsers.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
+	})
+
+	t.Run("сервис пользователей не задан", func(t *testing.T) {
+		svc := NewMattermostNotifier(nil, nil, nil, nil, "")
+		assert.Equal(t, "", svc.resolveUserName(context.Background(), userID))
+	})
+}
