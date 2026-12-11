@@ -132,24 +132,28 @@ func (s *NotificationService) NotifyOverdueBatch(ctx context.Context, tickets []
 		if ticket == nil {
 			continue
 		}
+		var recipients []uuid.UUID
 		ok, err := s.repo.CanSendReminder(ctx, ticket.ID, models.EventOverdue, reminderDedupInterval(interval))
 		if err != nil {
 			rememberErr(fmt.Errorf("failed to check overdue reminder: %w", err))
-			continue
-		}
-		if !ok {
-			continue
-		}
-		recipients, err := s.overdueRecipientsForTicket(ctx, ticket)
-		if err != nil {
-			rememberErr(err)
-			continue
+		} else if ok {
+			recipients, err = s.overdueRecipientsForTicket(ctx, ticket)
+			if err != nil {
+				rememberErr(err)
+				recipients = nil
+			}
 		}
 		for _, userID := range recipients {
 			if _, seen := perUser[userID]; !seen {
 				userOrder = append(userOrder, userID)
 			}
 			perUser[userID] = append(perUser[userID], ticket)
+		}
+		// Эскалация менеджеру — аддитивная ветка: повторы исполнителю при этом
+		// не останавливаются. Если менеджер уже получает этот тикет обычным
+		// флоу в этом тике — эскалация не дублирует DM.
+		if err := s.escalateOverdueToManager(ctx, ticket, rule, title, recipients); err != nil {
+			rememberErr(err)
 		}
 	}
 
@@ -168,6 +172,58 @@ func (s *NotificationService) NotifyOverdueBatch(ctx context.Context, tickets []
 		}
 	}
 	return firstErr
+}
+
+// overdueAgeDays — полных дней просрочки тикета (0 без срока или в будущем).
+func overdueAgeDays(ticket *models.Ticket) int {
+	if ticket == nil || ticket.DueDate == nil {
+		return 0
+	}
+	d := time.Since(*ticket.DueDate)
+	if d < 0 {
+		return 0
+	}
+	return int(d / (24 * time.Hour))
+}
+
+// escalateOverdueToManager — эскалация менеджеру: после порога просрочки
+// (rule.EscalationAfterDays) каждые rule.EscalationDays дней. Получает только
+// менеджер, сам включивший событие overdue (opt-in по категории/группе
+// тикета); менеджер-исполнитель пропускается — он адресат обычных повторов,
+// а уже получающий тикет обычным флоу в этом тике (alreadyRecipients) — тоже:
+// эскалация не дублирует DM. Дедуп — отдельный ключ overdue_escalation,
+// слот занимается только после проверки opt-in.
+func (s *NotificationService) escalateOverdueToManager(ctx context.Context, ticket *models.Ticket, rule *models.OverdueReminderRule, title string, alreadyRecipients []uuid.UUID) error {
+	if rule == nil || rule.EscalationDays <= 0 || ticket.Manager == nil {
+		return nil
+	}
+	if ticket.Assignee != nil && ticket.Assignee.ID == ticket.Manager.ID {
+		return nil
+	}
+	for _, userID := range alreadyRecipients {
+		if userID == ticket.Manager.ID {
+			return nil
+		}
+	}
+	if overdueAgeDays(ticket) <= rule.EscalationAfterDays {
+		return nil
+	}
+	recipients, err := s.collectOverdueRecipients(ctx, ticket, models.EventOverdue)
+	if err != nil {
+		return err
+	}
+	if _, ok := recipients[ticket.Manager.ID]; !ok {
+		return nil
+	}
+	ok, err := s.repo.CanSendReminder(ctx, ticket.ID, models.EventOverdueEscalation,
+		reminderDedupInterval(time.Duration(rule.EscalationDays)*24*time.Hour))
+	if err != nil {
+		return fmt.Errorf("failed to check overdue escalation: %w", err)
+	}
+	if !ok {
+		return nil
+	}
+	return s.sendOverdueIndividual(ctx, ticket.Manager.ID, ticket, title)
 }
 
 // sendOverdueIndividual шлёт персональный DM о просрочке одному получателю

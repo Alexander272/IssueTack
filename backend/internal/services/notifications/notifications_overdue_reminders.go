@@ -14,13 +14,16 @@ import (
 
 // defaultOverdueRule собирает правило просрочки приоритета из дефолтов лестницы.
 func defaultOverdueRule(realmID uuid.UUID, priority models.Priority) *models.OverdueReminderRule {
-	interval := models.DefaultOverdueReminderDefaults().Interval(priority)
+	defaults := models.DefaultOverdueReminderDefaults()
+	interval := defaults.Interval(priority)
 	return &models.OverdueReminderRule{
-		RealmID:  realmID,
-		Priority: priority,
-		Enabled:  interval > 0,
-		Interval: interval,
-		Title:    models.OverdueReminderDefaultTitle,
+		RealmID:             realmID,
+		Priority:            priority,
+		Enabled:             interval > 0,
+		Interval:            interval,
+		Title:               models.OverdueReminderDefaultTitle,
+		EscalationAfterDays: defaults.EscalationAfterDays(priority),
+		EscalationDays:      defaults.EscalationDays,
 	}
 }
 
@@ -40,11 +43,13 @@ func (s *NotificationService) OverdueReminderRules(ctx context.Context, realmID 
 	for _, priority := range models.OverdueReminderPriorities {
 		if row, ok := byPriority[priority]; ok {
 			rules = append(rules, &models.OverdueReminderRule{
-				RealmID:  realmID,
-				Priority: priority,
-				Enabled:  row.Enabled,
-				Interval: time.Duration(row.IntervalMinutes) * time.Minute,
-				Title:    row.Title,
+				RealmID:             realmID,
+				Priority:            priority,
+				Enabled:             row.Enabled,
+				Interval:            time.Duration(row.IntervalMinutes) * time.Minute,
+				Title:               row.Title,
+				EscalationAfterDays: row.EscalationAfterDays,
+				EscalationDays:      row.EscalationDays,
 			})
 			continue
 		}
@@ -78,20 +83,24 @@ func (s *NotificationService) GetOverdueReminderSettings(ctx context.Context, ac
 	for _, priority := range models.OverdueReminderPriorities {
 		if row, ok := byPriority[priority]; ok {
 			settings = append(settings, &models.OverdueReminderSettingDTO{
-				Priority:        priority,
-				Enabled:         row.Enabled,
-				IntervalMinutes: row.IntervalMinutes,
-				Title:           row.Title,
-				Configured:      true,
+				Priority:            priority,
+				Enabled:             row.Enabled,
+				IntervalMinutes:     row.IntervalMinutes,
+				Title:               row.Title,
+				EscalationAfterDays: row.EscalationAfterDays,
+				EscalationDays:      row.EscalationDays,
+				Configured:          true,
 			})
 			continue
 		}
 		def := defaultOverdueRule(realmID, priority)
 		settings = append(settings, &models.OverdueReminderSettingDTO{
-			Priority:        priority,
-			Enabled:         def.Enabled,
-			IntervalMinutes: int(def.Interval / time.Minute),
-			Title:           def.Title,
+			Priority:            priority,
+			Enabled:             def.Enabled,
+			IntervalMinutes:     int(def.Interval / time.Minute),
+			Title:               def.Title,
+			EscalationAfterDays: def.EscalationAfterDays,
+			EscalationDays:      def.EscalationDays,
 		})
 	}
 	return settings, nil
@@ -124,11 +133,13 @@ func (s *NotificationService) SaveOverdueReminderSettings(ctx context.Context, a
 	if s.rescheduler != nil {
 		for _, setting := range settings {
 			rule := &models.OverdueReminderRule{
-				RealmID:  realmID,
-				Priority: setting.Priority,
-				Enabled:  setting.Enabled,
-				Interval: time.Duration(setting.IntervalMinutes) * time.Minute,
-				Title:    setting.Title,
+				RealmID:             realmID,
+				Priority:            setting.Priority,
+				Enabled:             setting.Enabled,
+				Interval:            time.Duration(setting.IntervalMinutes) * time.Minute,
+				Title:               setting.Title,
+				EscalationAfterDays: setting.EscalationAfterDays,
+				EscalationDays:      setting.EscalationDays,
 			}
 			if err := s.rescheduler.RescheduleOverdueReminder(ctx, rule); err != nil {
 				error_bot.BestEffort("failed to reschedule overdue reminder jobs after settings save", err, map[string]string{
@@ -180,6 +191,12 @@ func validateOverdueReminderSettings(dto *models.SaveOverdueReminderSettingsDTO)
 		if reminder.IntervalMinutes < priorityReminderMinIntervalMinutes || reminder.IntervalMinutes > priorityReminderMaxIntervalMinutes {
 			return nil, fmt.Errorf("%w: интервал напоминаний о просрочке должен быть от %d до %d минут",
 				models.ErrInvalidInput, priorityReminderMinIntervalMinutes, priorityReminderMaxIntervalMinutes)
+		}
+		if reminder.EscalationAfterDays < 0 || reminder.EscalationAfterDays > 365 {
+			return nil, fmt.Errorf("%w: порог эскалации должен быть от 0 до 365 дней", models.ErrInvalidInput)
+		}
+		if reminder.EscalationDays < 0 || reminder.EscalationDays > 30 {
+			return nil, fmt.Errorf("%w: периодичность эскалации должна быть от 0 до 30 дней", models.ErrInvalidInput)
 		}
 
 		title := strings.TrimSpace(reminder.Title)

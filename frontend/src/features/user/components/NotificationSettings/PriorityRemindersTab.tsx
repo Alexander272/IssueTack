@@ -44,6 +44,15 @@ const OVERDUE_DEFAULT_MINUTES: Record<OverdueReminderPriority, number> = {
 	urgent: 60,
 }
 
+const OVERDUE_ESCALATION_AFTER_DEFAULTS: Record<OverdueReminderPriority, number> = {
+	low: 30,
+	medium: 30,
+	high: 14,
+	urgent: 7,
+}
+
+const OVERDUE_ESCALATION_DEFAULT_DAYS = 2
+
 const toFormValue = (
 	priority: OverdueReminderPriority,
 	active: IPriorityReminderSetting | undefined,
@@ -67,6 +76,9 @@ const toFormValue = (
 		overdueIntervalUnit: overdueUnit,
 		overdueTitle: overdue?.title ?? 'Напоминание о просроченной задаче',
 		overdueConfigured: overdue?.configured ?? false,
+		overdueEscalationAfterDays:
+			overdue?.escalationAfterDays ?? OVERDUE_ESCALATION_AFTER_DEFAULTS[priority],
+		overdueEscalationDays: overdue?.escalationDays ?? OVERDUE_ESCALATION_DEFAULT_DAYS,
 	}
 }
 
@@ -104,6 +116,8 @@ const toOverduePayload = (values: PriorityRemindersFormValue): IOverdueReminderS
 		enabled: reminder.overdueEnabled,
 		intervalMinutes: Math.round(reminder.overdueIntervalValue * UNIT_FACTORS[reminder.overdueIntervalUnit]),
 		title: reminder.overdueTitle.trim(),
+		escalationAfterDays: Math.round(reminder.overdueEscalationAfterDays),
+		escalationDays: Math.round(reminder.overdueEscalationDays),
 		configured: true,
 	})),
 })
@@ -147,6 +161,20 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 		}
 		if (all.some(r => !r.title)) {
 			toast.error('Заголовок напоминания не может быть пустым')
+			return
+		}
+		if (
+			dto.overdueReminders.some(
+				r =>
+					!Number.isFinite(r.escalationAfterDays) ||
+					r.escalationAfterDays < 0 ||
+					r.escalationAfterDays > 365 ||
+					!Number.isFinite(r.escalationDays) ||
+					r.escalationDays < 0 ||
+					r.escalationDays > 30,
+			)
+		) {
+			toast.error('Эскалация: порог от 0 до 365 дней, периодичность — от 0 до 30 дней')
 			return
 		}
 		try {

@@ -200,11 +200,11 @@ func TestNotificationRepository_OverdueReminders_IT(t *testing.T) {
 
 	require.NoError(t, repo.UpsertOverdueReminder(ctx, nil, &models.OverdueReminder{
 		RealmID: realmID, Priority: models.PriorityLow, Enabled: true,
-		IntervalMinutes: 120, Title: "Свой заголовок",
+		IntervalMinutes: 120, Title: "Свой заголовок", EscalationAfterDays: 5, EscalationDays: 3,
 	}))
 	require.NoError(t, repo.UpsertOverdueReminder(ctx, nil, &models.OverdueReminder{
 		RealmID: realmID, Priority: models.PriorityLow, Enabled: true,
-		IntervalMinutes: 180, Title: "",
+		IntervalMinutes: 180, Title: "", EscalationAfterDays: 5, EscalationDays: 3,
 	}))
 
 	rows, err = repo.GetOverdueReminders(ctx, realmID)
@@ -212,6 +212,8 @@ func TestNotificationRepository_OverdueReminders_IT(t *testing.T) {
 	require.Len(t, rows, 1)
 	assert.Equal(t, 180, rows[0].IntervalMinutes)
 	assert.Equal(t, "Свой заголовок", rows[0].Title, "пустой заголовок не затирает сохранённый")
+	assert.Equal(t, 5, rows[0].EscalationAfterDays)
+	assert.Equal(t, 3, rows[0].EscalationDays)
 
 	rules, err := repo.ListEffectiveOverdueReminders(ctx, models.DefaultOverdueReminderDefaults())
 	require.NoError(t, err)
@@ -234,6 +236,9 @@ func TestNotificationRepository_OverdueReminders_IT(t *testing.T) {
 	assert.Equal(t, time.Hour, byPriority[models.PriorityUrgent].Interval)
 	assert.Equal(t, models.OverdueReminderDefaultTitle, byPriority[models.PriorityUrgent].Title)
 	assert.True(t, byPriority[models.PriorityMedium].Enabled)
+	assert.Equal(t, 7, byPriority[models.PriorityUrgent].EscalationAfterDays, "дефолт лестницы для urgent")
+	assert.Equal(t, 2, byPriority[models.PriorityUrgent].EscalationDays)
+	assert.Equal(t, 5, byPriority[models.PriorityLow].EscalationAfterDays, "low — сохранённая строка")
 
 	// Выборка просроченных: фикстура создаёт заявку high без срока — двигаем срок в прошлое.
 	_, err = pool.Exec(ctx, `UPDATE tickets SET due_date = NOW() - INTERVAL '1 hour' WHERE id = $1`, ticketID)

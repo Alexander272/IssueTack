@@ -231,7 +231,7 @@ func (s *SchedulerService) applyOverdueReminderLocked(rule *models.OverdueRemind
 	}
 
 	task := gocron.NewTask(s.notifyOverdueReminderJob,
-		rule.RealmID, rule.Priority, rule.Interval, rule.Title)
+		rule.RealmID, rule.Priority, rule.Interval, rule.Title, rule.EscalationAfterDays, rule.EscalationDays)
 	if exists {
 		if _, err := s.cron.Update(jobID, gocron.DurationJob(reminderTickPeriod(rule.Interval)), task); err != nil {
 			return fmt.Errorf("failed to update overdue reminder job %s: %w", key.priority, err)
@@ -257,7 +257,7 @@ func (s *SchedulerService) applyOverdueReminderLocked(rule *models.OverdueRemind
 // notifyOverdueReminderJob — джоб периодического напоминания о просрочке одного
 // (реалм, приоритет): выбирает просроченные активные заявки приоритета и
 // напоминает по каждой через сервис уведомлений с заголовком правила.
-func (s *SchedulerService) notifyOverdueReminderJob(ctx context.Context, realmID uuid.UUID, priority models.Priority, interval time.Duration, title string) {
+func (s *SchedulerService) notifyOverdueReminderJob(ctx context.Context, realmID uuid.UUID, priority models.Priority, interval time.Duration, title string, escalationAfterDays, escalationDays int) {
 	if !s.workingHours.Allows(time.Now()) {
 		logger.Debug("overdue-reminder skipped: outside working hours",
 			logger.StringAttr("realm_id", realmID.String()),
@@ -273,11 +273,13 @@ func (s *SchedulerService) notifyOverdueReminderJob(ctx context.Context, realmID
 		return
 	}
 	rule := &models.OverdueReminderRule{
-		RealmID:  realmID,
-		Priority: priority,
-		Enabled:  true,
-		Interval: interval,
-		Title:    title,
+		RealmID:             realmID,
+		Priority:            priority,
+		Enabled:             true,
+		Interval:            interval,
+		Title:               title,
+		EscalationAfterDays: escalationAfterDays,
+		EscalationDays:      escalationDays,
 	}
 	// Батч: сервис сам разложит по получателям и свернёт в дайджест тем,
 	// у кого тикетов больше порога, — иначе по 30 DM в час одному исполнителю.

@@ -1,5 +1,5 @@
 import { type FC } from 'react'
-import { Box, Typography } from '@mui/material'
+import { Box, TextField, Typography } from '@mui/material'
 import { InfoIcon } from 'lucide-mui'
 import { Controller, useFormContext } from 'react-hook-form'
 
@@ -18,7 +18,7 @@ interface OverdueReminderSectionProps {
 }
 
 export const OverdueReminderSection: FC<OverdueReminderSectionProps> = ({ index, value }) => {
-	const { control, formState } = useFormContext<PriorityRemindersFormValue>()
+	const { control, register, formState } = useFormContext<PriorityRemindersFormValue>()
 	const errors = formState.errors.reminders?.[index]
 
 	return (
@@ -78,6 +78,38 @@ export const OverdueReminderSection: FC<OverdueReminderSectionProps> = ({ index,
 					helperText='Не чаще чем раз в 5 минут'
 					errorMessage={errors?.overdueIntervalValue?.message}
 				/>
+
+				<Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+					<TextField
+						label='Эскалация менеджеру после, дней'
+						type='number'
+						size='small'
+						fullWidth
+						error={Boolean(errors?.overdueEscalationAfterDays)}
+						helperText={
+							errors?.overdueEscalationAfterDays?.message ??
+							'Со скольких дней просрочки дополнительно уведомлять менеджера; 0 — со следующего дня'
+						}
+						{...register(`reminders.${index}.overdueEscalationAfterDays`, {
+							valueAsNumber: true,
+							min: { value: 0, message: 'Минимум 0' },
+							max: { value: 365, message: 'Максимум 365' },
+						})}
+					/>
+					<TextField
+						label='Эскалация каждые, дней'
+						type='number'
+						size='small'
+						fullWidth
+						error={Boolean(errors?.overdueEscalationDays)}
+						helperText={errors?.overdueEscalationDays?.message ?? '0 — эскалация выключена'}
+						{...register(`reminders.${index}.overdueEscalationDays`, {
+							valueAsNumber: true,
+							min: { value: 0, message: 'Минимум 0' },
+							max: { value: 30, message: 'Максимум 30' },
+						})}
+					/>
+				</Box>
 
 				<ReminderTitleField
 					name={`reminders.${index}.overdueTitle`}

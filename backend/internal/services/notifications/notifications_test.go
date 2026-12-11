@@ -812,6 +812,95 @@ func TestNotificationService_NotifyOverdueBatch_IndividualBelowThreshold(t *test
 	mockNotifier.AssertExpectations(t)
 }
 
+// Эскалация: просрочка старше порога — менеджер с opt-in overdue (разовое
+// событие) получает дополнительное DM, хотя в повторной фазе его нет среди
+// получателей; исполнитель при этом продолжает получать свои повторы.
+func TestNotificationService_NotifyOverdue_EscalatesToOptedInManager(t *testing.T) {
+	assigneeID := uuid.New()
+	managerID := uuid.New()
+	categoryID := uuid.New()
+
+	mockRepo := new(mocks.MockNotificationsRepo)
+	mockSubs := new(mocks.MockTicketSubscriptionOps)
+	mockNotifier := new(mocks.MockNotifier)
+	mockNotifier.On("Name").Return("mock").Maybe()
+	svc := &NotificationService{
+		repo:          mockRepo,
+		subscriptions: mockSubs,
+		txManager:     &mocks.MockTransactionManager{},
+		channels:      []Notifier{mockNotifier},
+	}
+
+	due := time.Now().Add(-10 * 24 * time.Hour)
+	ticket := &models.Ticket{
+		ID:       uuid.New(),
+		Title:    "Overdue Ticket",
+		Assignee: &models.UserShort{ID: assigneeID},
+		Manager:  &models.UserShort{ID: managerID},
+		Category: &models.CategoryShort{ID: categoryID},
+		DueDate:  &due,
+	}
+	rule := &models.OverdueReminderRule{
+		Priority: models.PriorityHigh, Interval: 3 * time.Hour,
+		Title: models.OverdueReminderDefaultTitle, EscalationAfterDays: 7, EscalationDays: 2,
+	}
+
+	// Разовое событие: менеджер подписан; повторное: пусто.
+	mockSubs.On("GetSubscribersByEvent", mock.Anything, ticket.ID, categoryID, models.EventFieldName(models.EventOverdue)).Return([]uuid.UUID{managerID}, nil)
+	mockSubs.On("GetSubscribersByEvent", mock.Anything, ticket.ID, categoryID, models.EventFieldName(models.EventOverdueRepeat)).Return([]uuid.UUID{}, nil)
+	mockRepo.On("GetCategoryEventSubscribers", mock.Anything, categoryID, mock.Anything).Return([]uuid.UUID{}, nil)
+	mockRepo.On("GetGroupEventSubscribers", mock.Anything, mock.Anything, mock.Anything).Return([]uuid.UUID{}, nil).Maybe()
+
+	mockRepo.On("CanSendReminder", mock.Anything, ticket.ID, models.EventOverdue, reminderDedupInterval(3*time.Hour)).Return(true, nil).Once()
+	mockRepo.On("CanSendReminder", mock.Anything, ticket.ID, models.EventOverdueEscalation, reminderDedupInterval(48*time.Hour)).Return(true, nil).Once()
+	// Журнал уже есть — фаза повторная: обычный флоу идёт подписчикам overdueRepeat (пусто) + исполнителю.
+	mockRepo.On("HasNotificationForTicket", mock.Anything, ticket.ID, string(models.NotificationTicketOverdue)).Return(true, nil).Once()
+	mockNotifier.On("Notify", mock.Anything, assigneeID, mock.Anything, mock.Anything).Return(true, nil).Once()
+	mockNotifier.On("Notify", mock.Anything, managerID, mock.Anything, mock.Anything).Return(true, nil).Once()
+	mockRepo.On("Create", mock.Anything, nil, mock.Anything).Return(nil).Times(2)
+
+	err := svc.NotifyOverdueBatch(context.Background(), []*models.Ticket{ticket}, rule)
+
+	require.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+	mockNotifier.AssertExpectations(t)
+	mockSubs.AssertExpectations(t)
+}
+
+// Без opt-in overdue у менеджера эскалации нет: только обычный флоу исполнителя.
+func TestNotificationService_NotifyOverdue_NoEscalationWithoutOptIn(t *testing.T) {
+	mockRepo, mockNotifier, svc := notificationServiceFixtures()
+
+	assigneeID := uuid.New()
+	managerID := uuid.New()
+	due := time.Now().Add(-10 * 24 * time.Hour)
+	ticket := &models.Ticket{
+		ID:       uuid.New(),
+		Title:    "Overdue Ticket",
+		Assignee: &models.UserShort{ID: assigneeID},
+		Manager:  &models.UserShort{ID: managerID},
+		Category: &models.CategoryShort{ID: uuid.New()},
+		DueDate:  &due,
+	}
+	rule := &models.OverdueReminderRule{
+		Priority: models.PriorityHigh, Interval: 3 * time.Hour,
+		Title: models.OverdueReminderDefaultTitle, EscalationAfterDays: 7, EscalationDays: 2,
+	}
+
+	mockRepo.On("CanSendReminder", mock.Anything, ticket.ID, models.EventOverdue, reminderDedupInterval(3*time.Hour)).Return(true, nil).Once()
+	mockRepo.On("HasNotificationForTicket", mock.Anything, ticket.ID, string(models.NotificationTicketOverdue)).Return(false, nil).Once()
+	expectDeliverAndPersist(mockRepo, mockNotifier, assigneeID)
+	mockNotifier.AssertNotCalled(t, "Notify", mock.Anything, managerID, mock.Anything, mock.Anything)
+	// Дедуп эскалации не занимается: opt-in проверяется раньше.
+	mockRepo.AssertNotCalled(t, "CanSendReminder", mock.Anything, ticket.ID, models.EventOverdueEscalation, mock.Anything)
+
+	err := svc.NotifyOverdueBatch(context.Background(), []*models.Ticket{ticket}, rule)
+
+	require.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+	mockNotifier.AssertExpectations(t)
+}
+
 func TestNotificationService_NotifyOverdue_DedupNotYet(t *testing.T) {
 	mockRepo, mockNotifier, svc := notificationServiceFixtures()
 

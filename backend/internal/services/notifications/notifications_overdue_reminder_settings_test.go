@@ -36,7 +36,7 @@ func validOverdueReminderDTO() *models.SaveOverdueReminderSettingsDTO {
 		{Priority: models.PriorityLow, Enabled: true, IntervalMinutes: 1440, Title: "Задача просрочена"},
 		{Priority: models.PriorityMedium, Enabled: true, IntervalMinutes: 360, Title: "Задача просрочена"},
 		{Priority: models.PriorityHigh, Enabled: true, IntervalMinutes: 180, Title: "Задача просрочена"},
-		{Priority: models.PriorityUrgent, Enabled: false, IntervalMinutes: 60, Title: "Срочно просрочена"},
+		{Priority: models.PriorityUrgent, Enabled: false, IntervalMinutes: 60, Title: "Срочно просрочена", EscalationAfterDays: 3, EscalationDays: 2},
 	}}
 }
 
@@ -49,18 +49,21 @@ func TestNotificationService_GetOverdueReminderSettings_LadderDefaults(t *testin
 	require.NoError(t, err)
 	require.Len(t, settings, 4)
 	want := []struct {
-		priority models.Priority
-		minutes  int
+		priority      models.Priority
+		minutes       int
+		escalationDay int
 	}{
-		{models.PriorityLow, 1440},
-		{models.PriorityMedium, 360},
-		{models.PriorityHigh, 180},
-		{models.PriorityUrgent, 60},
+		{models.PriorityLow, 1440, 30},
+		{models.PriorityMedium, 360, 30},
+		{models.PriorityHigh, 180, 14},
+		{models.PriorityUrgent, 60, 7},
 	}
 	for i, w := range want {
 		assert.Equal(t, w.priority, settings[i].Priority)
 		assert.False(t, settings[i].Configured, "без строки действует дефолт лестницы")
 		assert.Equal(t, w.minutes, settings[i].IntervalMinutes)
+		assert.Equal(t, w.escalationDay, settings[i].EscalationAfterDays)
+		assert.Equal(t, 2, settings[i].EscalationDays)
 		assert.True(t, settings[i].Enabled)
 		assert.Equal(t, models.OverdueReminderDefaultTitle, settings[i].Title)
 	}
@@ -116,6 +119,8 @@ func TestNotificationService_SaveOverdueReminderSettings_SuccessReschedules(t *t
 	assert.Equal(t, models.PriorityUrgent, rescheduler.overdueRules[3].Priority)
 	assert.Equal(t, time.Hour, rescheduler.overdueRules[3].Interval)
 	assert.False(t, rescheduler.overdueRules[3].Enabled)
+	assert.Equal(t, 3, rescheduler.overdueRules[3].EscalationAfterDays)
+	assert.Equal(t, 2, rescheduler.overdueRules[3].EscalationDays)
 }
 
 func TestNotificationService_SaveOverdueReminderSettings_NonSupervisorDenied(t *testing.T) {
@@ -136,6 +141,8 @@ func TestNotificationService_SaveOverdueReminderSettings_Validation(t *testing.T
 		mutate func(dto *models.SaveOverdueReminderSettingsDTO)
 	}{
 		{"интервал слишком мал", func(d *models.SaveOverdueReminderSettingsDTO) { d.Reminders[0].IntervalMinutes = 1 }},
+		{"порог эскалации отрицательный", func(d *models.SaveOverdueReminderSettingsDTO) { d.Reminders[0].EscalationAfterDays = -1 }},
+		{"периодичность эскалации слишком велика", func(d *models.SaveOverdueReminderSettingsDTO) { d.Reminders[0].EscalationDays = 31 }},
 		{"пустой заголовок", func(d *models.SaveOverdueReminderSettingsDTO) { d.Reminders[2].Title = " " }},
 		{"нет одного приоритета", func(d *models.SaveOverdueReminderSettingsDTO) { d.Reminders = d.Reminders[:3] }},
 		{"дубль приоритета", func(d *models.SaveOverdueReminderSettingsDTO) { d.Reminders[3].Priority = models.PriorityLow }},

@@ -110,11 +110,13 @@ func (s *NotificationService) SaveReminderSettings(ctx context.Context, actorID,
 		}
 		for _, setting := range overdueSettings {
 			rule := &models.OverdueReminderRule{
-				RealmID:  realmID,
-				Priority: setting.Priority,
-				Enabled:  setting.Enabled,
-				Interval: time.Duration(setting.IntervalMinutes) * time.Minute,
-				Title:    setting.Title,
+				RealmID:             realmID,
+				Priority:            setting.Priority,
+				Enabled:             setting.Enabled,
+				Interval:            time.Duration(setting.IntervalMinutes) * time.Minute,
+				Title:               setting.Title,
+				EscalationAfterDays: setting.EscalationAfterDays,
+				EscalationDays:      setting.EscalationDays,
 			}
 			if err := s.rescheduler.RescheduleOverdueReminder(ctx, rule); err != nil {
 				error_bot.BestEffort("failed to reschedule reminder jobs after settings save", err, map[string]string{

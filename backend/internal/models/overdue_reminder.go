@@ -26,7 +26,13 @@ type OverdueReminder struct {
 	Enabled         bool      `json:"enabled" db:"enabled"`
 	IntervalMinutes int       `json:"intervalMinutes" db:"interval_minutes"`
 	Title           string    `json:"title" db:"title"`
-	UpdatedAt       time.Time `json:"updatedAt" db:"updated_at"`
+	// EscalationAfterDays — со скольких дней просрочки дополнительно слать
+	// эскалацию менеджеру (повторы исполнителю при этом не останавливаются).
+	EscalationAfterDays int `json:"escalationAfterDays" db:"escalation_after_days"`
+	// EscalationDays — периодичность эскалации менеджеру, дни
+	// (0 — эскалация выключена).
+	EscalationDays int       `json:"escalationDays" db:"escalation_days"`
+	UpdatedAt      time.Time `json:"updatedAt" db:"updated_at"`
 }
 
 // OverdueReminderRule — эффективное правило напоминания о просрочке:
@@ -37,6 +43,9 @@ type OverdueReminderRule struct {
 	Enabled  bool
 	Interval time.Duration
 	Title    string
+	// EscalationAfterDays/EscalationDays — см. OverdueReminder.
+	EscalationAfterDays int
+	EscalationDays      int
 }
 
 // OverdueReminderDefaults — дефолты конфига не требуются: лестница интервалов
@@ -46,16 +55,35 @@ type OverdueReminderDefaults struct {
 	Medium time.Duration
 	High   time.Duration
 	Urgent time.Duration
+	// EscalationAfterByPriority — порог эскалации по приоритету, дни просрочки.
+	EscalationAfterByPriority map[Priority]int
+	// EscalationDays — периодичность эскалации менеджеру, дни.
+	EscalationDays int
 }
 
-// DefaultOverdueReminderDefaults возвращает лестницу интервалов по умолчанию.
+// DefaultOverdueReminderDefaults возвращает лестницу интервалов и порогов эскалации по умолчанию.
 func DefaultOverdueReminderDefaults() OverdueReminderDefaults {
 	return OverdueReminderDefaults{
 		Low:    24 * time.Hour,
 		Medium: 6 * time.Hour,
 		High:   3 * time.Hour,
 		Urgent: time.Hour,
+		EscalationAfterByPriority: map[Priority]int{
+			PriorityLow:    30,
+			PriorityMedium: 30,
+			PriorityHigh:   14,
+			PriorityUrgent: 7,
+		},
+		EscalationDays: 2,
 	}
+}
+
+// EscalationAfterDays возвращает дефолтный порог эскалации приоритета в днях.
+func (d OverdueReminderDefaults) EscalationAfterDays(priority Priority) int {
+	if d.EscalationAfterByPriority == nil {
+		return 0
+	}
+	return d.EscalationAfterByPriority[priority]
 }
 
 // Interval возвращает дефолтный интервал приоритета.
@@ -78,11 +106,13 @@ func (d OverdueReminderDefaults) Interval(priority Priority) time.Duration {
 // как у активных напоминаний). Configured=false — значений в БД нет,
 // показаны дефолты.
 type OverdueReminderSettingDTO struct {
-	Priority        Priority `json:"priority"`
-	Enabled         bool     `json:"enabled"`
-	IntervalMinutes int      `json:"intervalMinutes"`
-	Title           string   `json:"title"`
-	Configured      bool     `json:"configured"`
+	Priority            Priority `json:"priority"`
+	Enabled             bool     `json:"enabled"`
+	IntervalMinutes     int      `json:"intervalMinutes"`
+	Title               string   `json:"title"`
+	EscalationAfterDays int      `json:"escalationAfterDays"`
+	EscalationDays      int      `json:"escalationDays"`
+	Configured          bool     `json:"configured"`
 }
 
 // SaveOverdueReminderSettingsDTO — тело PUT настроек просрочки реалма:

@@ -26,6 +26,8 @@ export interface IOverdueReminderSetting {
 	enabled: boolean
 	intervalMinutes: number
 	title: string
+	escalationAfterDays: number
+	escalationDays: number
 	configured: boolean
 }
 

@@ -70,6 +70,10 @@ const (
 	// отдельное событие от разового EventOverdue: подписка на него — отдельный
 	// чекбокс в том же столбце матрицы «Просрочена».
 	EventOverdueRepeat = "overdue_repeat"
+	// EventOverdueEscalation — дедуп-ключ эскалации просрочки менеджеру
+	// (не событие подписки: отдельного opt-in у эскалации нет, она идёт
+	// по opt-in обычного overdue у менеджера).
+	EventOverdueEscalation = "overdue_escalation"
 )
 
 // EventFieldName возвращает имя поля JSON-настройки события для категории.
