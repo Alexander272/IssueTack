@@ -8,6 +8,7 @@ import {
 	TableContainer,
 	TableHead,
 	TableRow,
+	Tooltip,
 	Typography,
 	useTheme,
 } from '@mui/material'
@@ -30,6 +31,7 @@ const EMPTY_SETTING = {
 	status: false,
 	comment: false,
 	overdue: false,
+	overdueRepeat: false,
 	reminderHigh: false,
 	reminderUrgent: false,
 }
@@ -62,7 +64,7 @@ export const CategoriesCard: FC = () => {
 	const categorySetting = (id: string): ICategoryNotificationSetting =>
 		settings.find(c => c.id === id) ?? { id, ...EMPTY_SETTING }
 
-	const toggleCategoryEvent = (id: string, event: CategoryEventKey) => {
+	const toggleCategoryEvent = (id: string, event: CategoryEventKey | 'overdueRepeat') => {
 		const existing = settings.find(c => c.id === id)
 		const next = existing
 			? settings.map(c => (c.id === id ? { ...c, [event]: !c[event] } : c))
@@ -79,6 +81,7 @@ export const CategoriesCard: FC = () => {
 				status: value,
 				comment: value,
 				overdue: value,
+				overdueRepeat: value,
 				reminderHigh: value,
 				reminderUrgent: value,
 			})),
@@ -97,6 +100,7 @@ export const CategoriesCard: FC = () => {
 					status: value,
 					comment: value,
 					overdue: value,
+					overdueRepeat: value,
 					reminderHigh: value,
 					reminderUrgent: value,
 				})),
@@ -114,7 +118,7 @@ export const CategoriesCard: FC = () => {
 
 	const renderEmpty: ReactNode = (
 		<TableRow>
-			<TableCell colSpan={CATEGORY_EVENTS.length + 2} align='center'>
+			<TableCell colSpan={CATEGORY_EVENTS.length + 1} align='center'>
 				<Typography color={palette.text.secondary}>Категории не найдены</Typography>
 			</TableCell>
 		</TableRow>
@@ -133,7 +137,6 @@ export const CategoriesCard: FC = () => {
 					<TableHead>
 						<TableRow sx={{ bgcolor: '#f9fafb' }}>
 							<TableCell sx={{ width: 260, fontWeight: 600 }}>Категория</TableCell>
-							<TableCell sx={{ width: 160, fontWeight: 600 }}>Раздел</TableCell>
 							{CATEGORY_EVENTS.map(e => (
 								<TableCell key={e.key} align='center' sx={{ fontWeight: 600 }}>
 									<Box
@@ -147,91 +150,148 @@ export const CategoriesCard: FC = () => {
 										<e.Icon sx={{ fontSize: 18, color: e.color, mr: 0.8 }} />
 										<Typography variant='body2'>{e.label}</Typography>
 									</Box>
+									{e.key === 'overdue' && (
+										<Typography
+											variant='caption'
+											sx={{ display: 'block', color: '#9ca3af', fontWeight: 400 }}
+										>
+											один раз · повторно
+										</Typography>
+									)}
 								</TableCell>
 							))}
 						</TableRow>
 					</TableHead>
 					<TableBody>
 						{groupsWithCategories
-						.filter(group => group.categories.length > 0)
-						.map(group => {
-							return (
-								<Fragment key={group.id}>
-									<TableRow sx={{ bgcolor: '#fbfbfb' }}>
-										<TableCell sx={{ py: 1.25 }}>
-											<Stack direction='row' spacing={1.5} sx={{ alignItems: 'center' }}>
-												<UsersIcon sx={{ fontSize: 18, color: '#1d4ed8' }} />
-												<Stack>
-													<Typography
-														variant='body2'
-														sx={{ fontWeight: 600, color: 'text.primary' }}
-													>
-														{group.name}
-													</Typography>
-													<Typography
-														component='p'
-														variant='caption'
-														sx={{ color: '#6b7280' }}
-													>
-														{groupCountLabel(group.categories.length)}
-													</Typography>
+							.filter(group => group.categories.length > 0)
+							.map(group => {
+								return (
+									<Fragment key={group.id}>
+										<TableRow sx={{ bgcolor: '#fbfbfb' }}>
+											<TableCell sx={{ py: 1.25 }}>
+												<Stack direction='row' spacing={1.5} sx={{ alignItems: 'center' }}>
+													<UsersIcon sx={{ fontSize: 18, color: '#1d4ed8' }} />
+													<Stack>
+														<Typography
+															variant='body2'
+															sx={{ fontWeight: 600, color: 'text.primary' }}
+														>
+															{group.name}
+														</Typography>
+														<Typography
+															component='p'
+															variant='caption'
+															sx={{ color: '#6b7280' }}
+														>
+															{groupCountLabel(group.categories.length)}
+														</Typography>
+													</Stack>
 												</Stack>
-											</Stack>
-										</TableCell>
-										<TableCell colSpan={CATEGORY_EVENTS.length + 1}>
-											<SelectButtons
-												disabled={disabled}
-												onSetAll={value => setAllGroup(value, group.id)}
-												sx={{ justifyContent: 'flex-end' }}
-											/>
-										</TableCell>
-									</TableRow>
+											</TableCell>
+											<TableCell colSpan={CATEGORY_EVENTS.length}>
+												<SelectButtons
+													disabled={disabled}
+													onSetAll={value => setAllGroup(value, group.id)}
+													sx={{ justifyContent: 'flex-end' }}
+												/>
+											</TableCell>
+										</TableRow>
 
-									{group.categories.map(cat => {
-										const cs = categorySetting(cat.id)
-										return (
-											<TableRow key={cat.id} hover>
-												<TableCell sx={{ py: 0.5, pl: 4 }}>
-													<Stack direction='row' spacing={1.5} sx={{ alignItems: 'center' }}>
-														<LayersIcon sx={{ fontSize: 18, color: '#1d4ed8' }} />
-														<Stack>
+										{group.categories.map(cat => {
+											const cs = categorySetting(cat.id)
+											return (
+												<TableRow key={cat.id} hover>
+													<TableCell sx={{ py: 0.5, pl: 4 }}>
+														<Stack
+															direction='row'
+															spacing={1.5}
+															sx={{ alignItems: 'center' }}
+														>
+															<LayersIcon sx={{ fontSize: 18, color: '#1d4ed8' }} />
 															<Typography
 																variant='body2'
 																sx={{ fontWeight: 600, color: 'text.primary' }}
 															>
 																{cat.name}
 															</Typography>
-															<Typography
-																component='p'
-																variant='caption'
-																sx={{ color: '#6b7280' }}
-															>
-																{cat.description}
-															</Typography>
 														</Stack>
-													</Stack>
-												</TableCell>
-												<TableCell sx={{ py: 0.5 }}>
-													<Typography variant='caption' sx={{ color: '#6b7280' }}>
-														{cat.categoryGroup?.name || '—'}
-													</Typography>
-												</TableCell>
-												{CATEGORY_EVENTS.map(e => (
-													<TableCell key={e.key} align='center'>
-														<BadgeCheckbox
-															checked={cs[e.key]}
-															disabled={disabled}
-															onChange={() => toggleCategoryEvent(cat.id, e.key)}
-															ariaLabel={`${cat.name}: ${e.label}`}
-														/>
 													</TableCell>
-												))}
-											</TableRow>
-										)
-									})}
-								</Fragment>
-							)
-						})}
+													{CATEGORY_EVENTS.map(e =>
+														e.key === 'overdue' ? (
+															// Два чекбокса в ряд в одном столбце: слева разовое оповещение
+															// при наступлении просрочки, справа — повторные напоминания.
+															// Порядок поясняет подпись в шапке, детали — тултипы.
+															<TableCell key={e.key} align='center' sx={{ py: 0.5 }}>
+																<Stack
+																	direction='row'
+																	spacing={1}
+																	sx={{
+																		justifyContent: 'center',
+																		alignItems: 'center',
+																	}}
+																>
+																	<Tooltip
+																		title='Один раз — уведомление в момент наступления просрочки'
+																		placement='top'
+																	>
+																		<span>
+																			<BadgeCheckbox
+																				checked={cs.overdue}
+																				disabled={disabled}
+																				onChange={() =>
+																					toggleCategoryEvent(
+																						cat.id,
+																						'overdue',
+																					)
+																				}
+																				ariaLabel={`${cat.name}: Просрочена (один раз при наступлении просрочки)`}
+																			/>
+																		</span>
+																	</Tooltip>
+																	<Typography
+																		component={'span'}
+																		sx={{ color: '#9ca3af' }}
+																	>
+																		·
+																	</Typography>
+																	<Tooltip
+																		title='Повторно — периодические напоминания, пока заявка просрочена'
+																		placement='top'
+																	>
+																		<span>
+																			<BadgeCheckbox
+																				checked={cs.overdueRepeat}
+																				disabled={disabled}
+																				onChange={() =>
+																					toggleCategoryEvent(
+																						cat.id,
+																						'overdueRepeat',
+																					)
+																				}
+																				ariaLabel={`${cat.name}: Просрочена (повторно, пока просрочена)`}
+																			/>
+																		</span>
+																	</Tooltip>
+																</Stack>
+															</TableCell>
+														) : (
+															<TableCell key={e.key} align='center'>
+																<BadgeCheckbox
+																	checked={cs[e.key]}
+																	disabled={disabled}
+																	onChange={() => toggleCategoryEvent(cat.id, e.key)}
+																	ariaLabel={`${cat.name}: ${e.label}`}
+																/>
+															</TableCell>
+														),
+													)}
+												</TableRow>
+											)
+										})}
+									</Fragment>
+								)
+							})}
 
 						{!categories?.data?.length && renderEmpty}
 					</TableBody>

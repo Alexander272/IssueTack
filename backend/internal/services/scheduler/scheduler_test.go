@@ -240,10 +240,10 @@ func TestSchedulerService_NotifyOverdueReminderJob(t *testing.T) {
 	mockTickets.On("GetSummary", mock.Anything, ticketID).Return(ticket, nil).Once()
 	mockNotifications.On("NotifyOverdue", mock.Anything, ticket, mock.MatchedBy(func(rule *models.OverdueReminderRule) bool {
 		return rule.RealmID == realmID && rule.Priority == models.PriorityMedium &&
-			rule.Interval == 6*time.Hour && rule.Title == "Задача просрочена"
+			rule.Interval == 6*time.Hour && rule.Title == models.OverdueReminderDefaultTitle
 	})).Return(nil).Once()
 
-	svc.notifyOverdueReminderJob(t.Context(), realmID, models.PriorityMedium, 6*time.Hour, "Задача просрочена")
+	svc.notifyOverdueReminderJob(t.Context(), realmID, models.PriorityMedium, 6*time.Hour, models.OverdueReminderDefaultTitle)
 
 	mockNotifications.AssertExpectations(t)
 	mockTickets.AssertExpectations(t)
@@ -368,7 +368,7 @@ func TestSchedulerService_Jobs_SkippedOutsideWorkingHours(t *testing.T) {
 		svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), Notifications: mockNotifications})
 		svc.workingHours = window
 
-		svc.notifyOverdueReminderJob(t.Context(), uuid.New(), models.PriorityHigh, 3*time.Hour, "Задача просрочена")
+		svc.notifyOverdueReminderJob(t.Context(), uuid.New(), models.PriorityHigh, 3*time.Hour, models.OverdueReminderDefaultTitle)
 
 		mockNotifications.AssertNotCalled(t, "GetOverdueTicketIDsByPriority", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})

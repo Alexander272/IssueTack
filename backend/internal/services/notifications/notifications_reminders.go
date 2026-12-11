@@ -11,14 +11,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// NotifyOverdue — периодическое напоминание о просроченном тикете по правилу
-// приоритета. Дедупликация временная (CanSendReminder с интервалом из правила),
-// а не «один раз»: просроченная заявка напоминает о себе по расписанию.
-// Получатели: исполнитель и только явно подписавшиеся на событие «Просрочка»
-// (явный opt-in по категории/группе). Менеджер по роли не добавляется —
-// получит напоминание сам, только если включил событие; авто-подписка на
-// заявку согласием не считается (как у напоминаний по приоритету), поэтому
-// subscribersByEvent здесь намеренно не используется.
+// NotifyOverdue — напоминание о просроченном тикете по правилу приоритета.
+// Дедупликация временная (CanSendReminder с интервалом из правила).
+// Получатели по фазам: первая отправка по тикету (факт прошлых уведомлений
+// в журнале) — разовое оповещение «просрочена» подписчикам события overdue;
+// последующие — периодические напоминания подписчикам overdueRepeat.
+// В обеих фазах исполнитель получает всегда, остальные — только по явному
+// opt-in (категория/группа); менеджер по роли не добавляется, авто-подписка
+// согласием не считается (subscribersByEvent намеренно не используется).
 func (s *NotificationService) NotifyOverdue(ctx context.Context, ticket *models.Ticket, rule *models.OverdueReminderRule) error {
 	if ticket == nil {
 		return nil
@@ -40,12 +40,23 @@ func (s *NotificationService) NotifyOverdue(ctx context.Context, ticket *models.
 		return nil
 	}
 
+	// Фаза по факту журнала: тикет ещё не оповещали ни разу — разовое событие
+	// overdue, иначе — периодическое overdueRepeat.
+	alreadyNotified, err := s.repo.HasNotificationForTicket(ctx, ticket.ID, string(models.NotificationTicketOverdue))
+	if err != nil {
+		return fmt.Errorf("failed to check prior overdue notifications: %w", err)
+	}
+	event := models.EventOverdue
+	if alreadyNotified {
+		event = models.EventOverdueRepeat
+	}
+
 	recipients := make(map[uuid.UUID]struct{})
 	if ticket.Assignee != nil {
 		recipients[ticket.Assignee.ID] = struct{}{}
 	}
 	if ticket.Category != nil {
-		subs, err := s.subscriptions.GetSubscribersByEvent(ctx, ticket.ID, ticket.Category.ID, models.EventFieldName(models.EventOverdue))
+		subs, err := s.subscriptions.GetSubscribersByEvent(ctx, ticket.ID, ticket.Category.ID, models.EventFieldName(event))
 		if err != nil {
 			return fmt.Errorf("failed to get overdue subscribers: %w", err)
 		}
@@ -53,7 +64,7 @@ func (s *NotificationService) NotifyOverdue(ctx context.Context, ticket *models.
 			recipients[id] = struct{}{}
 		}
 
-		catSubs, err := s.repo.GetCategoryEventSubscribers(ctx, ticket.Category.ID, models.EventFieldName(models.EventOverdue))
+		catSubs, err := s.repo.GetCategoryEventSubscribers(ctx, ticket.Category.ID, models.EventFieldName(event))
 		if err != nil {
 			return fmt.Errorf("failed to get overdue category subscribers: %w", err)
 		}
@@ -62,7 +73,7 @@ func (s *NotificationService) NotifyOverdue(ctx context.Context, ticket *models.
 		}
 	}
 	if ticket.Group != nil {
-		grpSubs, err := s.repo.GetGroupEventSubscribers(ctx, ticket.Group.ID, models.EventFieldName(models.EventOverdue))
+		grpSubs, err := s.repo.GetGroupEventSubscribers(ctx, ticket.Group.ID, models.EventFieldName(event))
 		if err != nil {
 			return fmt.Errorf("failed to get overdue group subscribers: %w", err)
 		}

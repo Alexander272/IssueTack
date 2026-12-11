@@ -10,6 +10,7 @@ export interface ICategoryNotificationSetting {
 	status: boolean
 	comment: boolean
 	overdue: boolean
+	overdueRepeat: boolean
 	reminderHigh: boolean
 	reminderUrgent: boolean
 }
@@ -18,6 +19,7 @@ export interface IGroupNotificationSetting {
 	id: string
 	newTask: boolean
 	overdue: boolean
+	overdueRepeat: boolean
 }
 
 export interface INotificationSettings {

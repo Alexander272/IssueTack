@@ -106,7 +106,7 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 	}
 
 	// Просрочка с заголовком из DTO (правило реалма; сервис всегда ставит
-	// дефолт «Задача просрочена»): две строки, как напоминания по приоритету,
+	// дефолт «Напоминание о просроченной задаче»): две строки, как напоминания по приоритету,
 	// плюс строка дедлайна. Без заголовка — прежняя однострочная ветка ниже.
 	if notif.Type == string(models.NotificationTicketOverdue) && strings.TrimSpace(notif.Title) != "" {
 		text := fmt.Sprintf("**%s**", strings.TrimSpace(notif.Title))

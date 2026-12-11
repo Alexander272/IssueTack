@@ -16,7 +16,7 @@ import (
 var OverdueReminderPriorities = []Priority{PriorityLow, PriorityMedium, PriorityHigh, PriorityUrgent}
 
 // OverdueReminderDefaultTitle — дефолтный заголовок DM о просрочке.
-const OverdueReminderDefaultTitle = "Задача просрочена"
+const OverdueReminderDefaultTitle = "Напоминание о просроченной задаче"
 
 // OverdueReminder — сохранённая строка настроек просрочки одного приоритета
 // реалма (таблица overdue_reminder_settings).

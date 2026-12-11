@@ -72,6 +72,10 @@ type Notifications interface {
 	// HasNotification возвращает true, если у пользователя уже есть уведомление заданного типа
 	// по конкретному тикету (по полю data.ticket_id) — используется для дедупликации просрочки.
 	HasNotification(ctx context.Context, userID, ticketID uuid.UUID, notifType string) (bool, error)
+	// HasNotificationForTicket возвращает true, если по тикету уже отправлялось
+	// уведомление заданного типа хоть одному пользователю — фаза «уже просрочен
+	// и оповещён» у периодических напоминаний о просрочке.
+	HasNotificationForTicket(ctx context.Context, ticketID uuid.UUID, notifType string) (bool, error)
 	// HasDeadlineReminder возвращает true, если исполнителю уже создано напоминание «скоро срок»
 	// по тикету на порог remindBeforeMinutes (дедупликация по data.remind_before).
 	HasDeadlineReminder(ctx context.Context, userID, ticketID uuid.UUID, remindBeforeMinutes int) (bool, error)
@@ -387,6 +391,22 @@ func (r *notificationRepository) GetUpcomingDeadlineTicketIDs(ctx context.Contex
 	}
 
 	return data, nil
+}
+
+// HasNotificationForTicket возвращает true, если по тикету уже есть уведомление
+// заданного типа (по полю data.ticket_id) — хоть у одного пользователя.
+func (r *notificationRepository) HasNotificationForTicket(ctx context.Context, ticketID uuid.UUID, notifType string) (bool, error) {
+	query := fmt.Sprintf(`
+		SELECT EXISTS(
+			SELECT 1 FROM %s
+			WHERE type = $1 AND data->>'ticket_id' = $2
+		)`, Tables.Notifications)
+
+	var exists bool
+	if err := r.db.QueryRow(ctx, query, notifType, ticketID.String()).Scan(&exists); err != nil {
+		return false, MapError(fmt.Errorf("failed to check ticket notification: %w", err))
+	}
+	return exists, nil
 }
 
 // HasDeadlineReminder возвращает true, если исполнителю уже создано напоминание «скоро срок»

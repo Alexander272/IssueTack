@@ -66,6 +66,10 @@ const (
 	EventOverdue        = "overdue"
 	EventReminderHigh   = "reminder_high"
 	EventReminderUrgent = "reminder_urgent"
+	// EventOverdueRepeat — повторные (периодические) напоминания о просрочке;
+	// отдельное событие от разового EventOverdue: подписка на него — отдельный
+	// чекбокс в том же столбце матрицы «Просрочена».
+	EventOverdueRepeat = "overdue_repeat"
 )
 
 // EventFieldName возвращает имя поля JSON-настройки события для категории.
@@ -83,6 +87,8 @@ func EventFieldName(event string) string {
 		return "reminderHigh"
 	case EventReminderUrgent:
 		return "reminderUrgent"
+	case EventOverdueRepeat:
+		return "overdueRepeat"
 	default:
 		return ""
 	}
@@ -95,15 +101,17 @@ type CategoryNotificationSetting struct {
 	Status         bool      `json:"status"`
 	Comment        bool      `json:"comment"`
 	Overdue        bool      `json:"overdue"`
+	OverdueRepeat  bool      `json:"overdueRepeat"`
 	ReminderHigh   bool      `json:"reminderHigh"`
 	ReminderUrgent bool      `json:"reminderUrgent"`
 }
 
 // GroupNotificationSetting — настройки уведомлений по группе задач.
 type GroupNotificationSetting struct {
-	ID      uuid.UUID `json:"id"`
-	NewTask bool      `json:"newTask"`
-	Overdue bool      `json:"overdue"`
+	ID            uuid.UUID `json:"id"`
+	NewTask       bool      `json:"newTask"`
+	Overdue       bool      `json:"overdue"`
+	OverdueRepeat bool      `json:"overdueRepeat"`
 }
 
 // NotificationSettingsPayload — персональные настройки уведомлений пользователя в типизированном виде.

@@ -1798,6 +1798,10 @@ func (m *MockNotificationsRepo) HasNotification(ctx context.Context, userID, tic
 	args := m.Called(ctx, userID, ticketID, notifType)
 	return args.Bool(0), args.Error(1)
 }
+func (m *MockNotificationsRepo) HasNotificationForTicket(ctx context.Context, ticketID uuid.UUID, notifType string) (bool, error) {
+	args := m.Called(ctx, ticketID, notifType)
+	return args.Bool(0), args.Error(1)
+}
 func (m *MockNotificationsRepo) HasDeadlineReminder(ctx context.Context, userID, ticketID uuid.UUID, remindBeforeMinutes int) (bool, error) {
 	args := m.Called(ctx, userID, ticketID, remindBeforeMinutes)
 	return args.Bool(0), args.Error(1)

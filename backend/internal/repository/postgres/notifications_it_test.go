@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -249,6 +250,19 @@ func TestNotificationRepository_OverdueReminders_IT(t *testing.T) {
 	ids, err = repo.GetOverdueTicketIDsByPriority(ctx, uuid.New(), models.PriorityHigh, time.Now())
 	require.NoError(t, err)
 	assert.Empty(t, ids, "чужой реалм заявок не видит")
+
+	// Фаза просрочки по журналу: уведомлений по тикету ещё нет, после вставки — есть.
+	notified, err := repo.HasNotificationForTicket(ctx, ticketID, string(models.NotificationTicketOverdue))
+	require.NoError(t, err)
+	assert.False(t, notified)
+	_, err = pool.Exec(ctx, `
+		INSERT INTO notifications (id, user_id, type, title, body, data)
+		VALUES ($1, $2, 'ticket.overdue', 'Задача просрочена', 'Тестовая заявка', $3::jsonb)`,
+		uuid.New(), userID, fmt.Sprintf(`{"ticket_id":%q}`, ticketID.String()))
+	require.NoError(t, err)
+	notified, err = repo.HasNotificationForTicket(ctx, ticketID, string(models.NotificationTicketOverdue))
+	require.NoError(t, err)
+	assert.True(t, notified)
 }
 
 // itTicket создаёт тестовую заявку для уведомлений.

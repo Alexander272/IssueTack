@@ -338,14 +338,14 @@ func TestMattermostNotifier_SendsOverdueDMWithDeadline(t *testing.T) {
 	realmID := *ticket.RealmID
 	dto := &models.CreateNotificationDTO{
 		Type:  string(models.NotificationTicketOverdue),
-		Title: "Задача просрочена",
+		Title: models.OverdueReminderDefaultTitle,
 		Body:  "Тестовая заявка",
 	}
 
 	mockMMRepo.On("GetByRealm", mock.Anything, realmID).Return(&models.RealmMattermost{RealmID: realmID, BotToken: "bt", BotUserID: "bb", IsActive: true}, nil)
 	mockUsers.On("GetByID", mock.Anything, userID).Return(&models.UserData{ID: userID, MattermostID: &mmID}, nil)
 	mockSender.On("Send", "bt", "bb", mmID, mock.MatchedBy(func(msg string) bool {
-		return assert.Contains(t, msg, "**Задача просрочена**\n№12: Тестовая заявка") &&
+		return assert.Contains(t, msg, "**Напоминание о просроченной задаче**\n№12: Тестовая заявка") &&
 			assert.NotContains(t, msg, "**Задача №12 просрочена") &&
 			assert.Contains(t, msg, "Дедлайн: 02.09.2026 12:00") &&
 			assert.Contains(t, msg, "http://localhost:9000/tasks/"+ticket.ID.String())

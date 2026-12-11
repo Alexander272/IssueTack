@@ -667,7 +667,7 @@ func overdueTestRule() *models.OverdueReminderRule {
 	return &models.OverdueReminderRule{
 		Priority: models.PriorityHigh,
 		Interval: 3 * time.Hour,
-		Title:    "Задача просрочена",
+		Title:    "Напоминание о просроченной задаче",
 	}
 }
 
@@ -687,6 +687,7 @@ func TestNotificationService_NotifyOverdue_ManagerExcludedByDefault(t *testing.T
 	}
 
 	mockRepo.On("CanSendReminder", mock.Anything, ticket.ID, models.EventOverdue, reminderDedupInterval(3*time.Hour)).Return(true, nil).Once()
+	mockRepo.On("HasNotificationForTicket", mock.Anything, ticket.ID, string(models.NotificationTicketOverdue)).Return(false, nil).Once()
 	expectDeliverAndPersist(mockRepo, mockNotifier, assigneeID)
 	mockNotifier.AssertNotCalled(t, "Notify", mock.Anything, managerID, mock.Anything, mock.Anything)
 
@@ -712,10 +713,43 @@ func TestNotificationService_NotifyOverdue_ManagerOptedIn_Notified(t *testing.T)
 	}
 
 	mockRepo.On("CanSendReminder", mock.Anything, ticket.ID, models.EventOverdue, reminderDedupInterval(3*time.Hour)).Return(true, nil).Once()
+	mockRepo.On("HasNotificationForTicket", mock.Anything, ticket.ID, string(models.NotificationTicketOverdue)).Return(false, nil).Once()
 	expectDeliverAndPersist(mockRepo, mockNotifier, assigneeID, managerID)
 
 	err := svc.NotifyOverdue(context.Background(), ticket, overdueTestRule())
 	require.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+	mockNotifier.AssertExpectations(t)
+}
+
+// Повторная отправка (тикет уже оповещали): получатели — подписчики
+// overdueRepeat, а не разового overdue; исполнитель присутствует всегда.
+func TestNotificationService_NotifyOverdue_RepeatPhase_RepeatSubscribersOnly(t *testing.T) {
+	assigneeID := uuid.New()
+	repeatSubID := uuid.New()
+	onceOnlyID := uuid.New()
+	categoryID := uuid.New()
+	// eventSubs фикстуры отдаются для любого поля события; onceOnlyID сюда не кладём —
+	// проверяем именно вызов с полем overdueRepeat и состав получателей.
+	mockRepo, mockNotifier, svc := notificationServiceFixtures(notificationFixtureSubs{eventSubs: []uuid.UUID{repeatSubID}})
+
+	ticket := &models.Ticket{
+		ID:       uuid.New(),
+		Title:    "Overdue Ticket",
+		Assignee: &models.UserShort{ID: assigneeID},
+		Category: &models.CategoryShort{ID: categoryID},
+	}
+
+	mockRepo.On("CanSendReminder", mock.Anything, ticket.ID, models.EventOverdue, reminderDedupInterval(3*time.Hour)).Return(true, nil).Once()
+	mockRepo.On("HasNotificationForTicket", mock.Anything, ticket.ID, string(models.NotificationTicketOverdue)).Return(true, nil).Once()
+	expectDeliverAndPersist(mockRepo, mockNotifier, assigneeID, repeatSubID)
+	mockNotifier.AssertNotCalled(t, "Notify", mock.Anything, onceOnlyID, mock.Anything, mock.Anything)
+
+	err := svc.NotifyOverdue(context.Background(), ticket, overdueTestRule())
+
+	require.NoError(t, err)
+	mockSubs := svc.subscriptions.(*mocks.MockTicketSubscriptionOps)
+	mockSubs.AssertCalled(t, "GetSubscribersByEvent", mock.Anything, ticket.ID, categoryID, models.EventFieldName(models.EventOverdueRepeat))
 	mockRepo.AssertExpectations(t)
 	mockNotifier.AssertExpectations(t)
 }
@@ -752,6 +786,7 @@ func TestNotificationService_NotifyOverdue_PartialDeliver_PersistsOnlyDelivered(
 	}
 
 	mockRepo.On("CanSendReminder", mock.Anything, ticket.ID, models.EventOverdue, reminderDedupInterval(3*time.Hour)).Return(true, nil).Once()
+	mockRepo.On("HasNotificationForTicket", mock.Anything, ticket.ID, string(models.NotificationTicketOverdue)).Return(false, nil).Once()
 	mockNotifier.On("Notify", mock.Anything, assigneeID, mock.Anything, mock.Anything).Return(true, nil).Once()
 	mockNotifier.On("Notify", mock.Anything, managerID, mock.Anything, mock.Anything).Return(false, nil).Once()
 	mockRepo.On("Create", mock.Anything, nil, mock.MatchedBy(func(dto *models.CreateNotificationDTO) bool {
@@ -1317,6 +1352,7 @@ func TestNotificationService_NotifyOverdue_DoesNotNotifyNotifiers(t *testing.T) 
 	}
 
 	mockRepo.On("CanSendReminder", mock.Anything, ticket.ID, models.EventOverdue, reminderDedupInterval(3*time.Hour)).Return(true, nil).Once()
+	mockRepo.On("HasNotificationForTicket", mock.Anything, ticket.ID, string(models.NotificationTicketOverdue)).Return(false, nil).Once()
 	expectDeliverAndPersist(mockRepo, mockNotifier, assigneeID)
 
 	err := svc.NotifyOverdue(context.Background(), ticket, overdueTestRule())

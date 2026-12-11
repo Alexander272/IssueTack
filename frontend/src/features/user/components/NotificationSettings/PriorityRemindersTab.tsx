@@ -67,7 +67,7 @@ const toFormValue = (
 		overdueIntervalValue:
 			(overdue?.intervalMinutes ?? OVERDUE_DEFAULT_MINUTES[priority]) / UNIT_FACTORS[overdueUnit],
 		overdueIntervalUnit: overdueUnit,
-		overdueTitle: overdue?.title ?? 'Задача просрочена',
+		overdueTitle: overdue?.title ?? 'Напоминание о просроченной задаче',
 		overdueConfigured: overdue?.configured ?? false,
 	}
 }
