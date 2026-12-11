@@ -79,6 +79,10 @@ func Register(api *gin.RouterGroup, deps Deps) {
 		broadcast.PUT("/:id/notifications/priority-reminders", handlers.savePriorityReminderSettings)
 		broadcast.GET("/:id/notifications/overdue-reminders", handlers.getOverdueReminderSettings)
 		broadcast.PUT("/:id/notifications/overdue-reminders", handlers.saveOverdueReminderSettings)
+		// Комбинированные настройки вкладки «Напоминания» — одним PUT без
+		// промежуточного состояния «активные сохранились, просроченные нет».
+		broadcast.GET("/:id/notifications/reminder-settings", handlers.getReminderSettings)
+		broadcast.PUT("/:id/notifications/reminder-settings", handlers.saveReminderSettings)
 	}
 }
 

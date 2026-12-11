@@ -1120,6 +1120,24 @@ func (m *MockNotificationService) NotifyOverdue(ctx context.Context, ticket *mod
 	args := m.Called(ctx, ticket, rule)
 	return args.Error(0)
 }
+func (m *MockNotificationService) NotifyOverdueBatch(ctx context.Context, tickets []*models.Ticket, rule *models.OverdueReminderRule) error {
+	args := m.Called(ctx, tickets, rule)
+	return args.Error(0)
+}
+func (m *MockNotificationService) GetReminderSettings(ctx context.Context, actorID, realmID uuid.UUID) (*models.ReminderSettingsDTO, error) {
+	args := m.Called(ctx, actorID, realmID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.ReminderSettingsDTO), args.Error(1)
+}
+func (m *MockNotificationService) SaveReminderSettings(ctx context.Context, actorID, realmID uuid.UUID, dto *models.SaveReminderSettingsDTO) (*models.ReminderSettingsDTO, error) {
+	args := m.Called(ctx, actorID, realmID, dto)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.ReminderSettingsDTO), args.Error(1)
+}
 func (m *MockNotificationService) NotifyReminderHigh(ctx context.Context, ticket *models.Ticket, interval time.Duration) error {
 	args := m.Called(ctx, ticket, interval)
 	return args.Error(0)

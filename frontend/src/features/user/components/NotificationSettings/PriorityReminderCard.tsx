@@ -208,8 +208,8 @@ export const PriorityReminderCard: FC<PriorityReminderCardProps> = ({ index, val
 								label='Повторять каждые'
 								valuePath={`reminders.${index}.intervalValue`}
 								unitPath={`reminders.${index}.intervalUnit`}
-								min={1}
-								minMessage='Минимум 1'
+								min={value.intervalUnit === 'minutes' ? 5 : 1}
+								minMessage={value.intervalUnit === 'minutes' ? 'Минимум 5 минут' : 'Минимум 1'}
 								helperText='Не чаще чем раз в 5 минут'
 								errorMessage={errors?.intervalValue?.message}
 							/>

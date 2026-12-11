@@ -32,3 +32,10 @@ export interface IOverdueReminderSetting {
 export interface IOverdueReminderSettingsDTO {
 	reminders: IOverdueReminderSetting[]
 }
+
+// Комбинированные настройки вкладки «Напоминания»: активные и просроченные
+// одним запросом/сохранением.
+export interface IReminderSettingsDTO {
+	reminders: IPriorityReminderSetting[]
+	overdueReminders: IOverdueReminderSetting[]
+}

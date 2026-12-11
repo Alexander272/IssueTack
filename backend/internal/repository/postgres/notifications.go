@@ -276,6 +276,7 @@ func (r *notificationRepository) SaveSettings(ctx context.Context, tx Tx, userID
 // GetOverdueTicketIDsByPriority возвращает ID активных тикетов с просроченным
 // сроком (due_date < now) заданного приоритета в реалме.
 func (r *notificationRepository) GetOverdueTicketIDsByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, now time.Time) ([]uuid.UUID, error) {
+	// Только open/in_progress: pending/on_hold (ожидание/пауза) просрочку не пингуем.
 	query := fmt.Sprintf(`
 		SELECT id
 		FROM %s
@@ -283,7 +284,7 @@ func (r *notificationRepository) GetOverdueTicketIDsByPriority(ctx context.Conte
 			AND priority = $2
 			AND due_date < $3
 			AND closed_at IS NULL
-			AND status IN ('open', 'in_progress', 'pending', 'on_hold')`, Tables.Tickets)
+			AND status IN ('open', 'in_progress')`, Tables.Tickets)
 
 	rows, err := r.db.Query(ctx, query, realmID, priority, now)
 	if err != nil {

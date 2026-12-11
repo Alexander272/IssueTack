@@ -156,6 +156,28 @@ func TestNotificationService_SaveOverdueReminderSettings_Validation(t *testing.T
 	}
 }
 
+// Комбинированное сохранение: обе группы одним вызовом, перепланирование всех джобов.
+func TestNotificationService_SaveReminderSettings_Success(t *testing.T) {
+	actorID := uuid.New()
+	realmID := uuid.New()
+	svc, mockRepo, rescheduler := overdueReminderSettingsService(true, nil)
+	mockRepo.On("UpsertPriorityReminder", mock.Anything, mock.Anything, mock.Anything).Return(nil).Times(2)
+	mockRepo.On("UpsertOverdueReminder", mock.Anything, mock.Anything, mock.Anything).Return(nil).Times(4)
+
+	saved, err := svc.SaveReminderSettings(context.Background(), actorID, realmID, &models.SaveReminderSettingsDTO{
+		Reminders:        validPriorityReminderDTO().Reminders,
+		OverdueReminders: validOverdueReminderDTO().Reminders,
+	})
+
+	require.NoError(t, err)
+	assert.Len(t, saved.Reminders, 2)
+	assert.Len(t, saved.OverdueReminders, 4)
+	assert.True(t, saved.OverdueReminders[0].Configured)
+	mockRepo.AssertExpectations(t)
+	assert.Len(t, rescheduler.rules, 2)
+	assert.Len(t, rescheduler.overdueRules, 4)
+}
+
 func TestNotificationService_SaveOverdueReminderSettings_RescheduleError(t *testing.T) {
 	actorID := uuid.New()
 	svc, mockRepo, rescheduler := overdueReminderSettingsService(true, nil)

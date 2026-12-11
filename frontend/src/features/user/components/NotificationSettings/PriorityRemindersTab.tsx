@@ -4,10 +4,8 @@ import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'react-toastify'
 
 import {
-	useGetOverdueReminderSettingsQuery,
-	useGetPriorityReminderSettingsQuery,
-	useSaveOverdueReminderSettingsMutation,
-	useSavePriorityReminderSettingsMutation,
+	useGetReminderSettingsQuery,
+	useSaveReminderSettingsMutation,
 } from '@/features/realms/realmsApiSlice'
 import type {
 	IPriorityReminderSetting,
@@ -116,34 +114,46 @@ interface PriorityRemindersTabProps {
 }
 
 export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, onDirtyChange }) => {
-	const { data: activeData, isLoading: activeLoading } = useGetPriorityReminderSettingsQuery(realmId)
-	const { data: overdueData, isLoading: overdueLoading } = useGetOverdueReminderSettingsQuery(realmId)
-	const [saveActive, { isLoading: savingActive }] = useSavePriorityReminderSettingsMutation()
-	const [saveOverdue, { isLoading: savingOverdue }] = useSaveOverdueReminderSettingsMutation()
+	// Один комбинированный запрос/сохранение на обе группы настроек:
+	// нет состояния «активные сохранились, просроченные нет».
+	const { data, isLoading } = useGetReminderSettingsQuery(realmId)
+	const [save, { isLoading: saving }] = useSaveReminderSettingsMutation()
 
 	const methods = useForm<PriorityRemindersFormValue>({ defaultValues: { reminders: [] } })
 	const { reset, handleSubmit, formState } = methods
 	const reminders = useWatch({ control: methods.control, name: 'reminders' })
 
 	useEffect(() => {
-		if (activeData?.data && overdueData?.data) {
-			reset(buildFormValues(activeData.data, overdueData.data))
+		if (data?.data) {
+			reset(buildFormValues(data.data.reminders, data.data.overdueReminders))
 		}
-	}, [activeData, overdueData, reset])
+	}, [data, reset])
 
 	useEffect(() => {
 		onDirtyChange?.(formState.isDirty)
 	}, [formState.isDirty, onDirtyChange])
 
 	const handleSave = handleSubmit(async values => {
+		const dto = {
+			reminders: toActivePayload(values).reminders,
+			overdueReminders: toOverduePayload(values).reminders,
+		}
+		// Клиентская проверка до запроса: RHF-минимум задан в единицах поля, а сервер
+		// требует минуты ≥ 5; пустой инпут даёт NaN, который правила RHF не ловят.
+		const all = [...dto.reminders, ...dto.overdueReminders]
+		if (all.some(r => !Number.isFinite(r.intervalMinutes) || r.intervalMinutes < 5 || r.intervalMinutes > 10080)) {
+			toast.error('Интервал напоминаний должен быть от 5 минут до 7 дней')
+			return
+		}
+		if (all.some(r => !r.title)) {
+			toast.error('Заголовок напоминания не может быть пустым')
+			return
+		}
 		try {
-			// Два PUT подряд: активные, затем просроченные. При сбое второго
-			// первый уже сохранён — форма остаётся грязной, повтор идемпотентен.
-			const savedActive = await saveActive({ realmId, dto: toActivePayload(values) }).unwrap()
-			const savedOverdue = await saveOverdue({ realmId, dto: toOverduePayload(values) }).unwrap()
+			const saved = await save({ realmId, dto }).unwrap()
 			reset(
-				savedActive.data && savedOverdue.data
-					? buildFormValues(savedActive.data, savedOverdue.data)
+				saved.data
+					? buildFormValues(saved.data.reminders, saved.data.overdueReminders)
 					: values,
 			)
 			toast.success('Настройки напоминаний сохранены')
@@ -152,7 +162,7 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 		}
 	})
 
-	if (activeLoading || overdueLoading) {
+	if (isLoading) {
 		return <Fallback py={6} />
 	}
 
@@ -161,8 +171,10 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 			<Box component='form' onSubmit={handleSave} noValidate>
 				<SettingsActions
 					dirty={formState.isDirty}
-					saving={savingActive || savingOverdue}
-					onReset={() => reset(buildFormValues(activeData?.data, overdueData?.data))}
+					saving={saving}
+					onReset={() =>
+						reset(buildFormValues(data?.data?.reminders, data?.data?.overdueReminders))
+					}
 				/>
 				<Box
 					sx={{

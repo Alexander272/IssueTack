@@ -202,6 +202,15 @@ func TestSchedulerService_Start_OverdueReminders(t *testing.T) {
 	assert.NoError(t, svc.Stop())
 }
 
+// TestReminderTickPeriod: тик не реже 5 минут — редкие интервалы не привязываются
+// к часу регистрации, а первое уведомление о просрочке не ждёт дольше 5 минут.
+func TestReminderTickPeriod(t *testing.T) {
+	assert.Equal(t, 5*time.Minute, reminderTickPeriod(24*time.Hour))
+	assert.Equal(t, 5*time.Minute, reminderTickPeriod(time.Hour))
+	assert.Equal(t, 5*time.Minute, reminderTickPeriod(30*time.Minute))
+	assert.Equal(t, 3*time.Minute, reminderTickPeriod(3*time.Minute))
+}
+
 // TestSchedulerService_RescheduleOverdueReminder проверяет жизненный цикл overdue-джоба.
 func TestSchedulerService_RescheduleOverdueReminder(t *testing.T) {
 	realmID := uuid.New()
@@ -238,7 +247,9 @@ func TestSchedulerService_NotifyOverdueReminderJob(t *testing.T) {
 
 	mockNotifications.On("GetOverdueTicketIDsByPriority", mock.Anything, realmID, models.PriorityMedium, mock.AnythingOfType("time.Time")).Return([]uuid.UUID{ticketID}, nil).Once()
 	mockTickets.On("GetSummary", mock.Anything, ticketID).Return(ticket, nil).Once()
-	mockNotifications.On("NotifyOverdue", mock.Anything, ticket, mock.MatchedBy(func(rule *models.OverdueReminderRule) bool {
+	mockNotifications.On("NotifyOverdueBatch", mock.Anything, mock.MatchedBy(func(tickets []*models.Ticket) bool {
+		return len(tickets) == 1 && tickets[0] == ticket
+	}), mock.MatchedBy(func(rule *models.OverdueReminderRule) bool {
 		return rule.RealmID == realmID && rule.Priority == models.PriorityMedium &&
 			rule.Interval == 6*time.Hour && rule.Title == models.OverdueReminderDefaultTitle
 	})).Return(nil).Once()

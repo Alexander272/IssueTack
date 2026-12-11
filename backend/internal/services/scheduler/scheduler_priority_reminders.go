@@ -22,15 +22,15 @@ type priorityReminderKey struct {
 // priorityJobRegistry — реестр id живых джобов напоминаний (защищён priorityMu).
 type priorityJobRegistry map[priorityReminderKey]uuid.UUID
 
-// reminderTickPeriod — период тиков джоба напоминания: не реже раза в час.
+// reminderTickPeriod — период тиков джоба напоминания: не реже раза в 5 минут.
 // Фактическую частоту отправок держит дедуп сервиса (CanSendReminder от
-// интервала правила), а тик не реже часа гарантирует, что редкий интервал
-// (например, 24ч или 3 дня) не привяжется к часу регистрации: тик в момент
-// вне рабочего окна просто пропускается, и первое рабочее утро не зависит
-// от того, во сколько стартовало приложение.
+// интервала правила), а частый тик гарантирует два свойства: редкий интервал
+// (например, 24ч или 3 дня) не привязывается к часу регистрации (тик вне
+// рабочего окна просто пропускается), и первое уведомление по просрочке
+// не задерживается дольше 5 минут после наступления срока в рабочее время.
 func reminderTickPeriod(interval time.Duration) time.Duration {
-	if interval > time.Hour {
-		return time.Hour
+	if interval > 5*time.Minute {
+		return 5 * time.Minute
 	}
 	return interval
 }
@@ -279,15 +279,22 @@ func (s *SchedulerService) notifyOverdueReminderJob(ctx context.Context, realmID
 		Interval: interval,
 		Title:    title,
 	}
+	// Батч: сервис сам разложит по получателям и свернёт в дайджест тем,
+	// у кого тикетов больше порога, — иначе по 30 DM в час одному исполнителю.
+	tickets := make([]*models.Ticket, 0, len(ids))
 	for _, id := range ids {
 		ticket, err := s.tickets.GetSummary(ctx, id)
 		if err != nil {
 			error_bot.BestEffort("failed to load overdue reminder ticket", err, map[string]string{"ticket_id": id.String()})
 			continue
 		}
-		if err := s.notifications.NotifyOverdue(ctx, ticket, rule); err != nil {
-			error_bot.BestEffort("failed to notify overdue reminder", err, map[string]string{"ticket_id": id.String()})
-		}
+		tickets = append(tickets, ticket)
+	}
+	if err := s.notifications.NotifyOverdueBatch(ctx, tickets, rule); err != nil {
+		error_bot.BestEffort("failed to notify overdue reminders batch", err, map[string]string{
+			"realm_id": realmID.String(),
+			"priority": string(priority),
+		})
 	}
 	if len(ids) > 0 {
 		logger.Info(fmt.Sprintf("Found %d overdue %s-priority tickets in realm %s", len(ids), priority, realmID))

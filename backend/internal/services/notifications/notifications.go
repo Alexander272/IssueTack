@@ -94,6 +94,9 @@ type Notifications interface {
 	// приоритета: исполнителю и явно подписавшимся на событие «Просрочка»
 	// (менеджер по роли не добавляется). Дедуп — CanSendReminder от интервала правила.
 	NotifyOverdue(ctx context.Context, ticket *models.Ticket, rule *models.OverdueReminderRule) error
+	// NotifyOverdueBatch — напоминания о просрочке пачки тикетов одного тика:
+	// дедуп по тикетам, затем отправка по получателям (дайджест при превышении порога).
+	NotifyOverdueBatch(ctx context.Context, tickets []*models.Ticket, rule *models.OverdueReminderRule) error
 	// GetOverdueTicketIDsByPriority возвращает ID активных просроченных тикетов
 	// заданного приоритета в реалме.
 	GetOverdueTicketIDsByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, now time.Time) ([]uuid.UUID, error)
@@ -109,6 +112,12 @@ type Notifications interface {
 	// SaveOverdueReminderSettings сохраняет настройки просрочки реалма и
 	// перепланирует его джобы. Только начальник области.
 	SaveOverdueReminderSettings(ctx context.Context, actorID, realmID uuid.UUID, dto *models.SaveOverdueReminderSettingsDTO) ([]*models.OverdueReminderSettingDTO, error)
+	// GetReminderSettings возвращает обе группы настроек напоминаний реалма
+	// одним объектом (активные + просрочка). Только начальник области.
+	GetReminderSettings(ctx context.Context, actorID, realmID uuid.UUID) (*models.ReminderSettingsDTO, error)
+	// SaveReminderSettings сохраняет обе группы настроек одной транзакцией БД
+	// и перепланирует все джобы. Только начальник области.
+	SaveReminderSettings(ctx context.Context, actorID, realmID uuid.UUID, dto *models.SaveReminderSettingsDTO) (*models.ReminderSettingsDTO, error)
 	// GetActiveByPriority возвращает ID активных непросроченных тикетов заданного
 	// приоритета в реалме; before > 0 ограничивает по сроку только заявки с due_date,
 	// заявки без срока попадают в выборку всегда.

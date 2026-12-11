@@ -24,12 +24,14 @@ type stubPriorityReminderNotifications struct {
 
 	settings        []*models.PriorityReminderSettingDTO
 	overdueSettings []*models.OverdueReminderSettingDTO
+	combined        *models.ReminderSettingsDTO
 	err             error
 
 	gotActorID    uuid.UUID
 	gotRealmID    uuid.UUID
 	gotDTO        *models.SavePriorityReminderSettingsDTO
 	gotOverdueDTO *models.SaveOverdueReminderSettingsDTO
+	gotCombined   *models.SaveReminderSettingsDTO
 }
 
 func (s *stubPriorityReminderNotifications) GetPriorityReminderSettings(_ context.Context, actorID, realmID uuid.UUID) ([]*models.PriorityReminderSettingDTO, error) {
@@ -52,6 +54,16 @@ func (s *stubPriorityReminderNotifications) SaveOverdueReminderSettings(_ contex
 	return s.overdueSettings, s.err
 }
 
+func (s *stubPriorityReminderNotifications) GetReminderSettings(_ context.Context, actorID, realmID uuid.UUID) (*models.ReminderSettingsDTO, error) {
+	s.gotActorID, s.gotRealmID = actorID, realmID
+	return s.combined, s.err
+}
+
+func (s *stubPriorityReminderNotifications) SaveReminderSettings(_ context.Context, actorID, realmID uuid.UUID, dto *models.SaveReminderSettingsDTO) (*models.ReminderSettingsDTO, error) {
+	s.gotActorID, s.gotRealmID, s.gotCombined = actorID, realmID, dto
+	return s.combined, s.err
+}
+
 func priorityReminderHandler(t *testing.T, stub *stubPriorityReminderNotifications, user models.User) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -65,6 +77,8 @@ func priorityReminderHandler(t *testing.T, stub *stubPriorityReminderNotificatio
 	})
 	engine.GET("/realms/:id/notifications/priority-reminders", h.getPriorityReminderSettings)
 	engine.PUT("/realms/:id/notifications/priority-reminders", h.savePriorityReminderSettings)
+	engine.GET("/realms/:id/notifications/reminder-settings", h.getReminderSettings)
+	engine.PUT("/realms/:id/notifications/reminder-settings", h.saveReminderSettings)
 	return engine
 }
 
@@ -121,6 +135,28 @@ func TestPriorityReminderSettings_DeniedPropagates(t *testing.T) {
 
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Contains(t, rec.Body.String(), "AU002")
+}
+
+func TestSaveReminderSettings_CombinedPassesBody(t *testing.T) {
+	realmID, actorID := uuid.New(), uuid.New()
+	stub := &stubPriorityReminderNotifications{combined: &models.ReminderSettingsDTO{
+		Reminders:        []*models.PriorityReminderSettingDTO{{Priority: models.PriorityHigh, Enabled: true, IntervalMinutes: 180, BeforeMinutes: 4320, Title: "Важная задача", Configured: true}},
+		OverdueReminders: []*models.OverdueReminderSettingDTO{{Priority: models.PriorityLow, Enabled: true, IntervalMinutes: 1440, Title: "Напоминание о просроченной задаче", Configured: true}},
+	}}
+	engine := priorityReminderHandler(t, stub, models.User{ID: actorID})
+
+	body := `{"reminders":[{"priority":"high","enabled":true,"intervalMinutes":180,"beforeMinutes":4320,"title":"Важная задача"}],"overdueReminders":[{"priority":"low","enabled":true,"intervalMinutes":1440,"title":"Напоминание о просроченной задаче"}]}`
+	req := httptest.NewRequest(http.MethodPut, "/realms/"+realmID.String()+"/notifications/reminder-settings", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NotNil(t, stub.gotCombined)
+	require.Len(t, stub.gotCombined.Reminders, 1)
+	require.Len(t, stub.gotCombined.OverdueReminders, 1)
+	assert.Equal(t, realmID, stub.gotRealmID)
+	assert.Equal(t, actorID, stub.gotActorID)
 }
 
 func TestPriorityReminderSettings_InvalidRealmID(t *testing.T) {

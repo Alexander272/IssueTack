@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -750,6 +751,63 @@ func TestNotificationService_NotifyOverdue_RepeatPhase_RepeatSubscribersOnly(t *
 	require.NoError(t, err)
 	mockSubs := svc.subscriptions.(*mocks.MockTicketSubscriptionOps)
 	mockSubs.AssertCalled(t, "GetSubscribersByEvent", mock.Anything, ticket.ID, categoryID, models.EventFieldName(models.EventOverdueRepeat))
+	mockRepo.AssertExpectations(t)
+	mockNotifier.AssertExpectations(t)
+}
+
+// Дайджест: у исполнителя больше порога готовых тикетов за тик — одно DM
+// списком (data.digest) вместо потока по одному; журнал пишется по каждому тикету.
+func TestNotificationService_NotifyOverdueBatch_DigestAboveThreshold(t *testing.T) {
+	mockRepo, mockNotifier, svc := notificationServiceFixtures()
+
+	assigneeID := uuid.New()
+	tickets := make([]*models.Ticket, 0, 4)
+	for i := 0; i < 4; i++ {
+		tickets = append(tickets, &models.Ticket{
+			ID:       uuid.New(),
+			Title:    "Overdue Ticket",
+			Assignee: &models.UserShort{ID: assigneeID},
+		})
+	}
+
+	mockRepo.On("CanSendReminder", mock.Anything, mock.Anything, models.EventOverdue, reminderDedupInterval(3*time.Hour)).Return(true, nil)
+	mockRepo.On("HasNotificationForTicket", mock.Anything, mock.Anything, string(models.NotificationTicketOverdue)).Return(false, nil)
+	mockNotifier.On("Notify", mock.Anything, assigneeID, mock.MatchedBy(func(dto *models.CreateNotificationDTO) bool {
+		return strings.Contains(string(dto.Data), `"digest"`)
+	}), mock.Anything).Return(true, nil).Once()
+	mockRepo.On("Create", mock.Anything, nil, mock.MatchedBy(func(dto *models.CreateNotificationDTO) bool {
+		return dto.UserID == assigneeID
+	})).Return(nil).Times(4)
+
+	err := svc.NotifyOverdueBatch(context.Background(), tickets, overdueTestRule())
+
+	require.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+	mockNotifier.AssertExpectations(t)
+}
+
+// Ниже порога — индивидуальные DM по каждому тикету, без дайджеста.
+func TestNotificationService_NotifyOverdueBatch_IndividualBelowThreshold(t *testing.T) {
+	mockRepo, mockNotifier, svc := notificationServiceFixtures()
+
+	assigneeID := uuid.New()
+	tickets := []*models.Ticket{
+		{ID: uuid.New(), Title: "Overdue One", Assignee: &models.UserShort{ID: assigneeID}},
+		{ID: uuid.New(), Title: "Overdue Two", Assignee: &models.UserShort{ID: assigneeID}},
+	}
+
+	mockRepo.On("CanSendReminder", mock.Anything, mock.Anything, models.EventOverdue, reminderDedupInterval(3*time.Hour)).Return(true, nil)
+	mockRepo.On("HasNotificationForTicket", mock.Anything, mock.Anything, string(models.NotificationTicketOverdue)).Return(false, nil)
+	mockNotifier.On("Notify", mock.Anything, assigneeID, mock.MatchedBy(func(dto *models.CreateNotificationDTO) bool {
+		return !strings.Contains(string(dto.Data), `"digest"`)
+	}), mock.Anything).Return(true, nil).Times(2)
+	mockRepo.On("Create", mock.Anything, nil, mock.MatchedBy(func(dto *models.CreateNotificationDTO) bool {
+		return dto.UserID == assigneeID
+	})).Return(nil).Times(2)
+
+	err := svc.NotifyOverdueBatch(context.Background(), tickets, overdueTestRule())
+
+	require.NoError(t, err)
 	mockRepo.AssertExpectations(t)
 	mockNotifier.AssertExpectations(t)
 }

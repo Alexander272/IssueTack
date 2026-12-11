@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	json "github.com/goccy/go-json"
@@ -105,6 +106,15 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 		}
 	}
 
+	// Дайджест просрочки: один DM списком тикетов вместо потока по одному
+	// (data.digest собирает сервис батча). Ссылки — плагинные по каждому тикету;
+	// блок links представителя не добавляем, чтобы не дублировать первую заявку.
+	if notif.Type == string(models.NotificationTicketOverdue) && len(notif.Data) > 0 {
+		if text, ok := overdueDigestText(notif); ok {
+			return text
+		}
+	}
+
 	// Просрочка с заголовком из DTO (правило реалма; сервис всегда ставит
 	// дефолт «Напоминание о просроченной задаче»): две строки, как напоминания по приоритету,
 	// плюс строка дедлайна. Без заголовка — прежняя однострочная ветка ниже.
@@ -126,9 +136,7 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 				text += "\nИсполнитель: " + label
 			}
 		}
-		if ticket.DueDate != nil {
-			text += fmt.Sprintf("\nДедлайн: %s", ticket.DueDate.Format("02.01.2006 15:04"))
-		}
+		text += overdueDeadlineLine(ticket)
 		return text + links
 	}
 
@@ -152,8 +160,8 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 				text += "\nИсполнитель: " + label
 			}
 		}
-		if notif.Type == string(models.NotificationTicketOverdue) && ticket.DueDate != nil {
-			text += fmt.Sprintf("\nДедлайн: %s", ticket.DueDate.Format("02.01.2006 15:04"))
+		if notif.Type == string(models.NotificationTicketOverdue) {
+			text += overdueDeadlineLine(ticket)
 		}
 		if notif.Type == string(models.NotificationTicketUpdated) {
 			if details := n.changesSummary(ctx, user.ID, notif.Data); details != "" {
@@ -222,6 +230,93 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 	}
 
 	return text + links
+}
+
+// pluralIndexRu: 0 — «1», 1 — «2–4», 2 — остальное (русская плюрализация).
+func pluralIndexRu(n int) int {
+	abs := n % 100
+	d := abs % 10
+	if abs > 10 && abs < 20 {
+		return 2
+	}
+	if d > 1 && d < 5 {
+		return 1
+	}
+	if d == 1 {
+		return 0
+	}
+	return 2
+}
+
+// overdueAgeText возвращает возраст просрочки с предлогом: «на 2 дня».
+func overdueAgeText(due, now time.Time) string {
+	d := now.Sub(due)
+	if d < time.Minute {
+		return "на 1 минуту"
+	}
+	var n int
+	var forms [3]string
+	switch {
+	case d < time.Hour:
+		n = int(d / time.Minute)
+		forms = [3]string{"минуту", "минуты", "минут"}
+	case d < 48*time.Hour:
+		n = int(d / time.Hour)
+		forms = [3]string{"час", "часа", "часов"}
+	default:
+		n = int(d / (24 * time.Hour))
+		forms = [3]string{"день", "дня", "дней"}
+	}
+	return fmt.Sprintf("на %d %s", n, forms[pluralIndexRu(n)])
+}
+
+// overdueDeadlineLine — строка «Дедлайн: … (просрочена на …)»; пусто без срока.
+func overdueDeadlineLine(ticket *models.Ticket) string {
+	if ticket == nil || ticket.DueDate == nil {
+		return ""
+	}
+	return fmt.Sprintf("\nДедлайн: %s (просрочена %s)", ticket.DueDate.Format("02.01.2006 15:04"), overdueAgeText(*ticket.DueDate, time.Now()))
+}
+
+// overdueDigestText собирает дайджест просрочки из data.digest; второй результат
+// false — payload не дайджест, вызывающий идёт дальше по обычным веткам.
+func overdueDigestText(notif *models.CreateNotificationDTO) (string, bool) {
+	var payload struct {
+		Digest []struct {
+			TicketID string     `json:"ticket_id"`
+			Number   *int       `json:"number,omitempty"`
+			Title    string     `json:"title"`
+			DueDate  *time.Time `json:"due_date,omitempty"`
+		} `json:"digest"`
+		Count int `json:"count"`
+	}
+	if err := json.Unmarshal(notif.Data, &payload); err != nil || len(payload.Digest) == 0 {
+		return "", false
+	}
+	title := strings.TrimSpace(notif.Title)
+	if title == "" {
+		title = models.OverdueReminderDefaultTitle
+	}
+	lines := []string{fmt.Sprintf("**%s**", title), fmt.Sprintf("Просрочено задач: %d", payload.Count)}
+	for _, item := range payload.Digest {
+		num := "—"
+		if item.Number != nil {
+			num = fmt.Sprintf("№%d", *item.Number)
+		}
+		link := ""
+		if id, err := uuid.Parse(item.TicketID); err == nil {
+			link = pluginDeepLink(id)
+		}
+		line := fmt.Sprintf("- [%s](%s): %s", num, link, item.Title)
+		if item.DueDate != nil {
+			line += fmt.Sprintf(" (просрочена %s)", overdueAgeText(*item.DueDate, time.Now()))
+		}
+		lines = append(lines, line)
+	}
+	if payload.Count > len(payload.Digest) {
+		lines = append(lines, fmt.Sprintf("…и ещё %d", payload.Count-len(payload.Digest)))
+	}
+	return strings.Join(lines, "\n"), true
 }
 
 // creatorLine собирает строку «Создатель» для DM. Создателя и заказчика

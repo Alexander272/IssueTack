@@ -2,6 +2,7 @@ package mattermost
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -347,8 +348,40 @@ func TestMattermostNotifier_SendsOverdueDMWithDeadline(t *testing.T) {
 	mockSender.On("Send", "bt", "bb", mmID, mock.MatchedBy(func(msg string) bool {
 		return assert.Contains(t, msg, "**Напоминание о просроченной задаче**\n№12: Тестовая заявка") &&
 			assert.NotContains(t, msg, "**Задача №12 просрочена") &&
-			assert.Contains(t, msg, "Дедлайн: 02.09.2026 12:00") &&
+			assert.Contains(t, msg, "Дедлайн: 02.09.2026 12:00 (просрочена на ") &&
 			assert.Contains(t, msg, "http://localhost:9000/tasks/"+ticket.ID.String())
+	})).Return(nil).Once()
+
+	delivered, err := svc.Notify(context.Background(), userID, dto, ticket)
+	assert.NoError(t, err)
+	assert.True(t, delivered)
+	mockSender.AssertExpectations(t)
+}
+
+func TestMattermostNotifier_SendsOverdueDigestDM(t *testing.T) {
+	mockMMRepo, mockUsers, mockSender, svc := mattermostNotifierServiceFixtures()
+
+	userID := uuid.New()
+	mmID := "mm-user-digest"
+	ticket := mmTicket()
+	realmID := *ticket.RealmID
+	due := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	num := 12
+	digestData := fmt.Sprintf(`{"digest":[{"ticket_id":%q,"number":%d,"title":"Первая задача","due_date":%q},{"ticket_id":%q,"title":"Вторая задача","due_date":%q}],"count":5}`,
+		ticket.ID.String(), num, due.Format(time.RFC3339), ticket.ID.String(), due.Format(time.RFC3339))
+	dto := &models.CreateNotificationDTO{
+		Type:  string(models.NotificationTicketOverdue),
+		Title: models.OverdueReminderDefaultTitle,
+		Data:  json.RawMessage(digestData),
+	}
+
+	mockMMRepo.On("GetByRealm", mock.Anything, realmID).Return(&models.RealmMattermost{RealmID: realmID, BotToken: "bt", BotUserID: "bb", IsActive: true}, nil)
+	mockUsers.On("GetByID", mock.Anything, userID).Return(&models.UserData{ID: userID, MattermostID: &mmID}, nil)
+	mockSender.On("Send", "bt", "bb", mmID, mock.MatchedBy(func(msg string) bool {
+		return assert.Contains(t, msg, "**Напоминание о просроченной задаче**\nПросрочено задач: 5\n") &&
+			assert.Contains(t, msg, "- [№12](/plug/issuetrack/ticket/"+ticket.ID.String()+"): Первая задача (просрочена на ") &&
+			assert.Contains(t, msg, "Вторая задача") &&
+			assert.Contains(t, msg, "…и ещё 3")
 	})).Return(nil).Once()
 
 	delivered, err := svc.Notify(context.Background(), userID, dto, ticket)

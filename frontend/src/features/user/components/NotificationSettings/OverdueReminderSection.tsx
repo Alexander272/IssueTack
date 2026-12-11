@@ -73,8 +73,8 @@ export const OverdueReminderSection: FC<OverdueReminderSectionProps> = ({ index,
 					label='Повторять каждые'
 					valuePath={`reminders.${index}.overdueIntervalValue`}
 					unitPath={`reminders.${index}.overdueIntervalUnit`}
-					min={1}
-					minMessage='Минимум 1'
+					min={value.overdueIntervalUnit === 'minutes' ? 5 : 1}
+					minMessage={value.overdueIntervalUnit === 'minutes' ? 'Минимум 5 минут' : 'Минимум 1'}
 					helperText='Не чаще чем раз в 5 минут'
 					errorMessage={errors?.overdueIntervalValue?.message}
 				/>

@@ -80,3 +80,17 @@ type PriorityReminderSettingDTO struct {
 type SavePriorityReminderSettingsDTO struct {
 	Reminders []*PriorityReminderSettingDTO `json:"reminders"`
 }
+
+// ReminderSettingsDTO — комбинированный ответ вкладки «Напоминания»:
+// активные напоминания и напоминания о просрочке одним объектом.
+type ReminderSettingsDTO struct {
+	Reminders        []*PriorityReminderSettingDTO `json:"reminders"`
+	OverdueReminders []*OverdueReminderSettingDTO  `json:"overdueReminders"`
+}
+
+// SaveReminderSettingsDTO — тело комбинированного PUT: оба набора сохраняются
+// в одной транзакции, затем джобы перепланируются все разом.
+type SaveReminderSettingsDTO struct {
+	Reminders        []*PriorityReminderSettingDTO `json:"reminders"`
+	OverdueReminders []*OverdueReminderSettingDTO  `json:"overdueReminders"`
+}
