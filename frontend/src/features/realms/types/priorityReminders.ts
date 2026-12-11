@@ -17,3 +17,18 @@ export interface IPriorityReminderSetting {
 export interface IPriorityReminderSettingsDTO {
 	reminders: IPriorityReminderSetting[]
 }
+
+// Напоминания о просрочке — по всем четырём приоритетам.
+export type OverdueReminderPriority = 'low' | 'medium' | 'high' | 'urgent'
+
+export interface IOverdueReminderSetting {
+	priority: OverdueReminderPriority
+	enabled: boolean
+	intervalMinutes: number
+	title: string
+	configured: boolean
+}
+
+export interface IOverdueReminderSettingsDTO {
+	reminders: IOverdueReminderSetting[]
+}

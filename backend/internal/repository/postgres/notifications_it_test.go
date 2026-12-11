@@ -177,6 +177,80 @@ func TestNotificationRepository_PriorityReminders_IT(t *testing.T) {
 	assert.Empty(t, ids, "заявка с high-приоритетом не попадает в urgent-выборку")
 }
 
+// Настройки просрочки: upsert, эффективные дефолты лестницы по четырём приоритетам
+// и выборка просроченных заявок по (реалм, приоритет).
+func TestNotificationRepository_OverdueReminders_IT(t *testing.T) {
+	pool := itPool(t)
+	ctx := context.Background()
+	f := newItFixture()
+	t.Cleanup(func() { f.cleanup(t, pool) })
+
+	realmID := f.realm(ctx, pool)
+	groupID := f.group(ctx, pool, realmID, "Группа "+realmID.String())
+	userID := f.user(ctx, pool, "testuser4-"+realmID.String()[:8])
+	f.joinRealm(ctx, pool, userID, realmID, f.role(ctx, pool, f.slug(realmID, "user"), realmID))
+	ticketID := f.ticket(ctx, pool, realmID, groupID, userID, userID)
+
+	repo := NewNotificationRepo(pool, NewTransactionRepo(pool))
+
+	rows, err := repo.GetOverdueReminders(ctx, realmID)
+	require.NoError(t, err)
+	assert.Empty(t, rows)
+
+	require.NoError(t, repo.UpsertOverdueReminder(ctx, nil, &models.OverdueReminder{
+		RealmID: realmID, Priority: models.PriorityLow, Enabled: true,
+		IntervalMinutes: 120, Title: "Свой заголовок",
+	}))
+	require.NoError(t, repo.UpsertOverdueReminder(ctx, nil, &models.OverdueReminder{
+		RealmID: realmID, Priority: models.PriorityLow, Enabled: true,
+		IntervalMinutes: 180, Title: "",
+	}))
+
+	rows, err = repo.GetOverdueReminders(ctx, realmID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, 180, rows[0].IntervalMinutes)
+	assert.Equal(t, "Свой заголовок", rows[0].Title, "пустой заголовок не затирает сохранённый")
+
+	rules, err := repo.ListEffectiveOverdueReminders(ctx, models.DefaultOverdueReminderDefaults())
+	require.NoError(t, err)
+	var realmRules []*models.OverdueReminderRule
+	for _, rule := range rules {
+		if rule.RealmID == realmID {
+			realmRules = append(realmRules, rule)
+		}
+	}
+	require.Len(t, realmRules, 4)
+	// Порядок выборки — по приоритету (алфавитный): high, low, medium, urgent.
+	byPriority := make(map[models.Priority]*models.OverdueReminderRule, len(realmRules))
+	for _, rule := range realmRules {
+		byPriority[rule.Priority] = rule
+	}
+	assert.Equal(t, 3*time.Hour, byPriority[models.PriorityLow].Interval, "low — сохранённая строка (180 мин = 3ч)")
+	assert.Equal(t, "Свой заголовок", byPriority[models.PriorityLow].Title)
+	assert.Equal(t, 6*time.Hour, byPriority[models.PriorityMedium].Interval)
+	assert.Equal(t, 3*time.Hour, byPriority[models.PriorityHigh].Interval)
+	assert.Equal(t, time.Hour, byPriority[models.PriorityUrgent].Interval)
+	assert.Equal(t, models.OverdueReminderDefaultTitle, byPriority[models.PriorityUrgent].Title)
+	assert.True(t, byPriority[models.PriorityMedium].Enabled)
+
+	// Выборка просроченных: фикстура создаёт заявку high без срока — двигаем срок в прошлое.
+	_, err = pool.Exec(ctx, `UPDATE tickets SET due_date = NOW() - INTERVAL '1 hour' WHERE id = $1`, ticketID)
+	require.NoError(t, err)
+
+	ids, err := repo.GetOverdueTicketIDsByPriority(ctx, realmID, models.PriorityHigh, time.Now())
+	require.NoError(t, err)
+	assert.Contains(t, ids, ticketID)
+
+	ids, err = repo.GetOverdueTicketIDsByPriority(ctx, realmID, models.PriorityUrgent, time.Now())
+	require.NoError(t, err)
+	assert.Empty(t, ids)
+
+	ids, err = repo.GetOverdueTicketIDsByPriority(ctx, uuid.New(), models.PriorityHigh, time.Now())
+	require.NoError(t, err)
+	assert.Empty(t, ids, "чужой реалм заявок не видит")
+}
+
 // itTicket создаёт тестовую заявку для уведомлений.
 func (f *itFixture) ticket(ctx context.Context, pool *pgxpool.Pool, realmID, groupID, creatorID, ownerID uuid.UUID) uuid.UUID {
 	id := uuid.New()

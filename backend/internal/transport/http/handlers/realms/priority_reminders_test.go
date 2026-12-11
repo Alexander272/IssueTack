@@ -22,12 +22,14 @@ import (
 type stubPriorityReminderNotifications struct {
 	notifications.Notifications
 
-	settings []*models.PriorityReminderSettingDTO
-	err      error
+	settings        []*models.PriorityReminderSettingDTO
+	overdueSettings []*models.OverdueReminderSettingDTO
+	err             error
 
-	gotActorID uuid.UUID
-	gotRealmID uuid.UUID
-	gotDTO     *models.SavePriorityReminderSettingsDTO
+	gotActorID    uuid.UUID
+	gotRealmID    uuid.UUID
+	gotDTO        *models.SavePriorityReminderSettingsDTO
+	gotOverdueDTO *models.SaveOverdueReminderSettingsDTO
 }
 
 func (s *stubPriorityReminderNotifications) GetPriorityReminderSettings(_ context.Context, actorID, realmID uuid.UUID) ([]*models.PriorityReminderSettingDTO, error) {
@@ -38,6 +40,16 @@ func (s *stubPriorityReminderNotifications) GetPriorityReminderSettings(_ contex
 func (s *stubPriorityReminderNotifications) SavePriorityReminderSettings(_ context.Context, actorID, realmID uuid.UUID, dto *models.SavePriorityReminderSettingsDTO) ([]*models.PriorityReminderSettingDTO, error) {
 	s.gotActorID, s.gotRealmID, s.gotDTO = actorID, realmID, dto
 	return s.settings, s.err
+}
+
+func (s *stubPriorityReminderNotifications) GetOverdueReminderSettings(_ context.Context, actorID, realmID uuid.UUID) ([]*models.OverdueReminderSettingDTO, error) {
+	s.gotActorID, s.gotRealmID = actorID, realmID
+	return s.overdueSettings, s.err
+}
+
+func (s *stubPriorityReminderNotifications) SaveOverdueReminderSettings(_ context.Context, actorID, realmID uuid.UUID, dto *models.SaveOverdueReminderSettingsDTO) ([]*models.OverdueReminderSettingDTO, error) {
+	s.gotActorID, s.gotRealmID, s.gotOverdueDTO = actorID, realmID, dto
+	return s.overdueSettings, s.err
 }
 
 func priorityReminderHandler(t *testing.T, stub *stubPriorityReminderNotifications, user models.User) *gin.Engine {

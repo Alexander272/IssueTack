@@ -13,6 +13,8 @@ import type {
 import type {
 	IPriorityReminderSetting,
 	IPriorityReminderSettingsDTO,
+	IOverdueReminderSetting,
+	IOverdueReminderSettingsDTO,
 } from './types/priorityReminders'
 import { apiSlice } from '@/app/apiSlice'
 import { API } from '@/app/api'
@@ -180,6 +182,26 @@ const realmsApiSlice = apiSlice.injectEndpoints({
 			}),
 			invalidatesTags: [{ type: 'Realms', id: 'ALL' }],
 		}),
+
+		getOverdueReminderSettings: builder.query<{ data: IOverdueReminderSetting[] }, string>({
+			query: realmId => ({
+				url: API.realms.overdueReminders(realmId),
+				method: 'GET',
+			}),
+			providesTags: [{ type: 'Realms', id: 'ALL' }],
+		}),
+
+		saveOverdueReminderSettings: builder.mutation<
+			{ data: IOverdueReminderSetting[] },
+			{ realmId: string; dto: IOverdueReminderSettingsDTO }
+		>({
+			query: ({ realmId, dto }) => ({
+				url: API.realms.overdueReminders(realmId),
+				method: 'PUT',
+				body: dto,
+			}),
+			invalidatesTags: [{ type: 'Realms', id: 'ALL' }],
+		}),
 	}),
 })
 
@@ -199,4 +221,6 @@ export const {
 	useLazyGetMattermostMessageQuery,
 	useGetPriorityReminderSettingsQuery,
 	useSavePriorityReminderSettingsMutation,
+	useGetOverdueReminderSettingsQuery,
+	useSaveOverdueReminderSettingsMutation,
 } = realmsApiSlice

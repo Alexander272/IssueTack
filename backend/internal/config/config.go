@@ -49,6 +49,9 @@ type (
 		// Расписание проверки (robfig/cron): "@daily", "@every 6h", "0 3 * * *"
 		AutoCloseSchedule string `yaml:"auto_close_schedule" env:"TICKETS_AUTO_CLOSE_SCHEDULE" env-default:"@daily"`
 		// Расписание проверки просроченных задач ("@hourly", "@every 30m", "" — отключено)
+		// DEPRECATED: расписание просрочки больше не читается — периодические
+		// напоминания о просрочке настраиваются на реалм и приоритет из UI
+		// (overdue_reminder_settings); ключ оставлен ради совместимости конфига.
 		NotifyOverdueSchedule string `yaml:"notify_overdue_schedule" env:"TICKETS_NOTIFY_OVERDUE_SCHEDULE" env-default:"@hourly"`
 		// Дефолт частоты напоминаний по активным заявкам с приоритетом "высокий"
 		// (0 — отключено). Действует для реалмов без сохранённых настроек в БД

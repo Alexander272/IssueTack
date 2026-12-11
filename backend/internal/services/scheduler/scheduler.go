@@ -52,6 +52,9 @@ type SchedulerService struct {
 	// priorityJobs — живые джобы напоминаний по приоритету в разрезе
 	// (реалм, приоритет); заполняется в Start и при сохранении настроек из UI.
 	priorityJobs priorityJobRegistry
+	// overdueJobs — живые джобы периодических напоминаний о просрочке,
+	// тот же ключ (реалм, приоритет), тот же priorityMu.
+	overdueJobs priorityJobRegistry
 }
 
 // MattermostSender — минимальный интерфейс отправки DM для напоминаний
@@ -126,6 +129,7 @@ func NewSchedulerService(deps *SchedulerDeps) *SchedulerService {
 		mattermostSync:          deps.MattermostSync,
 		workingHours:            deps.WorkingHours,
 		priorityJobs:            make(priorityJobRegistry),
+		overdueJobs:             make(priorityJobRegistry),
 	}
 }
 
@@ -172,18 +176,6 @@ func (s *SchedulerService) Start(conf *config.TicketConfig) error {
 		logger.Info("auto-close of resolved tickets is disabled")
 	}
 
-	if conf.NotifyOverdueSchedule != "" {
-		_, err := s.cron.NewJob(
-			gocron.CronJob(conf.NotifyOverdueSchedule, false),
-			gocron.NewTask(s.notifyOverdueJob),
-		)
-		if err != nil {
-			return fmt.Errorf("failed to create overdue-notify job. error: %w", err)
-		}
-		registered = true
-		logger.Info("overdue-notify scheduler started, schedule: " + conf.NotifyOverdueSchedule)
-	}
-
 	if conf.DeadlineSoonSchedule != "" {
 		_, err := s.cron.NewJob(
 			gocron.CronJob(conf.DeadlineSoonSchedule, false),
@@ -226,6 +218,25 @@ func (s *SchedulerService) Start(conf *config.TicketConfig) error {
 			}
 		}
 		logger.Info(fmt.Sprintf("priority reminder rules loaded: %d (realm × priority)", len(rules)))
+	}
+
+	// Напоминания о просрочке: эффективные правила на (реалм, приоритет) из
+	// сервиса уведомлений — периодические джобы вместо прежнего одного
+	// глобального cron по NotifyOverdueSchedule (ключ конфига deprecated).
+	if s.notifications != nil {
+		rules, err := s.notifications.ListOverdueReminderRules(context.Background())
+		if err != nil {
+			return fmt.Errorf("failed to load overdue reminder rules. error: %w", err)
+		}
+		for _, rule := range rules {
+			if err := s.RescheduleOverdueReminder(context.Background(), rule); err != nil {
+				return fmt.Errorf("failed to register overdue reminder job. error: %w", err)
+			}
+			if rule.Enabled && rule.Interval > 0 {
+				registered = true
+			}
+		}
+		logger.Info(fmt.Sprintf("overdue reminder rules loaded: %d (realm × priority)", len(rules)))
 	}
 
 	if conf.EquipmentReturnSchedule != "" {

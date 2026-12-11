@@ -94,6 +94,17 @@ func TestSchedulerService_Start_InvalidSchedule(t *testing.T) {
 	assert.NoError(t, svc.Stop())
 }
 
+// overdueReminderRule собирает включённое правило просрочки для тестов.
+func overdueReminderRule(realmID uuid.UUID, priority models.Priority, interval time.Duration) *models.OverdueReminderRule {
+	return &models.OverdueReminderRule{
+		RealmID:  realmID,
+		Priority: priority,
+		Enabled:  true,
+		Interval: interval,
+		Title:    models.OverdueReminderDefaultTitle,
+	}
+}
+
 // priorityReminderRule собирает включённое правило напоминания для тестов.
 func priorityReminderRule(realmID uuid.UUID, priority models.Priority, interval time.Duration) *models.PriorityReminderRule {
 	return &models.PriorityReminderRule{
@@ -116,6 +127,7 @@ func TestSchedulerService_Start_PriorityReminders(t *testing.T) {
 		priorityReminderRule(realmID, models.PriorityHigh, 3*time.Hour),
 		priorityReminderRule(realmID, models.PriorityUrgent, time.Hour),
 	}, nil).Once()
+	mockNotifications.On("ListOverdueReminderRules", mock.Anything).Return([]*models.OverdueReminderRule{}, nil).Once()
 	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), Notifications: mockNotifications})
 
 	err := svc.Start(&config.TicketConfig{})
@@ -132,6 +144,7 @@ func TestSchedulerService_Start_PriorityReminders(t *testing.T) {
 	mockNotifications2.On("ListPriorityReminderRules", mock.Anything).Return([]*models.PriorityReminderRule{
 		disabledHigh, disabledUrgent,
 	}, nil).Once()
+	mockNotifications2.On("ListOverdueReminderRules", mock.Anything).Return([]*models.OverdueReminderRule{}, nil).Once()
 	svc = NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), Notifications: mockNotifications2})
 	err = svc.Start(&config.TicketConfig{})
 	assert.NoError(t, err)
@@ -168,23 +181,100 @@ func TestSchedulerService_ReschedulePriorityReminder(t *testing.T) {
 	assert.NoError(t, svc.Stop())
 }
 
-// TestSchedulerService_RegisterRealmPriorityReminders проверяет регистрацию джобов
-// вновь созданного реалма и их снятие при удалении.
-func TestSchedulerService_RegisterRealmPriorityReminders(t *testing.T) {
+// TestSchedulerService_Start_OverdueReminders проверяет регистрацию просроченных
+// джобов по всем приоритетам при старте.
+func TestSchedulerService_Start_OverdueReminders(t *testing.T) {
+	realmID := uuid.New()
+	mockNotifications := new(mocks.MockNotificationService)
+	mockNotifications.On("ListPriorityReminderRules", mock.Anything).Return([]*models.PriorityReminderRule{}, nil).Once()
+	mockNotifications.On("ListOverdueReminderRules", mock.Anything).Return([]*models.OverdueReminderRule{
+		overdueReminderRule(realmID, models.PriorityLow, 24*time.Hour),
+		overdueReminderRule(realmID, models.PriorityMedium, 6*time.Hour),
+		overdueReminderRule(realmID, models.PriorityHigh, 3*time.Hour),
+		overdueReminderRule(realmID, models.PriorityUrgent, time.Hour),
+	}, nil).Once()
+	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), Notifications: mockNotifications})
+
+	err := svc.Start(&config.TicketConfig{})
+	assert.NoError(t, err)
+	assert.Len(t, svc.cron.Jobs(), 4)
+	assert.Len(t, svc.overdueJobs, 4)
+	assert.NoError(t, svc.Stop())
+}
+
+// TestSchedulerService_RescheduleOverdueReminder проверяет жизненный цикл overdue-джоба.
+func TestSchedulerService_RescheduleOverdueReminder(t *testing.T) {
+	realmID := uuid.New()
+	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService)})
+
+	rule := overdueReminderRule(realmID, models.PriorityUrgent, time.Hour)
+	require.NoError(t, svc.RescheduleOverdueReminder(t.Context(), rule))
+	require.Len(t, svc.cron.Jobs(), 1)
+	jobID := svc.cron.Jobs()[0].ID()
+
+	updated := overdueReminderRule(realmID, models.PriorityUrgent, 30*time.Minute)
+	require.NoError(t, svc.RescheduleOverdueReminder(t.Context(), updated))
+	require.Len(t, svc.cron.Jobs(), 1)
+	assert.Equal(t, jobID, svc.cron.Jobs()[0].ID(), "Update сохраняет id задачи")
+
+	off := overdueReminderRule(realmID, models.PriorityUrgent, 30*time.Minute)
+	off.Enabled = false
+	require.NoError(t, svc.RescheduleOverdueReminder(t.Context(), off))
+	assert.Len(t, svc.cron.Jobs(), 0)
+	assert.Empty(t, svc.overdueJobs)
+	assert.NoError(t, svc.Stop())
+}
+
+// TestSchedulerService_NotifyOverdueReminderJob проверяет выборку просроченных
+// заявок приоритета в реалме и проброс правила в сервис.
+func TestSchedulerService_NotifyOverdueReminderJob(t *testing.T) {
+	mockTickets := new(mocks.MockTicketsService)
+	mockNotifications := new(mocks.MockNotificationService)
+	svc := NewSchedulerService(&SchedulerDeps{Tickets: mockTickets, Notifications: mockNotifications})
+
+	realmID := uuid.New()
+	ticketID := uuid.New()
+	ticket := &models.Ticket{ID: ticketID, Priority: models.PriorityMedium, RealmID: &realmID}
+
+	mockNotifications.On("GetOverdueTicketIDsByPriority", mock.Anything, realmID, models.PriorityMedium, mock.AnythingOfType("time.Time")).Return([]uuid.UUID{ticketID}, nil).Once()
+	mockTickets.On("GetSummary", mock.Anything, ticketID).Return(ticket, nil).Once()
+	mockNotifications.On("NotifyOverdue", mock.Anything, ticket, mock.MatchedBy(func(rule *models.OverdueReminderRule) bool {
+		return rule.RealmID == realmID && rule.Priority == models.PriorityMedium &&
+			rule.Interval == 6*time.Hour && rule.Title == "Задача просрочена"
+	})).Return(nil).Once()
+
+	svc.notifyOverdueReminderJob(t.Context(), realmID, models.PriorityMedium, 6*time.Hour, "Задача просрочена")
+
+	mockNotifications.AssertExpectations(t)
+	mockTickets.AssertExpectations(t)
+}
+
+// TestSchedulerService_RegisterRealmReminders проверяет регистрацию джобов
+// вновь созданного реалма (оба вида напоминаний) и их снятие при удалении.
+func TestSchedulerService_RegisterRealmReminders(t *testing.T) {
 	realmID := uuid.New()
 	mockNotifications := new(mocks.MockNotificationService)
 	mockNotifications.On("PriorityReminderRules", mock.Anything, realmID).Return([]*models.PriorityReminderRule{
 		priorityReminderRule(realmID, models.PriorityHigh, 3*time.Hour),
 		priorityReminderRule(realmID, models.PriorityUrgent, time.Hour),
 	}, nil).Once()
+	mockNotifications.On("OverdueReminderRules", mock.Anything, realmID).Return([]*models.OverdueReminderRule{
+		overdueReminderRule(realmID, models.PriorityLow, 24*time.Hour),
+		overdueReminderRule(realmID, models.PriorityMedium, 6*time.Hour),
+		overdueReminderRule(realmID, models.PriorityHigh, 3*time.Hour),
+		overdueReminderRule(realmID, models.PriorityUrgent, time.Hour),
+	}, nil).Once()
 	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), Notifications: mockNotifications})
 
-	require.NoError(t, svc.RegisterRealmPriorityReminders(t.Context(), realmID))
-	assert.Len(t, svc.cron.Jobs(), 2)
+	require.NoError(t, svc.RegisterRealmReminders(t.Context(), realmID))
+	assert.Len(t, svc.cron.Jobs(), 6)
+	assert.Len(t, svc.priorityJobs, 2)
+	assert.Len(t, svc.overdueJobs, 4)
 
-	svc.UnregisterRealmPriorityReminders(realmID)
+	svc.UnregisterRealmReminders(realmID)
 	assert.Len(t, svc.cron.Jobs(), 0)
 	assert.Empty(t, svc.priorityJobs)
+	assert.Empty(t, svc.overdueJobs)
 	assert.NoError(t, svc.Stop())
 }
 
@@ -235,6 +325,7 @@ func TestSchedulerService_Start_WorkingHours(t *testing.T) {
 	mockNotifications.On("ListPriorityReminderRules", mock.Anything).Return([]*models.PriorityReminderRule{
 		priorityReminderRule(uuid.New(), models.PriorityUrgent, time.Hour),
 	}, nil).Once()
+	mockNotifications.On("ListOverdueReminderRules", mock.Anything).Return([]*models.OverdueReminderRule{}, nil).Once()
 	svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), Notifications: mockNotifications})
 
 	err := svc.Start(&config.TicketConfig{
@@ -277,8 +368,8 @@ func TestSchedulerService_Jobs_SkippedOutsideWorkingHours(t *testing.T) {
 		svc := NewSchedulerService(&SchedulerDeps{Tickets: new(mocks.MockTicketsService), Notifications: mockNotifications})
 		svc.workingHours = window
 
-		svc.notifyOverdueJob(t.Context())
+		svc.notifyOverdueReminderJob(t.Context(), uuid.New(), models.PriorityHigh, 3*time.Hour, "Задача просрочена")
 
-		mockNotifications.AssertNotCalled(t, "GetOverdueTicketIDs", mock.Anything, mock.Anything)
+		mockNotifications.AssertNotCalled(t, "GetOverdueTicketIDsByPriority", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 }

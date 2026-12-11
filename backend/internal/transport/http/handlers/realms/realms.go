@@ -77,6 +77,8 @@ func Register(api *gin.RouterGroup, deps Deps) {
 		broadcast.GET("/:id/mattermost/message/:jobId", handlers.getMattermostMessage)
 		broadcast.GET("/:id/notifications/priority-reminders", handlers.getPriorityReminderSettings)
 		broadcast.PUT("/:id/notifications/priority-reminders", handlers.savePriorityReminderSettings)
+		broadcast.GET("/:id/notifications/overdue-reminders", handlers.getOverdueReminderSettings)
+		broadcast.PUT("/:id/notifications/overdue-reminders", handlers.saveOverdueReminderSettings)
 	}
 }
 

@@ -22,6 +22,19 @@ type priorityReminderKey struct {
 // priorityJobRegistry — реестр id живых джобов напоминаний (защищён priorityMu).
 type priorityJobRegistry map[priorityReminderKey]uuid.UUID
 
+// reminderTickPeriod — период тиков джоба напоминания: не реже раза в час.
+// Фактическую частоту отправок держит дедуп сервиса (CanSendReminder от
+// интервала правила), а тик не реже часа гарантирует, что редкий интервал
+// (например, 24ч или 3 дня) не привяжется к часу регистрации: тик в момент
+// вне рабочего окна просто пропускается, и первое рабочее утро не зависит
+// от того, во сколько стартовало приложение.
+func reminderTickPeriod(interval time.Duration) time.Duration {
+	if interval > time.Hour {
+		return time.Hour
+	}
+	return interval
+}
+
 // priorityReminderWindow форматирует окно до срока для лога.
 func priorityReminderWindow(before time.Duration) string {
 	if before <= 0 {
@@ -44,17 +57,21 @@ func (s *SchedulerService) ReschedulePriorityReminder(_ context.Context, rule *m
 	return s.applyPriorityReminderLocked(rule)
 }
 
-// RegisterRealmPriorityReminders регистрирует джобы напоминаний вновь созданного
-// реалма по его эффективным правилам (дефолты конфига, пока строки в БД нет).
+// RegisterRealmReminders регистрирует джобы обоих видов напоминаний вновь
+// созданного реалма по его эффективным правилам (дефолты, пока строк в БД нет).
 // Хук жизненного цикла реалма; ошибка — на совести вызывающего (best-effort):
 // потерянная регистрация чинится ближайшим стартом приложения.
-func (s *SchedulerService) RegisterRealmPriorityReminders(ctx context.Context, realmID uuid.UUID) error {
+func (s *SchedulerService) RegisterRealmReminders(ctx context.Context, realmID uuid.UUID) error {
 	if s.notifications == nil {
 		return nil
 	}
 	rules, err := s.notifications.PriorityReminderRules(ctx, realmID)
 	if err != nil {
 		return fmt.Errorf("failed to load priority reminder rules for realm %s: %w", realmID, err)
+	}
+	overdueRules, err := s.notifications.OverdueReminderRules(ctx, realmID)
+	if err != nil {
+		return fmt.Errorf("failed to load overdue reminder rules for realm %s: %w", realmID, err)
 	}
 	s.priorityMu.Lock()
 	defer s.priorityMu.Unlock()
@@ -63,29 +80,41 @@ func (s *SchedulerService) RegisterRealmPriorityReminders(ctx context.Context, r
 			return err
 		}
 	}
+	for _, rule := range overdueRules {
+		if err := s.applyOverdueReminderLocked(rule); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
-// UnregisterRealmPriorityReminders снимает джобы напоминаний удалённого реалма.
-// Строки настроек при этом удаляет ON DELETE CASCADE; здесь — только задачи,
-// иначе джоб продолжил бы ходить по несуществующему реалу.
-func (s *SchedulerService) UnregisterRealmPriorityReminders(realmID uuid.UUID) {
+// UnregisterRealmReminders снимает джобы обоих видов напоминаний удалённого
+// реалма. Строки настроек при этом удаляет ON DELETE CASCADE; здесь — только
+// задачи, иначе джоб продолжил бы ходить по несуществующему реалу.
+func (s *SchedulerService) UnregisterRealmReminders(realmID uuid.UUID) {
 	s.priorityMu.Lock()
 	defer s.priorityMu.Unlock()
-	for _, priority := range models.PriorityReminderPriorities {
+	s.removeReminderJobsLocked(s.priorityJobs, realmID, models.PriorityReminderPriorities, "priority")
+	s.removeReminderJobsLocked(s.overdueJobs, realmID, models.OverdueReminderPriorities, "overdue")
+}
+
+// removeReminderJobsLocked снимает джобы одного реестра для реалма; priorityMu уже взят.
+func (s *SchedulerService) removeReminderJobsLocked(registry priorityJobRegistry, realmID uuid.UUID, priorities []models.Priority, kind string) {
+	for _, priority := range priorities {
 		key := priorityReminderKey{realmID: realmID, priority: priority}
-		id, ok := s.priorityJobs[key]
+		id, ok := registry[key]
 		if !ok {
 			continue
 		}
 		if err := s.cron.RemoveJob(id); err != nil {
-			error_bot.BestEffort("failed to remove priority reminder job of deleted realm", err, map[string]string{
+			error_bot.BestEffort("failed to remove reminder job of deleted realm", err, map[string]string{
 				"realm_id": realmID.String(),
 				"priority": string(priority),
+				"kind":     kind,
 			})
 			continue
 		}
-		delete(s.priorityJobs, key)
+		delete(registry, key)
 	}
 }
 
@@ -110,7 +139,7 @@ func (s *SchedulerService) applyPriorityReminderLocked(rule *models.PriorityRemi
 	task := gocron.NewTask(s.notifyPriorityReminderJob,
 		rule.RealmID, rule.Priority, rule.Interval, rule.Before, rule.Title)
 	if exists {
-		if _, err := s.cron.Update(jobID, gocron.DurationJob(rule.Interval), task); err != nil {
+		if _, err := s.cron.Update(jobID, gocron.DurationJob(reminderTickPeriod(rule.Interval)), task); err != nil {
 			return fmt.Errorf("failed to update priority reminder job %s: %w", key.priority, err)
 		}
 		logger.Info(fmt.Sprintf("priority-reminder job rescheduled, realm: %s, priority: %s, interval: %s, due window: %s",
@@ -118,7 +147,7 @@ func (s *SchedulerService) applyPriorityReminderLocked(rule *models.PriorityRemi
 		return nil
 	}
 
-	job, err := s.cron.NewJob(gocron.DurationJob(rule.Interval), task)
+	job, err := s.cron.NewJob(gocron.DurationJob(reminderTickPeriod(rule.Interval)), task)
 	if err != nil {
 		return fmt.Errorf("failed to create priority reminder job %s: %w", key.priority, err)
 	}
@@ -169,5 +198,98 @@ func (s *SchedulerService) notifyPriorityReminderJob(ctx context.Context, realmI
 	}
 	if len(ids) > 0 {
 		logger.Info(fmt.Sprintf("Found %d %s-priority tickets in realm %s", len(ids), priority, realmID))
+	}
+}
+
+// RescheduleOverdueReminder приводит джоб напоминаний о просрочке к состоянию
+// правила (создание/обновление/снятие), как ReschedulePriorityReminder.
+func (s *SchedulerService) RescheduleOverdueReminder(_ context.Context, rule *models.OverdueReminderRule) error {
+	if rule == nil {
+		return nil
+	}
+	s.priorityMu.Lock()
+	defer s.priorityMu.Unlock()
+	return s.applyOverdueReminderLocked(rule)
+}
+
+// applyOverdueReminderLocked применяет правило просрочки к реестру; priorityMu уже взят.
+func (s *SchedulerService) applyOverdueReminderLocked(rule *models.OverdueReminderRule) error {
+	key := priorityReminderKey{realmID: rule.RealmID, priority: rule.Priority}
+	jobID, exists := s.overdueJobs[key]
+
+	if !rule.Enabled || rule.Interval <= 0 {
+		if !exists {
+			return nil
+		}
+		if err := s.cron.RemoveJob(jobID); err != nil {
+			return fmt.Errorf("failed to remove overdue reminder job %s: %w", key.priority, err)
+		}
+		delete(s.overdueJobs, key)
+		logger.Info(fmt.Sprintf("overdue-reminder job removed, realm: %s, priority: %s",
+			rule.RealmID, key.priority))
+		return nil
+	}
+
+	task := gocron.NewTask(s.notifyOverdueReminderJob,
+		rule.RealmID, rule.Priority, rule.Interval, rule.Title)
+	if exists {
+		if _, err := s.cron.Update(jobID, gocron.DurationJob(reminderTickPeriod(rule.Interval)), task); err != nil {
+			return fmt.Errorf("failed to update overdue reminder job %s: %w", key.priority, err)
+		}
+		logger.Info(fmt.Sprintf("overdue-reminder job rescheduled, realm: %s, priority: %s, interval: %s",
+			rule.RealmID, key.priority, rule.Interval))
+		return nil
+	}
+
+	job, err := s.cron.NewJob(gocron.DurationJob(reminderTickPeriod(rule.Interval)), task)
+	if err != nil {
+		return fmt.Errorf("failed to create overdue reminder job %s: %w", key.priority, err)
+	}
+	if s.overdueJobs == nil {
+		s.overdueJobs = make(priorityJobRegistry)
+	}
+	s.overdueJobs[key] = job.ID()
+	logger.Info(fmt.Sprintf("overdue-reminder job registered, realm: %s, priority: %s, interval: %s",
+		rule.RealmID, key.priority, rule.Interval))
+	return nil
+}
+
+// notifyOverdueReminderJob — джоб периодического напоминания о просрочке одного
+// (реалм, приоритет): выбирает просроченные активные заявки приоритета и
+// напоминает по каждой через сервис уведомлений с заголовком правила.
+func (s *SchedulerService) notifyOverdueReminderJob(ctx context.Context, realmID uuid.UUID, priority models.Priority, interval time.Duration, title string) {
+	if !s.workingHours.Allows(time.Now()) {
+		logger.Debug("overdue-reminder skipped: outside working hours",
+			logger.StringAttr("realm_id", realmID.String()),
+			logger.StringAttr("priority", string(priority)))
+		return
+	}
+	ids, err := s.notifications.GetOverdueTicketIDsByPriority(ctx, realmID, priority, time.Now())
+	if err != nil {
+		error_bot.BestEffort("failed to get overdue reminder tickets", err, map[string]string{
+			"realm_id": realmID.String(),
+			"priority": string(priority),
+		})
+		return
+	}
+	rule := &models.OverdueReminderRule{
+		RealmID:  realmID,
+		Priority: priority,
+		Enabled:  true,
+		Interval: interval,
+		Title:    title,
+	}
+	for _, id := range ids {
+		ticket, err := s.tickets.GetSummary(ctx, id)
+		if err != nil {
+			error_bot.BestEffort("failed to load overdue reminder ticket", err, map[string]string{"ticket_id": id.String()})
+			continue
+		}
+		if err := s.notifications.NotifyOverdue(ctx, ticket, rule); err != nil {
+			error_bot.BestEffort("failed to notify overdue reminder", err, map[string]string{"ticket_id": id.String()})
+		}
+	}
+	if len(ids) > 0 {
+		logger.Info(fmt.Sprintf("Found %d overdue %s-priority tickets in realm %s", len(ids), priority, realmID))
 	}
 }

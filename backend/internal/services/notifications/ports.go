@@ -36,4 +36,5 @@ type RealmSupervisorChecker interface {
 // чтобы notifications не зависел от пакета scheduler (а тот зависит от notifications).
 type PriorityReminderRescheduler interface {
 	ReschedulePriorityReminder(ctx context.Context, rule *models.PriorityReminderRule) error
+	RescheduleOverdueReminder(ctx context.Context, rule *models.OverdueReminderRule) error
 }

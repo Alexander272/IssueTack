@@ -294,7 +294,7 @@ func NewServices(deps *Deps) *Services {
 	// Напоминания по приоритету: сохранение настроек из UI перепланирует джобы
 	// реалма, создание/удаление реалма регистрирует/снимает его джобы.
 	notificationsSvc.SetPriorityReminderRescheduler(schedulerSvc)
-	realms.SetLifecycleHooks(schedulerSvc.RegisterRealmPriorityReminders, schedulerSvc.UnregisterRealmPriorityReminders)
+	realms.SetLifecycleHooks(schedulerSvc.RegisterRealmReminders, schedulerSvc.UnregisterRealmReminders)
 
 	return &Services{
 		// Доступ и аутентификация

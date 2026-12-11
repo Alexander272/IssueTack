@@ -16,12 +16,18 @@ import (
 
 // stubPriorityReminderRescheduler фиксирует правила, ушедшие на перепланирование.
 type stubPriorityReminderRescheduler struct {
-	rules []*models.PriorityReminderRule
-	err   error
+	rules        []*models.PriorityReminderRule
+	overdueRules []*models.OverdueReminderRule
+	err          error
 }
 
 func (s *stubPriorityReminderRescheduler) ReschedulePriorityReminder(_ context.Context, rule *models.PriorityReminderRule) error {
 	s.rules = append(s.rules, rule)
+	return s.err
+}
+
+func (s *stubPriorityReminderRescheduler) RescheduleOverdueReminder(_ context.Context, rule *models.OverdueReminderRule) error {
+	s.overdueRules = append(s.overdueRules, rule)
 	return s.err
 }
 

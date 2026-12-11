@@ -11,28 +11,48 @@ import (
 	"github.com/google/uuid"
 )
 
-// NotifyOverdue оповещает о просроченном тикете: исполнителя, менеджера, админов реалма и
-// подписчиков категории/группы на событие «Просрочка». Дедупликация — по уже существующему
-// уведомлению ticket.overdue для тикета (чтобы cron не спамил на каждом прогоне).
-func (s *NotificationService) NotifyOverdue(ctx context.Context, ticket *models.Ticket) error {
+// NotifyOverdue — периодическое напоминание о просроченном тикете по правилу
+// приоритета. Дедупликация временная (CanSendReminder с интервалом из правила),
+// а не «один раз»: просроченная заявка напоминает о себе по расписанию.
+// Получатели: исполнитель и только явно подписавшиеся на событие «Просрочка»
+// (явный opt-in по категории/группе). Менеджер по роли не добавляется —
+// получит напоминание сам, только если включил событие; авто-подписка на
+// заявку согласием не считается (как у напоминаний по приоритету), поэтому
+// subscribersByEvent здесь намеренно не используется.
+func (s *NotificationService) NotifyOverdue(ctx context.Context, ticket *models.Ticket, rule *models.OverdueReminderRule) error {
+	if ticket == nil {
+		return nil
+	}
+	interval := time.Duration(0)
+	title := models.OverdueReminderDefaultTitle
+	if rule != nil {
+		interval = rule.Interval
+		if rule.Title != "" {
+			title = rule.Title
+		}
+	}
+
+	ok, err := s.repo.CanSendReminder(ctx, ticket.ID, models.EventOverdue, reminderDedupInterval(interval))
+	if err != nil {
+		return fmt.Errorf("failed to check overdue reminder: %w", err)
+	}
+	if !ok {
+		return nil
+	}
 
 	recipients := make(map[uuid.UUID]struct{})
-
 	if ticket.Assignee != nil {
 		recipients[ticket.Assignee.ID] = struct{}{}
 	}
-	if ticket.Manager != nil {
-		recipients[ticket.Manager.ID] = struct{}{}
-	}
-	// Подписанные на заявку, у которых включено событие «Просрочка» для категории тикета.
-	overdueSubs, err := s.subscribersByEvent(ctx, ticket, models.EventOverdue)
-	if err != nil {
-		return err
-	}
-	for _, id := range overdueSubs {
-		recipients[id] = struct{}{}
-	}
 	if ticket.Category != nil {
+		subs, err := s.subscriptions.GetSubscribersByEvent(ctx, ticket.ID, ticket.Category.ID, models.EventFieldName(models.EventOverdue))
+		if err != nil {
+			return fmt.Errorf("failed to get overdue subscribers: %w", err)
+		}
+		for _, id := range subs {
+			recipients[id] = struct{}{}
+		}
+
 		catSubs, err := s.repo.GetCategoryEventSubscribers(ctx, ticket.Category.ID, models.EventFieldName(models.EventOverdue))
 		if err != nil {
 			return fmt.Errorf("failed to get overdue category subscribers: %w", err)
@@ -51,6 +71,14 @@ func (s *NotificationService) NotifyOverdue(ctx context.Context, ticket *models.
 		}
 	}
 
+	pending := make([]uuid.UUID, 0, len(recipients))
+	for userID := range recipients {
+		pending = append(pending, userID)
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+
 	data, err := json.Marshal(map[string]any{
 		"ticket_id": ticket.ID.String(),
 		"title":     ticket.Title,
@@ -59,24 +87,9 @@ func (s *NotificationService) NotifyOverdue(ctx context.Context, ticket *models.
 		return fmt.Errorf("failed to marshal overdue notification data: %w", err)
 	}
 
-	var pending []uuid.UUID
-	for userID := range recipients {
-		exists, err := s.repo.HasNotification(ctx, userID, ticket.ID, string(models.NotificationTicketOverdue))
-		if err != nil {
-			return fmt.Errorf("failed to check overdue notification: %w", err)
-		}
-		if !exists {
-			pending = append(pending, userID)
-		}
-	}
-
-	if len(pending) == 0 {
-		return nil
-	}
-
 	dto := &models.CreateNotificationDTO{
 		Type:  string(models.NotificationTicketOverdue),
-		Title: "Задача просрочена",
+		Title: title,
 		Body:  ticket.Title,
 		Data:  data,
 	}
@@ -86,6 +99,7 @@ func (s *NotificationService) NotifyOverdue(ctx context.Context, ticket *models.
 	logger.Info("overdue notification processed",
 		logger.StringAttr("ticket_id", ticket.ID.String()),
 		logger.StringAttr("title", ticket.Title),
+		logger.StringAttr("priority", string(ticket.Priority)),
 		logger.IntAttr("recipients", len(pending)),
 		logger.IntAttr("delivered", len(delivered)),
 	)
@@ -256,9 +270,10 @@ func (s *NotificationService) notifyPriorityReminder(ctx context.Context, p *mod
 	return nil
 }
 
-// GetOverdueTicketIDs возвращает ID активных тикетов с просроченным сроком.
-func (s *NotificationService) GetOverdueTicketIDs(ctx context.Context, now time.Time) ([]uuid.UUID, error) {
-	return s.repo.GetOverdueTicketIDs(ctx, now)
+// GetOverdueTicketIDsByPriority возвращает ID активных просроченных тикетов
+// заданного приоритета в реалме.
+func (s *NotificationService) GetOverdueTicketIDsByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, now time.Time) ([]uuid.UUID, error) {
+	return s.repo.GetOverdueTicketIDsByPriority(ctx, realmID, priority, now)
 }
 
 // GetActiveByPriority возвращает ID активных непросроченных тикетов заданного

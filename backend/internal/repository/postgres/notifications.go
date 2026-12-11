@@ -42,8 +42,17 @@ type Notifications interface {
 	GetGroupEventSubscribers(ctx context.Context, groupID uuid.UUID, eventField string) ([]uuid.UUID, error)
 	GetSettings(ctx context.Context, userID uuid.UUID) (*models.NotificationSettings, error)
 	SaveSettings(ctx context.Context, tx Tx, userID uuid.UUID, settings json.RawMessage) error
-	// GetOverdueTicketIDs возвращает ID «активных» тикетов с просроченным сроком (due_date < now).
-	GetOverdueTicketIDs(ctx context.Context, now time.Time) ([]uuid.UUID, error)
+	// GetOverdueTicketIDsByPriority возвращает ID «активных» тикетов с просроченным
+	// сроком (due_date < now) заданного приоритета в реалме.
+	GetOverdueTicketIDsByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, now time.Time) ([]uuid.UUID, error)
+	// GetOverdueReminders возвращает сохранённые настройки напоминаний о просрочке
+	// реалма (без дефолтов): пустой список — настройки не заданы.
+	GetOverdueReminders(ctx context.Context, realmID uuid.UUID) ([]*models.OverdueReminder, error)
+	// UpsertOverdueReminder сохраняет настройку просрочки одного приоритета реалма.
+	UpsertOverdueReminder(ctx context.Context, tx Tx, reminder *models.OverdueReminder) error
+	// ListEffectiveOverdueReminders возвращает эффективные правила просрочки всех
+	// активных реалмов: сохранённые строки либо дефолты (лестница по приоритетам).
+	ListEffectiveOverdueReminders(ctx context.Context, defaults models.OverdueReminderDefaults) ([]*models.OverdueReminderRule, error)
 	// GetActiveByPriority возвращает ID активных непросроченных тикетов заданного
 	// приоритета в реалме; before > 0 ограничивает по сроку только заявки с due_date,
 	// заявки без срока попадают в выборку всегда.
@@ -260,16 +269,19 @@ func (r *notificationRepository) SaveSettings(ctx context.Context, tx Tx, userID
 	return nil
 }
 
-// GetOverdueTicketIDs возвращает ID активных тикетов с просроченным сроком (due_date < now).
-func (r *notificationRepository) GetOverdueTicketIDs(ctx context.Context, now time.Time) ([]uuid.UUID, error) {
+// GetOverdueTicketIDsByPriority возвращает ID активных тикетов с просроченным
+// сроком (due_date < now) заданного приоритета в реалме.
+func (r *notificationRepository) GetOverdueTicketIDsByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, now time.Time) ([]uuid.UUID, error) {
 	query := fmt.Sprintf(`
 		SELECT id
 		FROM %s
-		WHERE due_date < $1
+		WHERE realm_id = $1
+			AND priority = $2
+			AND due_date < $3
 			AND closed_at IS NULL
 			AND status IN ('open', 'in_progress', 'pending', 'on_hold')`, Tables.Tickets)
 
-	rows, err := r.db.Query(ctx, query, now)
+	rows, err := r.db.Query(ctx, query, realmID, priority, now)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to get overdue ticket ids: %w", err))
 	}

@@ -105,6 +105,33 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 		}
 	}
 
+	// Просрочка с заголовком из DTO (правило реалма; сервис всегда ставит
+	// дефолт «Задача просрочена»): две строки, как напоминания по приоритету,
+	// плюс строка дедлайна. Без заголовка — прежняя однострочная ветка ниже.
+	if notif.Type == string(models.NotificationTicketOverdue) && strings.TrimSpace(notif.Title) != "" {
+		text := fmt.Sprintf("**%s**", strings.TrimSpace(notif.Title))
+		if number != "" {
+			text += fmt.Sprintf("\n%s: %s", strings.TrimPrefix(number, " "), title)
+		} else {
+			text += "\n" + title
+		}
+		text += creatorLine(ticket)
+		if ticket.Owner != nil {
+			if label := models.UserShortLabel(ticket.Owner); label != "" {
+				text += "\nЗаказчик: " + label
+			}
+		}
+		if ticket.Assignee != nil {
+			if label := models.UserShortLabel(ticket.Assignee); label != "" {
+				text += "\nИсполнитель: " + label
+			}
+		}
+		if ticket.DueDate != nil {
+			text += fmt.Sprintf("\nДедлайн: %s", ticket.DueDate.Format("02.01.2006 15:04"))
+		}
+		return text + links
+	}
+
 	if action != "" {
 		// «Задача №12 обновлена: title» — действие идёт после номера. У событий
 		// дубля фраза самодостаточна (например, «Заявка №12 больше не дубль

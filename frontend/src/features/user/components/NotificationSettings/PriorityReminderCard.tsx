@@ -1,11 +1,13 @@
 import { type FC } from 'react'
-import { Box, TextField, Typography } from '@mui/material'
-import { AlarmClockIcon, BellIcon, EyeIcon, FlameIcon, InfoIcon } from 'lucide-mui'
+import { Box, Divider, Typography } from '@mui/material'
+import { AlarmClockIcon, BellIcon, ClockIcon, FlameIcon, InfoIcon, TimerIcon } from 'lucide-mui'
 import { Controller, useFormContext } from 'react-hook-form'
 
-import type { PriorityReminderPriority } from '@/features/realms/types/priorityReminders'
+import type { OverdueReminderPriority } from '@/features/realms/types/priorityReminders'
 import { Switch } from '@/components/Switch/Switch'
 import { CompositeNumberUnit } from './CompositeNumberUnit'
+import { OverdueReminderSection } from './OverdueReminderSection'
+import { ReminderTitleField } from './ReminderTitleField'
 import { NotificationSectionCard } from './NotificationSectionCard'
 
 // Карточка одного приоритета на вкладке «Напоминания»: переключатель в шапке,
@@ -15,7 +17,7 @@ import { NotificationSectionCard } from './NotificationSectionCard'
 export type ReminderUnit = 'minutes' | 'hours' | 'days'
 
 export interface ReminderFormValue {
-	priority: PriorityReminderPriority
+	priority: OverdueReminderPriority
 	enabled: boolean
 	intervalValue: number
 	intervalUnit: ReminderUnit
@@ -23,6 +25,11 @@ export interface ReminderFormValue {
 	beforeUnit: ReminderUnit
 	title: string
 	configured: boolean
+	overdueEnabled: boolean
+	overdueIntervalValue: number
+	overdueIntervalUnit: ReminderUnit
+	overdueTitle: string
+	overdueConfigured: boolean
 }
 
 export interface PriorityRemindersFormValue {
@@ -30,9 +37,21 @@ export interface PriorityRemindersFormValue {
 }
 
 const PRIORITY_META: Record<
-	PriorityReminderPriority,
+	OverdueReminderPriority,
 	{ title: string; subtitle: string; Icon: typeof AlarmClockIcon; color: string }
 > = {
+	low: {
+		title: 'Низкий приоритет',
+		subtitle: 'Периодическое напоминание о просроченных заявках с низким приоритетом',
+		Icon: ClockIcon,
+		color: '#6b7280',
+	},
+	medium: {
+		title: 'Средний приоритет',
+		subtitle: 'Периодическое напоминание о просроченных заявках со средним приоритетом',
+		Icon: TimerIcon,
+		color: '#f59e0b',
+	},
 	high: {
 		title: 'Высокий приоритет',
 		subtitle: 'Периодическое напоминание исполнителю по активным заявкам с высоким приоритетом',
@@ -118,13 +137,11 @@ interface PriorityReminderCardProps {
 }
 
 export const PriorityReminderCard: FC<PriorityReminderCardProps> = ({ index, value }) => {
-	const { control, register, formState } = useFormContext<PriorityRemindersFormValue>()
+	const { control, formState } = useFormContext<PriorityRemindersFormValue>()
 	const meta = PRIORITY_META[value.priority]
 	const errors = formState.errors.reminders?.[index]
-	// Счётчик — по кодпоинтам, как серверный лимит (utf8.RuneCount): длина JS-строки
-	// на суррогатных парах (эмодзи) завышала бы счёт.
-	const titleLength = [...value.title].length
-	const titleOverLimit = titleLength > 200
+	// Активные напоминания — только high/urgent; блок просрочки есть у всех четырёх.
+	const hasActive = value.priority === 'high' || value.priority === 'urgent'
 
 	return (
 		<NotificationSectionCard
@@ -134,144 +151,112 @@ export const PriorityReminderCard: FC<PriorityReminderCardProps> = ({ index, val
 			iconColor={meta.color}
 			sx={{ height: '100%', mb: 0 }}
 			actions={
-				<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexShrink: 0 }}>
-					<Typography variant='body2' sx={{ fontWeight: 500 }}>
-						{value.enabled ? 'Включено' : 'Выключено'}
-					</Typography>
-					<Controller
-						control={control}
-						name={`reminders.${index}.enabled`}
-						render={({ field }) => <Switch checked={field.value} onChange={(_, v) => field.onChange(v)} />}
-					/>
-				</Box>
+				hasActive ? (
+					<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexShrink: 0 }}>
+						<Typography variant='body2' sx={{ fontWeight: 500 }}>
+							{value.enabled ? 'Включено' : 'Выключено'}
+						</Typography>
+						<Controller
+							control={control}
+							name={`reminders.${index}.enabled`}
+							render={({ field }) => <Switch checked={field.value} onChange={(_, v) => field.onChange(v)} />}
+						/>
+					</Box>
+				) : undefined
 			}
 		>
-			<Box
-				sx={{
-					p: 3,
-					display: 'flex',
-					flexDirection: 'column',
-					gap: 2,
-					opacity: value.enabled ? 1 : 0.45,
-					pointerEvents: value.enabled ? 'auto' : 'none',
-					transition: 'opacity 0.2s ease',
-				}}
-			>
-				{!value.configured && (
+			<Box sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+				{hasActive ? (
 					<Box
 						sx={{
-							display: 'inline-flex',
-							alignItems: 'center',
-							gap: 0.75,
-							alignSelf: 'flex-start',
-							bgcolor: '#f1f5f9',
-							color: '#475569',
-							borderRadius: '6px',
-							px: 1.25,
-							py: 0.5,
-							fontSize: 12,
+							display: 'flex',
+							flexDirection: 'column',
+							gap: 2,
+							opacity: value.enabled ? 1 : 0.45,
+							pointerEvents: value.enabled ? 'auto' : 'none',
+							transition: 'opacity 0.2s ease',
 						}}
 					>
-						<InfoIcon sx={{ fontSize: 14 }} />
-						Сейчас действуют значения из конфига — сохраните, чтобы задать свои для этой области
-					</Box>
-				)}
+						{!value.configured && (
+							<Box
+								sx={{
+									display: 'inline-flex',
+									alignItems: 'center',
+									gap: 0.75,
+									alignSelf: 'flex-start',
+									bgcolor: '#f1f5f9',
+									color: '#475569',
+									borderRadius: '6px',
+									px: 1.25,
+									py: 0.5,
+									fontSize: 12,
+								}}
+							>
+								<InfoIcon sx={{ fontSize: 14 }} />
+								Сейчас действуют значения из конфига — сохраните, чтобы задать свои для этой области
+							</Box>
+						)}
 
-				<Box
-					sx={{
-						display: 'grid',
-						gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
-						gap: 2,
-					}}
-				>
-					<CompositeNumberUnit
-						label='Повторять каждые'
-						valuePath={`reminders.${index}.intervalValue`}
-						unitPath={`reminders.${index}.intervalUnit`}
-						min={1}
-						minMessage='Минимум 1'
-						helperText='Не чаще чем раз в 5 минут'
-						errorMessage={errors?.intervalValue?.message}
-					/>
-					<CompositeNumberUnit
-						label='Начинать за'
-						valuePath={`reminders.${index}.beforeValue`}
-						unitPath={`reminders.${index}.beforeUnit`}
-						min={0}
-						minMessage='Минимум 0'
-						helperText={value.beforeValue === 0 ? '0 — напоминать независимо от срока' : undefined}
-						errorMessage={errors?.beforeValue?.message}
-					/>
-				</Box>
+						<Box
+							sx={{
+								display: 'grid',
+								gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+								gap: 2,
+							}}
+						>
+							<CompositeNumberUnit
+								label='Повторять каждые'
+								valuePath={`reminders.${index}.intervalValue`}
+								unitPath={`reminders.${index}.intervalUnit`}
+								min={1}
+								minMessage='Минимум 1'
+								helperText='Не чаще чем раз в 5 минут'
+								errorMessage={errors?.intervalValue?.message}
+							/>
+							<CompositeNumberUnit
+								label='Начинать за'
+								valuePath={`reminders.${index}.beforeValue`}
+								unitPath={`reminders.${index}.beforeUnit`}
+								min={0}
+								minMessage='Минимум 0'
+								helperText={value.beforeValue === 0 ? '0 — напоминать независимо от срока' : undefined}
+								errorMessage={errors?.beforeValue?.message}
+							/>
+						</Box>
 
-				<Box
-					sx={{
-						display: 'flex',
-						alignItems: 'center',
-						gap: 1,
-						bgcolor: '#f8fafc',
-						border: '1px solid #e2e8f0',
-						borderRadius: '8px',
-						px: 1.75,
-						py: 1.25,
-						mb: 1,
-					}}
-				>
-					<BellIcon sx={{ fontSize: 16, color: '#3b82f6', flexShrink: 0 }} />
-					<Typography variant='body2'>
-						{summaryText(value.intervalValue, value.intervalUnit, value.beforeValue, value.beforeUnit)}
-					</Typography>
-				</Box>
-
-				<TextField
-					label='Заголовок сообщения'
-					size='small'
-					fullWidth
-					error={Boolean(errors?.title)}
-					helperText={errors?.title?.message}
-					{...register(`reminders.${index}.title`, {
-						required: 'Укажите заголовок',
-						maxLength: { value: 200, message: 'Не длиннее 200 символов' },
-					})}
-				/>
-
-				<Box
-					sx={{
-						bgcolor: '#f8fafc',
-						border: '1px solid #e2e8f0',
-						borderRadius: '8px',
-						px: 1.75,
-						py: 1.25,
-						display: 'flex',
-						flexDirection: 'column',
-						gap: 0.5,
-					}}
-				>
-					<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-						<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-							<EyeIcon sx={{ fontSize: 14, color: '#64748b' }} />
-							<Typography variant='caption' sx={{ fontWeight: 600, color: '#64748b' }}>
-								Предпросмотр сообщения
+						<Box
+							sx={{
+								display: 'flex',
+								alignItems: 'center',
+								gap: 1,
+								bgcolor: '#f8fafc',
+								border: '1px solid #e2e8f0',
+								borderRadius: '8px',
+								px: 1.75,
+								py: 1.25,
+							}}
+						>
+							<BellIcon sx={{ fontSize: 16, color: '#3b82f6', flexShrink: 0 }} />
+							<Typography variant='body2'>
+								{summaryText(value.intervalValue, value.intervalUnit, value.beforeValue, value.beforeUnit)}
 							</Typography>
 						</Box>
-						<Typography
-							variant='caption'
-							sx={{ color: titleOverLimit ? 'error.main' : '#94a3b8', fontVariantNumeric: 'tabular-nums' }}
-						>
-							{titleLength}/200
-						</Typography>
+
+						<ReminderTitleField
+							name={`reminders.${index}.title`}
+							label='Заголовок сообщения'
+							errorMessage={errors?.title?.message}
+						/>
 					</Box>
-					{value.title.trim() ? (
-						<Typography variant='body2' sx={{ fontWeight: 700, wordBreak: 'break-word' }}>
-							{value.title}
-						</Typography>
-					) : (
-						<Typography variant='body2' sx={{ color: '#94a3b8', fontStyle: 'italic' }}>
-							Заголовок не задан
-						</Typography>
-					)}
-					<Typography variant='body2'>№12: Тестовая заявка</Typography>
-				</Box>
+				) : (
+					<Typography variant='caption' sx={{ color: '#9ca3af' }}>
+						Активные напоминания доступны только для высокого и критичного приоритетов
+					</Typography>
+				)}
+
+				<Divider />
+
+				<OverdueReminderSection index={index} value={value} />
 			</Box>
 		</NotificationSectionCard>
 	)

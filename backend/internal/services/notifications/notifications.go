@@ -90,11 +90,25 @@ type Notifications interface {
 	NotifyDueDateRequested(ctx context.Context, ticket *models.Ticket, request *models.DueDateRequest) error
 	// NotifyDueDateDecided оповещает исполнителя о решении по его запросу переноса срока.
 	NotifyDueDateDecided(ctx context.Context, ticket *models.Ticket, request *models.DueDateRequest) error
-	// NotifyOverdue оповещает о просроченном тикете: исполнителя, менеджера, админов реалма,
-	// а также подписчиков категории/группы на событие «Просрочка».
-	NotifyOverdue(ctx context.Context, ticket *models.Ticket) error
-	// GetOverdueTicketIDs возвращает ID активных тикетов с просроченным сроком.
-	GetOverdueTicketIDs(ctx context.Context, now time.Time) ([]uuid.UUID, error)
+	// NotifyOverdue периодически напоминает о просроченном тикете по правилу
+	// приоритета: исполнителю и явно подписавшимся на событие «Просрочка»
+	// (менеджер по роли не добавляется). Дедуп — CanSendReminder от интервала правила.
+	NotifyOverdue(ctx context.Context, ticket *models.Ticket, rule *models.OverdueReminderRule) error
+	// GetOverdueTicketIDsByPriority возвращает ID активных просроченных тикетов
+	// заданного приоритета в реалме.
+	GetOverdueTicketIDsByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, now time.Time) ([]uuid.UUID, error)
+	// OverdueReminderRules возвращает эффективные правила просрочки реалма
+	// (сохранённые строки либо дефолты лестницы) — для планировщика.
+	OverdueReminderRules(ctx context.Context, realmID uuid.UUID) ([]*models.OverdueReminderRule, error)
+	// ListOverdueReminderRules возвращает эффективные правила просрочки всех
+	// активных реалмов — для регистрации джобов при старте планировщика.
+	ListOverdueReminderRules(ctx context.Context) ([]*models.OverdueReminderRule, error)
+	// GetOverdueReminderSettings возвращает настройки просрочки реалма для UI.
+	// Только начальник области.
+	GetOverdueReminderSettings(ctx context.Context, actorID, realmID uuid.UUID) ([]*models.OverdueReminderSettingDTO, error)
+	// SaveOverdueReminderSettings сохраняет настройки просрочки реалма и
+	// перепланирует его джобы. Только начальник области.
+	SaveOverdueReminderSettings(ctx context.Context, actorID, realmID uuid.UUID, dto *models.SaveOverdueReminderSettingsDTO) ([]*models.OverdueReminderSettingDTO, error)
 	// GetActiveByPriority возвращает ID активных непросроченных тикетов заданного
 	// приоритета в реалме; before > 0 ограничивает по сроку только заявки с due_date,
 	// заявки без срока попадают в выборку всегда.

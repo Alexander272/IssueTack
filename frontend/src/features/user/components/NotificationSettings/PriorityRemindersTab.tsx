@@ -4,21 +4,27 @@ import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'react-toastify'
 
 import {
+	useGetOverdueReminderSettingsQuery,
 	useGetPriorityReminderSettingsQuery,
+	useSaveOverdueReminderSettingsMutation,
 	useSavePriorityReminderSettingsMutation,
 } from '@/features/realms/realmsApiSlice'
 import type {
 	IPriorityReminderSetting,
 	IPriorityReminderSettingsDTO,
+	IOverdueReminderSetting,
+	IOverdueReminderSettingsDTO,
+	OverdueReminderPriority,
 } from '@/features/realms/types/priorityReminders'
 import { Fallback } from '@/components/Fallback/Fallback'
 import { SettingsActions } from '../SettingsActions'
 import { PriorityReminderCard, type PriorityRemindersFormValue, type ReminderFormValue, type ReminderUnit } from './PriorityReminderCard'
 
-// Вкладка «Напоминания»: периодические напоминания исполнителю по приоритету
-// для текущего реалма (интервал, окно до срока, заголовок DM). Видна только
-// начальнику области; бэкенд проверяет право повторно в сервисе. Обе карточки
-// стоят в ряд на широком экране и складываются в колонку на узком.
+// Вкладка «Напоминания»: периодические напоминания по приоритету для текущего
+// реалма — активные (high/urgent: интервал, окно, заголовок) и о просрочке
+// (все приоритеты: интервал, заголовок). Видна только начальнику области;
+// бэкенд проверяет право повторно в сервисе. Карточек четыре — по приоритету
+// сверху вниз по строгости; у low/medium только блок просрочки.
 
 const UNIT_FACTORS: Record<ReminderUnit, number> = { minutes: 1, hours: 60, days: 1440 }
 
@@ -30,32 +36,76 @@ const pickUnit = (minutes: number): ReminderUnit => {
 	return 'minutes'
 }
 
-const toFormValue = (setting: IPriorityReminderSetting): ReminderFormValue => {
-	const intervalUnit = pickUnit(setting.intervalMinutes)
-	const beforeUnit = pickUnit(setting.beforeMinutes)
+const CARD_ORDER: OverdueReminderPriority[] = ['urgent', 'high', 'medium', 'low']
+
+// Дефолты лестницы просрочки на случай отсутствия строки (зеркало бэкенда).
+const OVERDUE_DEFAULT_MINUTES: Record<OverdueReminderPriority, number> = {
+	low: 1440,
+	medium: 360,
+	high: 180,
+	urgent: 60,
+}
+
+const toFormValue = (
+	priority: OverdueReminderPriority,
+	active: IPriorityReminderSetting | undefined,
+	overdue: IOverdueReminderSetting | undefined,
+): ReminderFormValue => {
+	const intervalUnit = pickUnit(active?.intervalMinutes ?? 0)
+	const beforeUnit = pickUnit(active?.beforeMinutes ?? 0)
+	const overdueUnit = pickUnit(overdue?.intervalMinutes ?? OVERDUE_DEFAULT_MINUTES[priority])
 	return {
-		priority: setting.priority,
-		enabled: setting.enabled,
-		intervalValue: setting.intervalMinutes / UNIT_FACTORS[intervalUnit],
+		priority,
+		enabled: active?.enabled ?? false,
+		intervalValue: (active?.intervalMinutes ?? 0) / UNIT_FACTORS[intervalUnit],
 		intervalUnit,
-		beforeValue: setting.beforeMinutes / UNIT_FACTORS[beforeUnit],
+		beforeValue: (active?.beforeMinutes ?? 0) / UNIT_FACTORS[beforeUnit],
 		beforeUnit,
-		title: setting.title,
-		configured: setting.configured,
+		title: active?.title ?? '',
+		configured: active?.configured ?? false,
+		overdueEnabled: overdue?.enabled ?? true,
+		overdueIntervalValue:
+			(overdue?.intervalMinutes ?? OVERDUE_DEFAULT_MINUTES[priority]) / UNIT_FACTORS[overdueUnit],
+		overdueIntervalUnit: overdueUnit,
+		overdueTitle: overdue?.title ?? 'Задача просрочена',
+		overdueConfigured: overdue?.configured ?? false,
 	}
 }
 
-const toFormValues = (settings: IPriorityReminderSetting[]): PriorityRemindersFormValue => ({
-	reminders: settings.map(toFormValue),
+const buildFormValues = (
+	active: IPriorityReminderSetting[] | undefined,
+	overdue: IOverdueReminderSetting[] | undefined,
+): PriorityRemindersFormValue => {
+	const activeByPriority = new Map(
+		(active ?? []).map(setting => [setting.priority as OverdueReminderPriority, setting]),
+	)
+	const overdueByPriority = new Map((overdue ?? []).map(setting => [setting.priority, setting]))
+	return {
+		reminders: CARD_ORDER.map(priority =>
+			toFormValue(priority, activeByPriority.get(priority), overdueByPriority.get(priority)),
+		),
+	}
+}
+
+const toActivePayload = (values: PriorityRemindersFormValue): IPriorityReminderSettingsDTO => ({
+	reminders: values.reminders
+		.filter(reminder => reminder.priority === 'high' || reminder.priority === 'urgent')
+		.map(reminder => ({
+			priority: reminder.priority as IPriorityReminderSetting['priority'],
+			enabled: reminder.enabled,
+			intervalMinutes: Math.round(reminder.intervalValue * UNIT_FACTORS[reminder.intervalUnit]),
+			beforeMinutes: Math.round(reminder.beforeValue * UNIT_FACTORS[reminder.beforeUnit]),
+			title: reminder.title.trim(),
+			configured: true,
+		})),
 })
 
-const toPayload = (values: PriorityRemindersFormValue): IPriorityReminderSettingsDTO => ({
+const toOverduePayload = (values: PriorityRemindersFormValue): IOverdueReminderSettingsDTO => ({
 	reminders: values.reminders.map(reminder => ({
 		priority: reminder.priority,
-		enabled: reminder.enabled,
-		intervalMinutes: Math.round(reminder.intervalValue * UNIT_FACTORS[reminder.intervalUnit]),
-		beforeMinutes: Math.round(reminder.beforeValue * UNIT_FACTORS[reminder.beforeUnit]),
-		title: reminder.title.trim(),
+		enabled: reminder.overdueEnabled,
+		intervalMinutes: Math.round(reminder.overdueIntervalValue * UNIT_FACTORS[reminder.overdueIntervalUnit]),
+		title: reminder.overdueTitle.trim(),
 		configured: true,
 	})),
 })
@@ -66,18 +116,20 @@ interface PriorityRemindersTabProps {
 }
 
 export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, onDirtyChange }) => {
-	const { data, isLoading } = useGetPriorityReminderSettingsQuery(realmId)
-	const [save, { isLoading: saving }] = useSavePriorityReminderSettingsMutation()
+	const { data: activeData, isLoading: activeLoading } = useGetPriorityReminderSettingsQuery(realmId)
+	const { data: overdueData, isLoading: overdueLoading } = useGetOverdueReminderSettingsQuery(realmId)
+	const [saveActive, { isLoading: savingActive }] = useSavePriorityReminderSettingsMutation()
+	const [saveOverdue, { isLoading: savingOverdue }] = useSaveOverdueReminderSettingsMutation()
 
 	const methods = useForm<PriorityRemindersFormValue>({ defaultValues: { reminders: [] } })
 	const { reset, handleSubmit, formState } = methods
 	const reminders = useWatch({ control: methods.control, name: 'reminders' })
 
 	useEffect(() => {
-		if (data?.data) {
-			reset(toFormValues(data.data))
+		if (activeData?.data && overdueData?.data) {
+			reset(buildFormValues(activeData.data, overdueData.data))
 		}
-	}, [data, reset])
+	}, [activeData, overdueData, reset])
 
 	useEffect(() => {
 		onDirtyChange?.(formState.isDirty)
@@ -85,15 +137,22 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 
 	const handleSave = handleSubmit(async values => {
 		try {
-			const saved = await save({ realmId, dto: toPayload(values) }).unwrap()
-			reset(saved.data ? toFormValues(saved.data) : values)
+			// Два PUT подряд: активные, затем просроченные. При сбое второго
+			// первый уже сохранён — форма остаётся грязной, повтор идемпотентен.
+			const savedActive = await saveActive({ realmId, dto: toActivePayload(values) }).unwrap()
+			const savedOverdue = await saveOverdue({ realmId, dto: toOverduePayload(values) }).unwrap()
+			reset(
+				savedActive.data && savedOverdue.data
+					? buildFormValues(savedActive.data, savedOverdue.data)
+					: values,
+			)
 			toast.success('Настройки напоминаний сохранены')
 		} catch {
 			/* ошибки уже показаны в apiSlice */
 		}
 	})
 
-	if (isLoading) {
+	if (activeLoading || overdueLoading) {
 		return <Fallback py={6} />
 	}
 
@@ -102,8 +161,8 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 			<Box component='form' onSubmit={handleSave} noValidate>
 				<SettingsActions
 					dirty={formState.isDirty}
-					saving={saving}
-					onReset={() => reset(data?.data ? toFormValues(data.data) : { reminders: [] })}
+					saving={savingActive || savingOverdue}
+					onReset={() => reset(buildFormValues(activeData?.data, overdueData?.data))}
 				/>
 				<Box
 					sx={{
