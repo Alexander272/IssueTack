@@ -8,6 +8,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/goccy/go-json"
 	"github.com/google/uuid"
 )
@@ -54,75 +55,145 @@ func (s *EquipmentService) AddComponents(ctx context.Context, dto *models.KitCom
 		return models.ErrInvalidInput
 	}
 
-	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
-		return s.openComponents(ctx, tx, &models.OpenComponentsDTO{
+	// Бизнес-дата добавления: из формы (бэкдейт разрешён в пределах
+	// непересечения с предыдущим членством — проверка в openComponents),
+	// по умолчанию — момент операции. Будущее запрещено до транзакции.
+	installedAt := time.Now()
+	if dto.InstalledAt != nil {
+		if dto.InstalledAt.After(installedAt) {
+			return models.ErrEquipmentInstallDateInFuture
+		}
+		installedAt = *dto.InstalledAt
+	}
+
+	var opened []uuid.UUID
+	if err := s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+		var txErr error
+		opened, txErr = s.openComponents(ctx, tx, &models.OpenComponentsDTO{
 			RealmID: dto.RealmID, KitID: dto.ID, Components: dto.Components,
-			Reason: dto.Reason, Actor: dto.Actor,
+			Reason: dto.Reason, Actor: dto.Actor, StartedAt: installedAt,
 		})
-	})
+		return txErr
+	}); err != nil {
+		return err
+	}
+
+	// Периодические задачи от установки — после коммита, best-effort, только
+	// для вновь открытых (идемпотентный повтор уже открытого компонент не
+	// перезапускает: его в opened нет).
+	for _, id := range opened {
+		s.startPeriodicOnInstall(ctx, id, dto.RealmID, installedAt)
+	}
+	return nil
 }
 
 // openComponents открывает членство компонентов в комплекте и пишет событие
 // журнала на каждый — в переданной транзакции. Один набор правил на два входа:
 // AddComponents и Create (стартовый состав нового комплекта).
-func (s *EquipmentService) openComponents(ctx context.Context, tx repository.Tx, dto *models.OpenComponentsDTO) error {
+//
+// Возвращает id именно вновь открытых компонентов: уже открытый в этом же
+// комплекте компонент пропускается идемпотентно и в список не попадает —
+// по нему нельзя запускать install-цепочку второй раз.
+func (s *EquipmentService) openComponents(ctx context.Context, tx repository.Tx, dto *models.OpenComponentsDTO) ([]uuid.UUID, error) {
 	opID := uuid.New()
-	now := time.Now()
+	now := dto.StartedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
 	actor := models.ActorID(dto.Actor)
+	opened := []uuid.UUID{}
 
 	for _, comp := range dto.Components {
 		if comp.ComponentID == dto.KitID {
-			return models.ErrEquipmentCycle
+			return nil, models.ErrEquipmentCycle
 		}
 		item, err := s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: comp.ComponentID, RealmID: dto.RealmID})
 		if err != nil {
-			return fmt.Errorf("failed to get component. error: %w", err)
+			return nil, fmt.Errorf("failed to get component. error: %w", err)
 		}
 		// Логический комплект — это про устройства (ноутбук, монитор, мышь),
 		// а комплектующие и расходники — про физический состав (parent_id).
 		// Оси разные, смешивать их нельзя: проверка одна на оба входа
 		// (AddComponents и стартовый состав в Create).
 		if item.TypeKind.CanBePart() {
-			return models.ErrEquipmentPartInKit
+			return nil, models.ErrEquipmentPartInKit
 		}
 		open, err := s.repo.GetOpenByComponent(ctx, comp.ComponentID)
 		if err != nil && !errors.Is(err, models.ErrNotFound) {
-			return fmt.Errorf("failed to get open composition. error: %w", err)
+			return nil, fmt.Errorf("failed to get open composition. error: %w", err)
 		}
 		if err == nil {
 			if open.KitID == dto.KitID {
 				continue
 			}
-			return models.ErrEquipmentComponentInKit
+			return nil, models.ErrEquipmentComponentInKit
+		}
+
+		// Непересечение интервалов: бизнес-дата нового членства не раньше
+		// ended_at предыдущей закрытой записи этого компонента (стык
+		// startedAt == endedAt допустим — интервалы [started, ended)).
+		// Без проверки бэкдейт нарисовал бы историю с перекрытием, и
+		// проверка ended_at > started_at по строке это не ловит.
+		lastEnd, err := s.repo.GetLastClosedCompositionEnd(ctx, comp.ComponentID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get last composition end. error: %w", err)
+		}
+		if lastEnd != nil && now.Before(*lastEnd) {
+			return nil, models.ErrInvalidInput
 		}
 
 		if err := s.repo.OpenComposition(ctx, tx, &models.KitComposition{
 			KitID: dto.KitID, ComponentID: comp.ComponentID, StartedAt: now,
 			StartedBy: actor, Reason: dto.Reason,
 		}); err != nil {
-			return fmt.Errorf("failed to open composition. error: %w", err)
+			return nil, fmt.Errorf("failed to open composition. error: %w", err)
 		}
 		if err := s.repo.CreateEvent(ctx, tx, &models.EquipmentEvent{
 			EquipmentID: dto.KitID, EventType: models.EquipmentEventComponentAdded, OperationID: opID,
 			ComponentID: &comp.ComponentID, NewValue: componentJSON(item),
 			UserID: actor, Comment: dto.Reason,
 		}); err != nil {
-			return fmt.Errorf("failed to create event. error: %w", err)
+			return nil, fmt.Errorf("failed to create event. error: %w", err)
 		}
+		opened = append(opened, comp.ComponentID)
 	}
-	return nil
+	return opened, nil
 }
 
 // AttachComponents прикрепляет единицы к физическому хосту: компонентам
 // проставляется parent_id (установка в устройство/периферию) и в журнал
 // оборудования пишется событие component_added. Операция — отдельная от Update
 // единицы: событие пишет сервис операции, а не апдейт через PUT.
+//
+// Компонент, у которого уже есть другой родитель, переносится к новому
+// хосту без явного Detach (прежнее поведение молча переписывало parent_id):
+// перенос — это «снятие + установка», поэтому после коммита install-цепочка
+// отменяется и заводится заново от даты переноса. Уже прикреплённый к этому
+// же хосту компонент пропускается идемпотентно (событие повторно не пишется).
 func (s *EquipmentService) AttachComponents(ctx context.Context, dto *models.PhysicalComponentOpDTO) error {
 	if len(dto.Components) == 0 {
 		return models.ErrInvalidInput
 	}
 
-	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+	// Бизнес-дата установки: из формы (бэкдейт разрешён — первую задачу
+	// планировщик создаст сразу на ближайшем тике, если дата+период уже в
+	// прошлом), по умолчанию — момент операции. Будущее запрещено до
+	// транзакции, как у даты выдачи.
+	installedAt := time.Now()
+	if dto.InstalledAt != nil {
+		if dto.InstalledAt.After(installedAt) {
+			return models.ErrEquipmentInstallDateInFuture
+		}
+		installedAt = *dto.InstalledAt
+	}
+
+	type installedUnit struct {
+		id    uuid.UUID
+		moved bool
+	}
+	var installed []installedUnit
+
+	err := s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		opID := uuid.New()
 		actor := models.ActorID(dto.Actor)
 
@@ -152,6 +223,10 @@ func (s *EquipmentService) AttachComponents(ctx context.Context, dto *models.Phy
 			if err == nil {
 				continue // уже состоит в этом хосте — идемпотентно
 			}
+			if item.ParentID != nil && *item.ParentID == dto.ID {
+				continue // уже прикреплён к этому хосту — идемпотентно
+			}
+			moved := item.ParentID != nil
 
 			item.ParentID = &dto.ID
 			if err := s.setComponentParent(ctx, tx, item, dto.ID); err != nil {
@@ -163,9 +238,24 @@ func (s *EquipmentService) AttachComponents(ctx context.Context, dto *models.Phy
 			}); err != nil {
 				return fmt.Errorf("failed to create event. error: %w", err)
 			}
+			installed = append(installed, installedUnit{id: comp.ComponentID, moved: moved})
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	// Периодические задачи от установки — после коммита, best-effort как при
+	// выдаче: сбой не откатывает установку, потерянный старт доводит
+	// reconcile-джоба планировщика.
+	for _, unit := range installed {
+		if unit.moved {
+			s.cancelPeriodicOnRemoval(ctx, unit.id, dto.RealmID, true)
+		}
+		s.startPeriodicOnInstall(ctx, unit.id, dto.RealmID, installedAt)
+	}
+	return nil
 }
 
 // DetachComponents открепляет единицы от физического хоста: компонентам
@@ -176,7 +266,8 @@ func (s *EquipmentService) DetachComponents(ctx context.Context, dto *models.Phy
 		return models.ErrInvalidInput
 	}
 
-	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+	var detached []uuid.UUID
+	err := s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		opID := uuid.New()
 		actor := models.ActorID(dto.Actor)
 
@@ -199,9 +290,48 @@ func (s *EquipmentService) DetachComponents(ctx context.Context, dto *models.Phy
 			}); err != nil {
 				return fmt.Errorf("failed to create event. error: %w", err)
 			}
+			detached = append(detached, comp.ComponentID)
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	// Отмена install-цепочек — строго после коммита: предикат «всё ещё
+	// установлена» внутри сервиса отмены обязан видеть уже отсоединённое
+	// состояние (единица могла остаться установленной по другой оси).
+	for _, id := range detached {
+		s.cancelPeriodicOnRemoval(ctx, id, dto.RealmID, false)
+	}
+	return nil
+}
+
+// startPeriodicOnInstall запускает install-цепочки единицы после коммита
+// установки (best-effort): сбой логируется в error_bot, но установку не
+// откатывает — потерянный старт доводит reconcile-джоба.
+func (s *EquipmentService) startPeriodicOnInstall(ctx context.Context, equipmentID, realmID uuid.UUID, installedAt time.Time) {
+	if s.periodicStarter == nil {
+		return
+	}
+	if err := s.periodicStarter.StartPeriodicTasksForInstallation(ctx, equipmentID, realmID, installedAt); err != nil {
+		error_bot.BestEffort("failed to start equipment periodic task on install", err, map[string]string{
+			"equipment_id": equipmentID.String(),
+		})
+	}
+}
+
+// cancelPeriodicOnRemoval отменяет install-цепочки единицы после коммита
+// снятия/переноса (best-effort, см. startPeriodicOnInstall).
+func (s *EquipmentService) cancelPeriodicOnRemoval(ctx context.Context, equipmentID, realmID uuid.UUID, force bool) {
+	if s.periodicStarter == nil {
+		return
+	}
+	if err := s.periodicStarter.CancelPeriodicTasksOnRemoval(ctx, equipmentID, realmID, force); err != nil {
+		error_bot.BestEffort("failed to cancel equipment periodic tasks on removal", err, map[string]string{
+			"equipment_id": equipmentID.String(),
+		})
+	}
 }
 
 // setComponentParent меняет только физического родителя единицы: parent_id хоста
@@ -232,7 +362,8 @@ func (s *EquipmentService) RemoveComponents(ctx context.Context, dto *models.Kit
 		return models.ErrInvalidInput
 	}
 
-	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+	var removed []uuid.UUID
+	if err := s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		opID := uuid.New()
 		actorID := models.ActorID(dto.Actor)
 
@@ -258,9 +389,19 @@ func (s *EquipmentService) RemoveComponents(ctx context.Context, dto *models.Kit
 			}); err != nil {
 				return fmt.Errorf("failed to create event. error: %w", err)
 			}
+			removed = append(removed, comp.ComponentID)
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+
+	// Отмена install-цепочек исключённых — строго после коммита (предикат
+	// видит уже закрытое членство).
+	for _, id := range removed {
+		s.cancelPeriodicOnRemoval(ctx, id, dto.RealmID, false)
+	}
+	return nil
 }
 
 // componentJSON сериализует компонент для old/new_value события.

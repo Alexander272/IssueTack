@@ -15,10 +15,40 @@ import (
 
 // fakePeriodicStarter и fakeOperationRunner — минимальные реализации узких
 // интерфейсов оборудования для проверки конструкторной проводки.
-type fakePeriodicStarter struct{ calls int }
+type fakePeriodicStarter struct {
+	calls        int
+	installedIDs []uuid.UUID
+	installedAts []time.Time
+	installedErr error
+	cancelledIDs []uuid.UUID
+	cancelForces []bool
+	events       []string
+	// seq — общий журнал порядка вызовов (транзакция + starter), если задан.
+	seq *[]string
+}
 
 func (f *fakePeriodicStarter) StartPeriodicTasksForAssignment(context.Context, uuid.UUID, uuid.UUID, time.Time) error {
 	f.calls++
+	return nil
+}
+
+func (f *fakePeriodicStarter) StartPeriodicTasksForInstallation(_ context.Context, id uuid.UUID, _ uuid.UUID, at time.Time) error {
+	f.installedIDs = append(f.installedIDs, id)
+	f.installedAts = append(f.installedAts, at)
+	f.events = append(f.events, "install")
+	if f.seq != nil {
+		*f.seq = append(*f.seq, "install")
+	}
+	return f.installedErr
+}
+
+func (f *fakePeriodicStarter) CancelPeriodicTasksOnRemoval(_ context.Context, id uuid.UUID, _ uuid.UUID, force bool) error {
+	f.cancelledIDs = append(f.cancelledIDs, id)
+	f.cancelForces = append(f.cancelForces, force)
+	f.events = append(f.events, "cancel")
+	if f.seq != nil {
+		*f.seq = append(*f.seq, "cancel")
+	}
 	return nil
 }
 

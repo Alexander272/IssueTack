@@ -118,7 +118,12 @@ type KitCompositionOpDTO struct {
 	RealmID    uuid.UUID         `json:"realmId"`
 	Components []ComponentOpItem `json:"components"`
 	Reason     string            `json:"reason"`
-	Actor      *Actor            `json:"-"`
+	// InstalledAt — бизнес-дата добавления в состав (бэкдейт разрешён, будущее
+	// — нет; раньше closed ended_at предыдущего членства — нет). nil =
+	// момент операции. Пишется в kit_compositions.started_at и является якорем
+	// первого запуска install-цепочки периодических задач. Только AddComponents.
+	InstalledAt *time.Time `json:"installedAt,omitempty"`
+	Actor       *Actor     `json:"-"`
 }
 
 // PhysicalComponentOpDTO — операция физического состава: прикрепить/открепить
@@ -132,7 +137,11 @@ type PhysicalComponentOpDTO struct {
 	RealmID    uuid.UUID         `json:"realmId"`
 	Components []ComponentOpItem `json:"components"`
 	Reason     string            `json:"reason"`
-	Actor      *Actor            `json:"-"`
+	// InstalledAt — бизнес-дата установки из формы (бэкдейт разрешён, будущее
+	// — нет). nil = момент операции. Используется только AttachComponents:
+	// от неё считается первый запуск install-цепочки периодических задач.
+	InstalledAt *time.Time `json:"installedAt,omitempty"`
+	Actor       *Actor     `json:"-"`
 }
 
 // EquipmentActDTO — создание акта вручную.

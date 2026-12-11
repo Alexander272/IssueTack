@@ -115,6 +115,7 @@ var (
 	ErrEquipmentQuantityModeChange    = NewDomainError(errors.New("quantity accounting mode cannot be changed"), http.StatusConflict, "EQ031", "Нельзя изменить режим количественного учёта, пока есть связанные позиции")
 	ErrEquipmentQuantityDuplicate     = NewDomainError(errors.New("quantity position already exists"), http.StatusConflict, "EQ032", "Такая количественная позиция уже существует")
 	ErrEquipmentUnitChange            = NewDomainError(errors.New("equipment unit cannot be changed"), http.StatusConflict, "EQ033", "Нельзя изменить единицу измерения, пока есть позиции этого типа")
+	ErrEquipmentInstallDateInFuture   = NewDomainError(errors.New("installation date is in the future"), http.StatusBadRequest, "EQ034", "Дата установки не может быть в будущем")
 	ErrSiteHasActiveTickets           = NewDomainError(errors.New("site has active tickets"), http.StatusConflict, "ST001", "Нельзя архивировать площадку, пока к ней привязаны активные заявки")
 	ErrSiteHasEquipment               = NewDomainError(errors.New("site has equipment"), http.StatusConflict, "ST002", "Нельзя архивировать площадку, пока к ней или её расположениям привязано оборудование")
 	ErrSiteHidden                     = NewDomainError(errors.New("site is hidden"), http.StatusBadRequest, "ST003", "Площадка скрыта и недоступна для заявок")

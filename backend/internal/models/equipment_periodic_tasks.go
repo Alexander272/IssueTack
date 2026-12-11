@@ -6,6 +6,56 @@ import (
 	"github.com/google/uuid"
 )
 
+// PeriodicStartSource — происхождение цепочки экземпляра: что запустило
+// первый старт пары «шаблон — единица». Преемники (следующие pending после
+// создания заявки и после завершения) наследуют origin родителя, а не
+// получают новый: отмена при снятии установки должна бить только по
+// цепочкам, стартовавшим от установки. completion — не значение, а способ
+// порождения преемника внутри цепочки.
+type PeriodicStartSource string
+
+const (
+	PeriodicStartAssign  PeriodicStartSource = "assign"
+	PeriodicStartInstall PeriodicStartSource = "install"
+	PeriodicStartManual  PeriodicStartSource = "manual"
+)
+
+// IsValid сообщает, что источник известен (пустая строка трактуется как manual).
+func (s PeriodicStartSource) IsValid() bool {
+	return s == "" || s == PeriodicStartAssign || s == PeriodicStartInstall || s == PeriodicStartManual
+}
+
+// Normalized возвращает источник с дефолтом manual для пустой строки
+// (строки, созданные до колонки, и старые клиенты).
+func (s PeriodicStartSource) Normalized() PeriodicStartSource {
+	if s == "" {
+		return PeriodicStartManual
+	}
+	return s
+}
+
+// PeriodicCancelReason — причина перевода pending в cancelled. Различать
+// причины обязан любой код отмены: reconcile-джоба восстанавливает только
+// цепочки, отменённые снятием установки (removal), и не воскрешает
+// отменённые пользователем (manual). dedup — чистка дублей в миграции.
+type PeriodicCancelReason string
+
+const (
+	PeriodicCancelRemoval PeriodicCancelReason = "removal"
+	PeriodicCancelManual  PeriodicCancelReason = "manual"
+	PeriodicCancelDedup   PeriodicCancelReason = "dedup"
+)
+
+// EquipmentInstallationMoment — момент текущей установки единицы: бизнес-дата
+// (от неё считается scheduled_at) и момент фактической записи операции в БД
+// (cancelled_at ручной отмены сравнивается именно с ним: у событий свой
+// created_at = NOW() в момент записи, бизнес-дата при бэкдейте может быть
+// раньше фактической записи).
+type EquipmentInstallationMoment struct {
+	At         time.Time
+	RecordedAt time.Time
+}
+
 // EquipmentPeriodicTaskBaseMode — от чего считать следующий запуск шаблона.
 // plan — от планового расписания (прежнее поведение), completion — от даты
 // выполнения созданной заявки.
@@ -24,8 +74,10 @@ func (m EquipmentPeriodicTaskBaseMode) IsValid() bool {
 // EquipmentTypePeriodicTask — шаблон периодической задачи для типа оборудования.
 // Определяет, какие заявки создавать автоматически для единиц этого типа.
 // Период задаётся отдельно для каждого типа: годы/месяцы/дни (хотя бы один > 0).
-// Старт задачи — дата выдачи единицы + период; у единиц без выдачи первый старт
-// вручную (цепочка создаётся ручным запуском).
+// Старт задачи — дата выдачи единицы + период (auto_start_on_first_assign)
+// либо дата установки единицы + период (auto_start_on_install: ввод на месте,
+// установка в устройство, добавление в комплект); у единиц без выдачи и
+// установки первый старт вручную (цепочка создаётся ручным запуском).
 type EquipmentTypePeriodicTask struct {
 	ID                     uuid.UUID                     `json:"id" db:"id"`
 	RealmID                uuid.UUID                     `json:"realmId" db:"realm_id"`
@@ -41,9 +93,13 @@ type EquipmentTypePeriodicTask struct {
 	BaseMode               EquipmentPeriodicTaskBaseMode `json:"baseMode" db:"base_mode"`
 	CreateAheadDays        int                           `json:"createAheadDays" db:"create_ahead_days"`
 	AutoStartOnFirstAssign bool                          `json:"autoStartOnFirstAssign" db:"auto_start_on_first_assign"`
-	Enabled                bool                          `json:"enabled" db:"enabled"`
-	CreatedAt              time.Time                     `json:"createdAt" db:"created_at"`
-	UpdatedAt              time.Time                     `json:"updatedAt" db:"updated_at"`
+	// AutoStartOnInstall — стартовать цепочку после установки единицы:
+	// ввод в эксплуатацию на месте, установка комплектующего в устройство
+	// или добавление оборудования в комплект (один флаг на все три случая).
+	AutoStartOnInstall bool      `json:"autoStartOnInstall" db:"auto_start_on_install"`
+	Enabled            bool      `json:"enabled" db:"enabled"`
+	CreatedAt          time.Time `json:"createdAt" db:"created_at"`
+	UpdatedAt          time.Time `json:"updatedAt" db:"updated_at"`
 	// CreatedBy — автор шаблона (кто создал правило; заявки порождаются от него).
 	// NULL — шаблон, созданный до появления колонки (старые записи): они не должны
 	// стартовать автоматически, требуют ручного запуска.
@@ -73,6 +129,7 @@ type EquipmentTypePeriodicTaskDTO struct {
 	BaseMode               EquipmentPeriodicTaskBaseMode `json:"baseMode" db:"base_mode"`
 	CreateAheadDays        int                           `json:"createAheadDays" db:"create_ahead_days"`
 	AutoStartOnFirstAssign bool                          `json:"autoStartOnFirstAssign" db:"auto_start_on_first_assign"`
+	AutoStartOnInstall     bool                          `json:"autoStartOnInstall" db:"auto_start_on_install"`
 	Enabled                bool                          `json:"enabled" db:"enabled"`
 	CreatedBy              *uuid.UUID                    `json:"-"`
 }
@@ -107,6 +164,11 @@ type EquipmentPeriodicTaskInstance struct {
 	NextScheduledAt  *time.Time                          `json:"nextScheduledAt,omitempty" db:"next_scheduled_at"`
 	LastAssignmentID *uuid.UUID                          `json:"lastAssignmentId,omitempty" db:"last_assignment_id"`
 	CreatedBy        *uuid.UUID                          `json:"createdBy,omitempty" db:"created_by"`
+	// StartSource — происхождение цепочки (см. PeriodicStartSource).
+	StartSource PeriodicStartSource `json:"startSource" db:"start_source"`
+	// CancelReason/CancelledAt — причина и момент отмены (только для cancelled).
+	CancelReason PeriodicCancelReason `json:"cancelReason,omitempty" db:"cancel_reason"`
+	CancelledAt  *time.Time           `json:"cancelledAt,omitempty" db:"cancelled_at"`
 
 	// Резолвенные подписи
 	EquipmentName string `json:"equipmentName" db:"equipment_name"`

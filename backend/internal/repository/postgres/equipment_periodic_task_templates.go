@@ -17,7 +17,7 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplates(ctx context.Context, realmID uu
 		pt.period_years, pt.period_months, pt.period_days,
 		pt.category_id, pt.site_id,
 		pt.priority, pt.base_mode, pt.create_ahead_days,
-		pt.auto_start_on_first_assign, pt.enabled,
+		pt.auto_start_on_first_assign, pt.auto_start_on_install, pt.enabled,
 		pt.created_at, pt.updated_at, pt.created_by,
 		COALESCE(et.name, '') AS type_name,
 		COALESCE(c.name, '') AS category_name,
@@ -50,11 +50,58 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplates(ctx context.Context, realmID uu
 			&t.PeriodYears, &t.PeriodMonths, &t.PeriodDays,
 			&t.CategoryID, &t.SiteID,
 			&t.Priority, &t.BaseMode, &t.CreateAheadDays,
-			&t.AutoStartOnFirstAssign, &t.Enabled,
+			&t.AutoStartOnFirstAssign, &t.AutoStartOnInstall, &t.Enabled,
 			&t.CreatedAt, &t.UpdatedAt, &t.CreatedBy,
 			&t.EquipmentTypeName, &t.CategoryName, &t.SiteName,
 		); err != nil {
 			return nil, MapError(fmt.Errorf("failed to scan periodic task template: %w", err))
+		}
+		templates = append(templates, &t)
+	}
+	return templates, nil
+}
+
+// GetEnabledInstallPeriodicTaskTemplates возвращает включённые шаблоны с
+// auto_start_on_install (и автором — без него заявкам некого создавать)
+// по всем реалмам: вход для reconcile-джобы периодических задач.
+func (r *EquipmentRepo) GetEnabledInstallPeriodicTaskTemplates(ctx context.Context) ([]*models.EquipmentTypePeriodicTask, error) {
+	query := fmt.Sprintf(`SELECT 
+		pt.id, pt.realm_id, pt.equipment_type_id, pt.title, pt.description,
+		pt.period_years, pt.period_months, pt.period_days,
+		pt.category_id, pt.site_id,
+		pt.priority, pt.base_mode, pt.create_ahead_days,
+		pt.auto_start_on_first_assign, pt.auto_start_on_install, pt.enabled,
+		pt.created_at, pt.updated_at, pt.created_by,
+		COALESCE(et.name, '') AS type_name,
+		COALESCE(c.name, '') AS category_name,
+		COALESCE(s.name, '') AS site_name
+	FROM %s pt
+	LEFT JOIN %s et ON et.id = pt.equipment_type_id
+	LEFT JOIN %s c ON c.id = pt.category_id
+	LEFT JOIN %s s ON s.id = pt.site_id
+	WHERE pt.enabled = true AND pt.auto_start_on_install = true AND pt.created_by IS NOT NULL
+	ORDER BY pt.realm_id, pt.equipment_type_id, pt.title`,
+		Tables.EquipmentTypePeriodicTasks, Tables.EquipmentTypes, Tables.Categories, Tables.Sites)
+
+	rows, err := r.db.Query(ctx, query)
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to query install periodic task templates: %w", err))
+	}
+	defer rows.Close()
+
+	templates := []*models.EquipmentTypePeriodicTask{}
+	for rows.Next() {
+		var t models.EquipmentTypePeriodicTask
+		if err := rows.Scan(
+			&t.ID, &t.RealmID, &t.EquipmentTypeID, &t.Title, &t.Description,
+			&t.PeriodYears, &t.PeriodMonths, &t.PeriodDays,
+			&t.CategoryID, &t.SiteID,
+			&t.Priority, &t.BaseMode, &t.CreateAheadDays,
+			&t.AutoStartOnFirstAssign, &t.AutoStartOnInstall, &t.Enabled,
+			&t.CreatedAt, &t.UpdatedAt, &t.CreatedBy,
+			&t.EquipmentTypeName, &t.CategoryName, &t.SiteName,
+		); err != nil {
+			return nil, MapError(fmt.Errorf("failed to scan install periodic task template: %w", err))
 		}
 		templates = append(templates, &t)
 	}
@@ -68,7 +115,7 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplateByID(ctx context.Context, tx Tx, 
 		pt.period_years, pt.period_months, pt.period_days,
 		pt.category_id, pt.site_id,
 		pt.priority, pt.base_mode, pt.create_ahead_days,
-		pt.auto_start_on_first_assign, pt.enabled,
+		pt.auto_start_on_first_assign, pt.auto_start_on_install, pt.enabled,
 		pt.created_at, pt.updated_at, pt.created_by,
 		COALESCE(et.name, '') AS type_name,
 		COALESCE(c.name, '') AS category_name,
@@ -86,7 +133,7 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplateByID(ctx context.Context, tx Tx, 
 		&t.PeriodYears, &t.PeriodMonths, &t.PeriodDays,
 		&t.CategoryID, &t.SiteID,
 		&t.Priority, &t.BaseMode, &t.CreateAheadDays,
-		&t.AutoStartOnFirstAssign, &t.Enabled,
+		&t.AutoStartOnFirstAssign, &t.AutoStartOnInstall, &t.Enabled,
 		&t.CreatedAt, &t.UpdatedAt, &t.CreatedBy,
 		&t.EquipmentTypeName, &t.CategoryName, &t.SiteName,
 	); err != nil {
@@ -104,8 +151,8 @@ func (r *EquipmentRepo) CreatePeriodicTaskTemplate(ctx context.Context, tx Tx, d
 		realm_id, equipment_type_id, title, description,
 		period_years, period_months, period_days,
 		category_id, site_id, priority, base_mode, create_ahead_days,
-		auto_start_on_first_assign, enabled, created_by
-	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		auto_start_on_first_assign, auto_start_on_install, enabled, created_by
+	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 	RETURNING id, created_at, updated_at`,
 		Tables.EquipmentTypePeriodicTasks)
 
@@ -114,7 +161,7 @@ func (r *EquipmentRepo) CreatePeriodicTaskTemplate(ctx context.Context, tx Tx, d
 		dto.RealmID, dto.EquipmentTypeID, dto.Title, dto.Description,
 		dto.PeriodYears, dto.PeriodMonths, dto.PeriodDays,
 		dto.CategoryID, dto.SiteID, dto.Priority, dto.BaseMode, dto.CreateAheadDays,
-		dto.AutoStartOnFirstAssign, dto.Enabled, dto.CreatedBy,
+		dto.AutoStartOnFirstAssign, dto.AutoStartOnInstall, dto.Enabled, dto.CreatedBy,
 	).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt); err != nil {
 		return nil, MapError(fmt.Errorf("failed to create periodic task template: %w", err))
 	}
@@ -130,16 +177,16 @@ func (r *EquipmentRepo) UpdatePeriodicTaskTemplate(ctx context.Context, tx Tx, d
 		period_years = $5, period_months = $6, period_days = $7,
 		category_id = $8, site_id = $9, priority = $10,
 		base_mode = $11, create_ahead_days = $12,
-		auto_start_on_first_assign = $13, enabled = $14,
-		created_by = COALESCE($15, created_by), updated_at = NOW()
-		WHERE id = $1 AND realm_id = $16`,
+		auto_start_on_first_assign = $13, auto_start_on_install = $14, enabled = $15,
+		created_by = COALESCE($16, created_by), updated_at = NOW()
+		WHERE id = $1 AND realm_id = $17`,
 		Tables.EquipmentTypePeriodicTasks)
 
 	result, err := r.getExec(tx).Exec(ctx, query,
 		*dto.ID, dto.EquipmentTypeID, dto.Title, dto.Description,
 		dto.PeriodYears, dto.PeriodMonths, dto.PeriodDays,
 		dto.CategoryID, dto.SiteID, dto.Priority, dto.BaseMode, dto.CreateAheadDays,
-		dto.AutoStartOnFirstAssign, dto.Enabled, dto.CreatedBy, dto.RealmID,
+		dto.AutoStartOnFirstAssign, dto.AutoStartOnInstall, dto.Enabled, dto.CreatedBy, dto.RealmID,
 	)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to update periodic task template: %w", err))

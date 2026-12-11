@@ -498,6 +498,9 @@ export interface IEquipmentStock {
 export interface ICompositionOpDTO {
 	components: { componentId: string }[]
 	reason?: string
+	// Бизнес-дата установки (RFC3339); пусто — серверный момент операции.
+	// От неё считается первый запуск периодических задач после установки.
+	installedAt?: string
 }
 
 export interface IActPosition {
@@ -669,6 +672,9 @@ export interface IEquipmentTypePeriodicTask {
 	createAheadDays: number
 	// Автостарт при первой выдаче единицы типа.
 	autoStartOnFirstAssign: boolean
+	// Автостарт после установки единицы (ввод на месте, установка в устройство
+	// или в комплект).
+	autoStartOnInstall: boolean
 	// Включено ли правило.
 	enabled: boolean
 	createdAt: string
@@ -690,11 +696,16 @@ export interface IEquipmentTypePeriodicTaskDTO {
 	baseMode: EquipmentPeriodicTaskBaseMode
 	createAheadDays: number
 	autoStartOnFirstAssign: boolean
+	autoStartOnInstall: boolean
 	enabled: boolean
 }
 
 // IEquipmentPeriodicTaskInstanceStatus — статус экземпляра периодической задачи.
 export type EquipmentPeriodicTaskInstanceStatus = 'pending' | 'created' | 'cancelled'
+
+export type PeriodicStartSource = 'assign' | 'install' | 'manual'
+
+export type PeriodicCancelReason = 'removal' | 'manual' | 'dedup'
 
 export interface IEquipmentPeriodicTaskInstance {
 	id: string
@@ -704,6 +715,10 @@ export interface IEquipmentPeriodicTaskInstance {
 	equipmentName?: string
 	status: EquipmentPeriodicTaskInstanceStatus
 	scheduledAt: string
+	// Происхождение цепочки и причина отмены (для cancelled).
+	startSource?: PeriodicStartSource
+	cancelReason?: PeriodicCancelReason
+	cancelledAt?: string
 	nextScheduledAt?: string
 	ticketId?: string
 	ticketTitle?: string

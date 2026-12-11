@@ -25,7 +25,8 @@ func (r *EquipmentRepo) GetPeriodicTaskInstances(ctx context.Context, filter *mo
 	query := fmt.Sprintf(`SELECT 
 		i.id, i.realm_id, i.template_id, i.equipment_id, i.ticket_id,
 		i.status, i.scheduled_at, i.created_at, i.next_scheduled_at,
-		i.last_assignment_id, i.created_by,
+		i.last_assignment_id, i.created_by, i.start_source,
+		COALESCE(i.cancel_reason, '') AS cancel_reason, i.cancelled_at,
 		COALESCE(eq.name, '') AS equipment_name,
 		COALESCE(t.title, '') AS ticket_title,
 		COALESCE(t.ticket_number, 0) AS ticket_number
@@ -53,7 +54,8 @@ func (r *EquipmentRepo) GetPeriodicTaskInstances(ctx context.Context, filter *mo
 	countQuery = strings.ReplaceAll(countQuery, `SELECT 
 		i.id, i.realm_id, i.template_id, i.equipment_id, i.ticket_id,
 		i.status, i.scheduled_at, i.created_at, i.next_scheduled_at,
-		i.last_assignment_id, i.created_by,
+		i.last_assignment_id, i.created_by, i.start_source,
+		COALESCE(i.cancel_reason, '') AS cancel_reason, i.cancelled_at,
 		COALESCE(eq.name, '') AS equipment_name,
 		COALESCE(t.title, '') AS ticket_title,
 		COALESCE(t.ticket_number, 0) AS ticket_number`, "SELECT COUNT(*)")
@@ -78,7 +80,8 @@ func (r *EquipmentRepo) GetPeriodicTaskInstances(ctx context.Context, filter *mo
 		if err := rows.Scan(
 			&i.ID, &i.RealmID, &i.TemplateID, &i.EquipmentID, &i.TicketID,
 			&i.Status, &i.ScheduledAt, &i.CreatedAt, &i.NextScheduledAt,
-			&i.LastAssignmentID, &i.CreatedBy,
+			&i.LastAssignmentID, &i.CreatedBy, &i.StartSource,
+			&i.CancelReason, &i.CancelledAt,
 			&i.EquipmentName, &i.TicketTitle, &i.TicketNumber,
 		); err != nil {
 			return nil, 0, MapError(fmt.Errorf("failed to scan periodic task instance: %w", err))
@@ -99,7 +102,8 @@ func (r *EquipmentRepo) GetPendingPeriodicTasks(ctx context.Context, now time.Ti
 	query := fmt.Sprintf(`SELECT 
 		i.id, i.realm_id, i.template_id, i.equipment_id, i.ticket_id,
 		i.status, i.scheduled_at, i.created_at, i.next_scheduled_at,
-		i.last_assignment_id, i.created_by,
+		i.last_assignment_id, i.created_by, i.start_source,
+		COALESCE(i.cancel_reason, '') AS cancel_reason, i.cancelled_at,
 		COALESCE(eq.name, '') AS equipment_name,
 		COALESCE(t.title, '') AS ticket_title,
 		COALESCE(t.ticket_number, 0) AS ticket_number
@@ -123,7 +127,8 @@ func (r *EquipmentRepo) GetPendingPeriodicTasks(ctx context.Context, now time.Ti
 		if err := rows.Scan(
 			&i.ID, &i.RealmID, &i.TemplateID, &i.EquipmentID, &i.TicketID,
 			&i.Status, &i.ScheduledAt, &i.CreatedAt, &i.NextScheduledAt,
-			&i.LastAssignmentID, &i.CreatedBy,
+			&i.LastAssignmentID, &i.CreatedBy, &i.StartSource,
+			&i.CancelReason, &i.CancelledAt,
 			&i.EquipmentName, &i.TicketTitle, &i.TicketNumber,
 		); err != nil {
 			return nil, MapError(fmt.Errorf("failed to scan pending periodic task: %w", err))
@@ -134,27 +139,100 @@ func (r *EquipmentRepo) GetPendingPeriodicTasks(ctx context.Context, now time.Ti
 }
 
 // CreatePeriodicTaskInstance создаёт экземпляр периодической задачи.
-// ON CONFLICT DO NOTHING — дедуп по (realm, template, equipment, scheduled_at):
-// повторный старт на то же расписание не порождает второй pending.
-func (r *EquipmentRepo) CreatePeriodicTaskInstance(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance) error {
+// ON CONFLICT DO NOTHING по частичному уникальному индексу pending
+// (template_id, equipment_id): параллельные старты не плодят два pending
+// на пару — второй получает created=false. DO NOTHING (а не catch 23505)
+// важен в транзакциях: упавший statement абортит транзакцию Postgres.
+func (r *EquipmentRepo) CreatePeriodicTaskInstance(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance) (bool, error) {
 	query := fmt.Sprintf(`INSERT INTO %s (
 		id, realm_id, template_id, equipment_id, ticket_id,
 		status, scheduled_at, created_at, next_scheduled_at,
-		last_assignment_id, created_by
-	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-		ON CONFLICT (realm_id, template_id, equipment_id, scheduled_at) DO NOTHING`,
+		last_assignment_id, created_by, start_source
+	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		ON CONFLICT (template_id, equipment_id) WHERE status = 'pending' DO NOTHING
+		RETURNING id`,
 		Tables.EquipmentPeriodicTaskInstances)
 
-	_, err := r.getExec(tx).Exec(ctx, query,
+	var id uuid.UUID
+	err := r.getExec(tx).QueryRow(ctx, query,
 		instance.ID, instance.RealmID, instance.TemplateID, instance.EquipmentID,
 		instance.TicketID, string(instance.Status), instance.ScheduledAt,
 		instance.CreatedAt, instance.NextScheduledAt,
-		instance.LastAssignmentID, instance.CreatedBy,
-	)
+		instance.LastAssignmentID, instance.CreatedBy, string(instance.StartSource.Normalized()),
+	).Scan(&id)
 	if err != nil {
-		return MapError(fmt.Errorf("failed to create periodic task instance: %w", err))
+		if err == pgx.ErrNoRows {
+			return false, nil
+		}
+		return false, MapError(fmt.Errorf("failed to create periodic task instance: %w", err))
+	}
+	return true, nil
+}
+
+// CancelPendingPeriodicTaskInstances переводит pending-экземпляры единицы,
+// стартовавшие от установки (start_source='install'), в cancelled с причиной.
+// Причина обязательна: reconcile-джоба восстанавливает только removal-отмены
+// и не воскрешает ручные (manual).
+func (r *EquipmentRepo) CancelPendingPeriodicTaskInstances(ctx context.Context, realmID, equipmentID uuid.UUID, reason models.PeriodicCancelReason) error {
+	query := fmt.Sprintf(`UPDATE %s
+		SET status = 'cancelled', cancel_reason = $3, cancelled_at = NOW()
+		WHERE realm_id = $1 AND equipment_id = $2 AND status = 'pending' AND start_source = 'install'`,
+		Tables.EquipmentPeriodicTaskInstances)
+
+	if _, err := r.db.Exec(ctx, query, realmID, equipmentID, string(reason)); err != nil {
+		return MapError(fmt.Errorf("failed to cancel pending periodic task instances: %w", err))
 	}
 	return nil
+}
+
+// HasManualCancelAfter сообщает, есть ли ручная отмена pending цепочки после
+// момента after (момент фактической записи установки, не бизнес-дата).
+// Нужен reconcile: цепочку, отменённую пользователем уже после установки,
+// воскрешать нельзя; отмена до переустановки — новый старт разрешён.
+func (r *EquipmentRepo) HasManualCancelAfter(ctx context.Context, templateID, equipmentID, realmID uuid.UUID, after time.Time) (bool, error) {
+	query := fmt.Sprintf(`SELECT EXISTS (
+		SELECT 1 FROM %s i
+		WHERE i.realm_id = $1 AND i.template_id = $2 AND i.equipment_id = $3
+		  AND i.status = 'cancelled' AND i.cancel_reason = 'manual' AND i.cancelled_at >= $4
+	) AS exists`,
+		Tables.EquipmentPeriodicTaskInstances)
+
+	var exists bool
+	if err := r.db.QueryRow(ctx, query, realmID, templateID, equipmentID, after).Scan(&exists); err != nil {
+		return false, MapError(fmt.Errorf("failed to check manual periodic task cancel: %w", err))
+	}
+	return exists, nil
+}
+
+// CancelStaleInstallPeriodicTasks одним UPDATE отменяет install-pending
+// единиц, которые больше не установлены. Предикат установленности — тот же,
+// что у IsInstalled (три ветки минус written_off), только инвертированный
+// в NOT EXISTS: единица без живой строки equipment (удалена каскадом вместе
+// с экземплярами — сюда не попадает) или списанная считается неустановленной.
+func (r *EquipmentRepo) CancelStaleInstallPeriodicTasks(ctx context.Context) (int64, error) {
+	query := fmt.Sprintf(`UPDATE %s i
+		SET status = 'cancelled', cancel_reason = 'removal', cancelled_at = NOW()
+		WHERE i.status = 'pending' AND i.start_source = 'install'
+		  AND NOT EXISTS (
+			SELECT 1 FROM %s e
+			WHERE e.id = i.equipment_id AND e.status <> 'written_off' AND (
+				e.parent_id IS NOT NULL
+				OR EXISTS (SELECT 1 FROM %s kc WHERE kc.component_id = e.id AND kc.ended_at IS NULL)
+				OR (e.status <> 'in_stock' AND e.commissioned_at IS NOT NULL AND EXISTS (
+					SELECT 1 FROM %s a
+					WHERE a.equipment_id = e.id AND a.unassigned_at IS NULL
+					  AND a.user_id IS NULL AND (a.holder_name IS NULL OR a.holder_name = '')
+					  AND (a.assigned_at AT TIME ZONE 'UTC')::date = e.commissioned_at
+				))
+			)
+		)`,
+		Tables.EquipmentPeriodicTaskInstances, Tables.Equipment, Tables.KitCompositions, Tables.EquipmentAssignments)
+
+	tag, err := r.db.Exec(ctx, query)
+	if err != nil {
+		return 0, MapError(fmt.Errorf("failed to cancel stale install periodic tasks: %w", err))
+	}
+	return tag.RowsAffected(), nil
 }
 
 // UpdatePeriodicTaskInstance обновляет экземпляр периодической задачи.
@@ -202,7 +280,8 @@ func (r *EquipmentRepo) GetPendingPeriodicTaskInstance(ctx context.Context, temp
 	query := fmt.Sprintf(`SELECT 
 		i.id, i.realm_id, i.template_id, i.equipment_id, i.ticket_id,
 		i.status, i.scheduled_at, i.created_at, i.next_scheduled_at,
-		i.last_assignment_id, i.created_by,
+		i.last_assignment_id, i.created_by, i.start_source,
+		COALESCE(i.cancel_reason, '') AS cancel_reason, i.cancelled_at,
 		COALESCE(eq.name, '') AS equipment_name,
 		COALESCE(t.title, '') AS ticket_title,
 		COALESCE(t.ticket_number, 0) AS ticket_number
@@ -217,7 +296,8 @@ func (r *EquipmentRepo) GetPendingPeriodicTaskInstance(ctx context.Context, temp
 	if err := r.db.QueryRow(ctx, query, realmID, templateID, equipmentID).Scan(
 		&i.ID, &i.RealmID, &i.TemplateID, &i.EquipmentID, &i.TicketID,
 		&i.Status, &i.ScheduledAt, &i.CreatedAt, &i.NextScheduledAt,
-		&i.LastAssignmentID, &i.CreatedBy,
+		&i.LastAssignmentID, &i.CreatedBy, &i.StartSource,
+		&i.CancelReason, &i.CancelledAt,
 		&i.EquipmentName, &i.TicketTitle, &i.TicketNumber,
 	); err != nil {
 		if err == pgx.ErrNoRows {
@@ -286,7 +366,8 @@ func (r *EquipmentRepo) GetPeriodicTaskInstanceByTicketID(ctx context.Context, t
 	query := fmt.Sprintf(`SELECT 
 		i.id, i.realm_id, i.template_id, i.equipment_id, i.ticket_id,
 		i.status, i.scheduled_at, i.created_at, i.next_scheduled_at,
-		i.last_assignment_id, i.created_by,
+		i.last_assignment_id, i.created_by, i.start_source,
+		COALESCE(i.cancel_reason, '') AS cancel_reason, i.cancelled_at,
 		COALESCE(eq.name, '') AS equipment_name,
 		COALESCE(t.title, '') AS ticket_title,
 		COALESCE(t.ticket_number, 0) AS ticket_number
@@ -301,7 +382,8 @@ func (r *EquipmentRepo) GetPeriodicTaskInstanceByTicketID(ctx context.Context, t
 	if err := r.db.QueryRow(ctx, query, ticketID).Scan(
 		&i.ID, &i.RealmID, &i.TemplateID, &i.EquipmentID, &i.TicketID,
 		&i.Status, &i.ScheduledAt, &i.CreatedAt, &i.NextScheduledAt,
-		&i.LastAssignmentID, &i.CreatedBy,
+		&i.LastAssignmentID, &i.CreatedBy, &i.StartSource,
+		&i.CancelReason, &i.CancelledAt,
 		&i.EquipmentName, &i.TicketTitle, &i.TicketNumber,
 	); err != nil {
 		if err == pgx.ErrNoRows {

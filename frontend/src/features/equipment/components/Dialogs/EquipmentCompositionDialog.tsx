@@ -48,6 +48,7 @@ export const EquipmentCompositionDialog: FC<Props> = ({ open, onClose, unit }) =
 
 	const [reason, setReason] = useState('')
 	const [selected, setSelected] = useState<IEquipment | null>(null)
+	const [installedAt, setInstalledAt] = useState('')
 
 	const members = data?.data ?? []
 	const memberIds = new Set(members.map(m => m.id))
@@ -61,10 +62,18 @@ export const EquipmentCompositionDialog: FC<Props> = ({ open, onClose, unit }) =
 	const handleAdd = async () => {
 		if (!selected) return
 		try {
-			await add({ id: unit.id, body: { components: [{ componentId: selected.id }], reason } }).unwrap()
+			await add({
+				id: unit.id,
+				body: {
+					components: [{ componentId: selected.id }],
+					reason,
+					...(installedAt ? { installedAt: new Date(installedAt).toISOString() } : {}),
+				},
+			}).unwrap()
 			toast.success('Компонент добавлен')
 			setSelected(null)
 			setReason('')
+			setInstalledAt('')
 		} catch {
 			// Ошибку показывает apiSlice; диалог остаётся открытым.
 		}
@@ -183,6 +192,17 @@ export const EquipmentCompositionDialog: FC<Props> = ({ open, onClose, unit }) =
 							Добавить
 						</Button>
 					</Box>
+
+					<TextField
+						fullWidth
+						size='small'
+						type='datetime-local'
+						label='Дата добавления (необязательно)'
+						value={installedAt}
+						onChange={e => setInstalledAt(e.target.value)}
+						slotProps={{ inputLabel: { shrink: true } }}
+						helperText='Пусто — сейчас. От даты добавления считается первый запуск периодических задач после установки.'
+					/>
 
 					<Box>
 						<Typography variant='caption' sx={{ fontWeight: 600, mb: 0.5, display: 'block' }}>

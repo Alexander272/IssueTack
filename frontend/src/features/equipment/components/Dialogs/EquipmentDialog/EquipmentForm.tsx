@@ -240,18 +240,28 @@ export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onS
 						</Field>
 
 						<Field label='Ввод в эксплуатацию'>
-							<Controller
-								control={control}
-								name='commissionedAt'
-								render={({ field }) => (
-									<DatePicker
-										value={field.value ? dayjs(field.value) : null}
-										onChange={date => field.onChange(date ? date.format('YYYY-MM-DD') : null)}
-										slots={{ textField: DateTextField }}
-										slotProps={{ textField: { fullWidth: true, size: 'small' } }}
-									/>
-								)}
-							/>
+							<>
+								<Controller
+									control={control}
+									name='commissionedAt'
+									render={({ field }) => (
+										<DatePicker
+											value={field.value ? dayjs(field.value) : null}
+											onChange={date => field.onChange(date ? date.format('YYYY-MM-DD') : null)}
+											slots={{ textField: DateTextField }}
+											slotProps={{ textField: { fullWidth: true, size: 'small' } }}
+											// Будущая дата ввода размещение не создаёт (бэкенд молча
+											// пропускает): не даём выбрать, чтобы сохранение не выглядело
+											// успешным вводом.
+											maxDate={dayjs()}
+										/>
+									)}
+								/>
+								<FormHelperText sx={{ mt: 0.5 }}>
+									Снятие с места дату не стирает. Повторная установка после снятия — новой датой
+									или выдачей на место: та же дата при сохранении не размещает.
+								</FormHelperText>
+							</>
 						</Field>
 
 						<DurationField

@@ -182,6 +182,14 @@ func (s *EquipmentService) Assign(ctx context.Context, dto *models.AssignEquipme
 		s.runOperationTasks(ctx, erpAssign, dto.ID, dto.RealmID, dto.Actor)
 	}
 
+	// Выдача закрывает открытое размещение на месте: единица перестаёт быть
+	// «установленной» по ветке ввода в эксплуатацию — install-цепочки
+	// отменяются по предикату (по другой оси — комплект/хост — не трогаются).
+	// Потерянную отмену доводит симметричный reconcile-проход.
+	for _, eq := range affected {
+		s.cancelPeriodicOnRemoval(ctx, eq.ID, dto.RealmID, false)
+	}
+
 	// Автостарт периодической задачи — после коммита выдачи, best-effort: сбой
 	// не откатывает выдачу, но и не должен терять факт (заявка будет создана
 	// следующим тиком планировщика, если старт не заводился).
@@ -305,6 +313,13 @@ func (s *EquipmentService) Unassign(ctx context.Context, dto *models.UnassignEqu
 	// Автоматические задачи после возврата — как и при выдаче: после коммита,
 	// сбой не откатывает возврат.
 	s.runOperationTasks(ctx, erpUnassign, dto.ID, dto.RealmID, dto.Actor)
+
+	// Возврат снимает установку с места (и с выдачи по составу): install-
+	// цепочки отменяются — но только если единица после возврата больше нигде
+	// не установлена (предикат внутри отмены, вызов строго после коммита).
+	for _, eq := range affected {
+		s.cancelPeriodicOnRemoval(ctx, eq.ID, dto.RealmID, false)
+	}
 	return nil
 }
 

@@ -25,6 +25,18 @@ export const createAheadLabel = (t: Pick<IEquipmentTypePeriodicTask, 'createAhea
 	return `за ${t.createAheadDays} ${pluralize(t.createAheadDays, ['день', 'дня', 'дней'])} до срока`
 }
 
+// autoStartLabel — от какого события стартует цепочка шаблона. Оба флага
+// означают «по первому из двух событий» (бэкенд заводит одну цепочку на пару
+// шаблон–единица).
+export const autoStartLabel = (
+	t: Pick<IEquipmentTypePeriodicTask, 'autoStartOnFirstAssign' | 'autoStartOnInstall'>,
+): string => {
+	if (t.autoStartOnFirstAssign && t.autoStartOnInstall) return 'От даты выдачи / установки'
+	if (t.autoStartOnInstall) return 'От даты установки'
+	if (t.autoStartOnFirstAssign) return 'От даты выдачи'
+	return 'Вручную'
+}
+
 // scheduleLabel — компактная подпись расписания для списков: база расчёта и,
 // если задано, создание заранее.
 export const scheduleLabel = (t: IEquipmentTypePeriodicTask): string => {

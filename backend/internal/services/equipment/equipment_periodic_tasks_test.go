@@ -20,6 +20,8 @@ type fakePeriodicRepo struct {
 	repository.Equipment
 
 	unit *models.Equipment
+	// units — список для Get (сидирование/reconcile по нескольким единицам).
+	units []*models.Equipment
 
 	templates map[uuid.UUID]*models.EquipmentTypePeriodicTask
 
@@ -41,6 +43,17 @@ type fakePeriodicRepo struct {
 	nextSetAt        time.Time
 
 	createdInstances []*models.EquipmentPeriodicTaskInstance
+	// Поля install-ветки: createConflict имитирует конфликт уникального
+	// индекса (pending уже существует), installed/moment — предикат и момент
+	// установки, manualCancelAfter — ручная отмена после установки.
+	createConflict     bool
+	pendingInstall     []*models.EquipmentPeriodicTaskInstance
+	staleCancelCalls   int
+	installed          bool
+	installationMoment *models.EquipmentInstallationMoment
+	manualCancelAfter  bool
+	cancelledReasons   []models.PeriodicCancelReason
+	hasInstances       bool
 	// rescheduleCalls — перезаписи расписания pending (manual run с shift).
 	rescheduleCalls []struct {
 		instanceID  uuid.UUID
@@ -73,17 +86,97 @@ func (f *fakePeriodicRepo) GetPeriodicTaskTemplateByID(_ context.Context, _ repo
 	return t, nil
 }
 
-func (f *fakePeriodicRepo) CreatePeriodicTaskTemplate(_ context.Context, _ repository.Tx, _ *models.EquipmentTypePeriodicTaskDTO) (*models.EquipmentTypePeriodicTask, error) {
-	return &models.EquipmentTypePeriodicTask{}, nil
+func (f *fakePeriodicRepo) CreatePeriodicTaskTemplate(_ context.Context, _ repository.Tx, dto *models.EquipmentTypePeriodicTaskDTO) (*models.EquipmentTypePeriodicTask, error) {
+	return &models.EquipmentTypePeriodicTask{
+		ID:                     uuid.New(),
+		RealmID:                dto.RealmID,
+		EquipmentTypeID:        dto.EquipmentTypeID,
+		Title:                  dto.Title,
+		PeriodYears:            dto.PeriodYears,
+		PeriodMonths:           dto.PeriodMonths,
+		PeriodDays:             dto.PeriodDays,
+		CategoryID:             dto.CategoryID,
+		AutoStartOnFirstAssign: dto.AutoStartOnFirstAssign,
+		AutoStartOnInstall:     dto.AutoStartOnInstall,
+		Enabled:                dto.Enabled,
+		CreatedBy:              dto.CreatedBy,
+	}, nil
 }
 
 func (f *fakePeriodicRepo) GetPendingPeriodicTasks(_ context.Context, _ time.Time, _ int) ([]*models.EquipmentPeriodicTaskInstance, error) {
 	return f.pending, nil
 }
 
-func (f *fakePeriodicRepo) CreatePeriodicTaskInstance(_ context.Context, _ repository.Tx, instance *models.EquipmentPeriodicTaskInstance) error {
+func (f *fakePeriodicRepo) CreatePeriodicTaskInstance(_ context.Context, _ repository.Tx, instance *models.EquipmentPeriodicTaskInstance) (bool, error) {
+	if f.createConflict {
+		return false, nil
+	}
 	f.createdInstances = append(f.createdInstances, instance)
+	return true, nil
+}
+
+func (f *fakePeriodicRepo) CancelPendingPeriodicTaskInstances(_ context.Context, _, _ uuid.UUID, reason models.PeriodicCancelReason) error {
+	f.cancelledReasons = append(f.cancelledReasons, reason)
 	return nil
+}
+
+func (f *fakePeriodicRepo) HasManualCancelAfter(_ context.Context, _, _, _ uuid.UUID, _ time.Time) (bool, error) {
+	return f.manualCancelAfter, nil
+}
+
+func (f *fakePeriodicRepo) IsInstalled(_ context.Context, _ uuid.UUID) (bool, error) {
+	return f.installed, nil
+}
+
+func (f *fakePeriodicRepo) GetInstallationMoment(_ context.Context, _ uuid.UUID) (*models.EquipmentInstallationMoment, error) {
+	return f.installationMoment, nil
+}
+
+func (f *fakePeriodicRepo) CancelStaleInstallPeriodicTasks(_ context.Context) (int64, error) {
+	f.staleCancelCalls++
+	if !f.installed && len(f.pendingInstall) > 0 {
+		f.cancelledReasons = append(f.cancelledReasons, models.PeriodicCancelRemoval)
+		return 1, nil
+	}
+	return 0, nil
+}
+
+func (f *fakePeriodicRepo) GetInstallReconcileCandidates(_ context.Context, _, _, _ uuid.UUID) ([]*models.Equipment, error) {
+	// Имитирует SQL-фильтр кандидатов: установлена, жива, нет живых экземпляров.
+	if !f.installed || f.hasInstances {
+		return []*models.Equipment{}, nil
+	}
+	units := f.units
+	if units == nil && f.unit != nil {
+		units = []*models.Equipment{f.unit}
+	}
+	result := []*models.Equipment{}
+	for _, u := range units {
+		if u.Status != models.EquipmentStatusWrittenOff {
+			result = append(result, u)
+		}
+	}
+	return result, nil
+}
+
+func (f *fakePeriodicRepo) GetEnabledInstallPeriodicTaskTemplates(_ context.Context) ([]*models.EquipmentTypePeriodicTask, error) {
+	result := []*models.EquipmentTypePeriodicTask{}
+	for _, t := range f.templates {
+		if t.Enabled && t.AutoStartOnInstall && t.CreatedBy != nil {
+			result = append(result, t)
+		}
+	}
+	return result, nil
+}
+
+func (f *fakePeriodicRepo) Get(_ context.Context, filter *models.EquipmentFilter) ([]*models.Equipment, int, error) {
+	if f.units != nil {
+		return f.units, len(f.units), nil
+	}
+	if f.unit == nil {
+		return []*models.Equipment{}, 0, nil
+	}
+	return []*models.Equipment{f.unit}, 1, nil
 }
 
 func (f *fakePeriodicRepo) UpdatePeriodicTaskInstance(_ context.Context, _ repository.Tx, instance *models.EquipmentPeriodicTaskInstance) error {
@@ -129,7 +222,15 @@ func (f *fakePeriodicRepo) ReschedulePendingInstance(_ context.Context, _ reposi
 	return nil
 }
 
-func (f *fakePeriodicRepo) HasPeriodicTaskInstances(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ uuid.UUID) (bool, error) {
+func (f *fakePeriodicRepo) HasPeriodicTaskInstances(_ context.Context, templateID, equipmentID, _ uuid.UUID) (bool, error) {
+	if f.hasInstances {
+		return true, nil
+	}
+	for _, i := range f.createdInstances {
+		if i.TemplateID == templateID && i.EquipmentID == equipmentID && i.Status != models.TaskInstanceCancelled {
+			return true, nil
+		}
+	}
 	return false, nil
 }
 
@@ -885,5 +986,340 @@ func TestEquipmentPeriodicTaskService_AuthorName(t *testing.T) {
 	t.Run("сервис пользователей не задан", func(t *testing.T) {
 		svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{})
 		assert.Equal(t, "", svc.authorName(context.Background(), userID))
+	})
+}
+
+// installTemplateFixture — шаблон с автостартом от установки для install-тестов.
+func installTemplateFixture(realmID, typeID, authorID uuid.UUID) *models.EquipmentTypePeriodicTask {
+	return &models.EquipmentTypePeriodicTask{
+		ID:                 uuid.New(),
+		RealmID:            realmID,
+		EquipmentTypeID:    typeID,
+		Title:              "ТО после установки",
+		PeriodMonths:       6,
+		CategoryID:         uuid.New(),
+		Priority:           "medium",
+		AutoStartOnInstall: true,
+		Enabled:            true,
+		CreatedBy:          &authorID,
+	}
+}
+
+// TestEquipmentPeriodicTaskService_StartForInstallation: установка заводит
+// pending от даты установки + период с origin install; assign-старт после
+// этого не перезаписывает цепочку (guard видит экземпляры, origin — первый
+// наступивший триггер).
+func TestEquipmentPeriodicTaskService_StartForInstallation(t *testing.T) {
+	ctx := context.Background()
+	authorID := uuid.New()
+	realmID := uuid.New()
+	typeID := uuid.New()
+	equipmentID := uuid.New()
+	installedAt := time.Now().UTC().AddDate(0, -2, 0)
+
+	template := installTemplateFixture(realmID, typeID, authorID)
+	template.AutoStartOnFirstAssign = true
+	repo := &fakePeriodicRepo{
+		unit:      &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "SSD", TypeID: &typeID},
+		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{template.ID: template},
+	}
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:      repo,
+		TxManager: &mocks.MockTransactionManager{},
+	})
+
+	require.NoError(t, svc.StartPeriodicTasksForInstallation(ctx, equipmentID, realmID, installedAt))
+	require.Len(t, repo.createdInstances, 1)
+	assert.Equal(t, models.PeriodicStartInstall, repo.createdInstances[0].StartSource)
+	assert.True(t, repo.createdInstances[0].ScheduledAt.Equal(installedAt.AddDate(0, 6, 0)))
+
+	// Выдача после установки цепочку не перезаводит и origin не меняет.
+	require.NoError(t, svc.StartPeriodicTasksForAssignment(ctx, equipmentID, realmID, time.Now().UTC()))
+	assert.Len(t, repo.createdInstances, 1, "assign-старт обязан упереться в guard по install-цепочке")
+}
+
+// TestEquipmentPeriodicTaskService_StartForInstallation_Conflict: конкурентный
+// старт при живом pending не плодит второй (fake имитирует конфликт
+// частичного уникального индекса) и не возвращает ошибку.
+func TestEquipmentPeriodicTaskService_StartForInstallation_Conflict(t *testing.T) {
+	ctx := context.Background()
+	authorID := uuid.New()
+	realmID := uuid.New()
+	typeID := uuid.New()
+	equipmentID := uuid.New()
+
+	template := installTemplateFixture(realmID, typeID, authorID)
+	repo := &fakePeriodicRepo{
+		unit:           &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "SSD", TypeID: &typeID},
+		templates:      map[uuid.UUID]*models.EquipmentTypePeriodicTask{template.ID: template},
+		createConflict: true,
+	}
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:      repo,
+		TxManager: &mocks.MockTransactionManager{},
+	})
+
+	require.NoError(t, svc.StartPeriodicTasksForInstallation(ctx, equipmentID, realmID, time.Now().UTC()))
+	assert.Empty(t, repo.createdInstances)
+}
+
+// TestEquipmentPeriodicTaskService_CancelOnRemoval: отмена при снятии — только
+// если единица больше не установлена (force — перенос между хостами).
+func TestEquipmentPeriodicTaskService_CancelOnRemoval(t *testing.T) {
+	ctx := context.Background()
+	realmID := uuid.New()
+	equipmentID := uuid.New()
+
+	svc := func(repo *fakePeriodicRepo) *EquipmentPeriodicTaskService {
+		return NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+			Repo:      repo,
+			TxManager: &mocks.MockTransactionManager{},
+		})
+	}
+
+	repo := &fakePeriodicRepo{installed: false}
+	require.NoError(t, svc(repo).CancelPeriodicTasksOnRemoval(ctx, equipmentID, realmID, false))
+	assert.Equal(t, []models.PeriodicCancelReason{models.PeriodicCancelRemoval}, repo.cancelledReasons)
+
+	repo = &fakePeriodicRepo{installed: true}
+	require.NoError(t, svc(repo).CancelPeriodicTasksOnRemoval(ctx, equipmentID, realmID, false))
+	assert.Empty(t, repo.cancelledReasons, "всё ещё установлена — отменять нельзя")
+
+	repo = &fakePeriodicRepo{installed: true}
+	require.NoError(t, svc(repo).CancelPeriodicTasksOnRemoval(ctx, equipmentID, realmID, true))
+	assert.Equal(t, []models.PeriodicCancelReason{models.PeriodicCancelRemoval}, repo.cancelledReasons,
+		"перенос между хостами отменяет принудительно")
+}
+
+// TestEquipmentPeriodicTaskService_Reconcile: reconcile доводит установленные
+// единицы без цепочки и не воскрешает остальные случаи.
+func TestEquipmentPeriodicTaskService_Reconcile(t *testing.T) {
+	ctx := context.Background()
+	authorID := uuid.New()
+	realmID := uuid.New()
+	typeID := uuid.New()
+	equipmentID := uuid.New()
+	recordedAt := time.Now().UTC().AddDate(0, -3, 0)
+	moment := &models.EquipmentInstallationMoment{At: recordedAt, RecordedAt: recordedAt}
+
+	makeSvc := func(mutate func(repo *fakePeriodicRepo)) (*EquipmentPeriodicTaskService, *fakePeriodicRepo) {
+		template := installTemplateFixture(realmID, typeID, authorID)
+		repo := &fakePeriodicRepo{
+			unit:               &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "SSD", TypeID: &typeID},
+			templates:          map[uuid.UUID]*models.EquipmentTypePeriodicTask{template.ID: template},
+			installed:          true,
+			installationMoment: moment,
+		}
+		if mutate != nil {
+			mutate(repo)
+		}
+		return NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+			Repo:      repo,
+			TxManager: &mocks.MockTransactionManager{},
+		}), repo
+	}
+
+	t.Run("доводит потерянный старт", func(t *testing.T) {
+		svc, repo := makeSvc(nil)
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		require.Len(t, repo.createdInstances, 1)
+		assert.Equal(t, models.PeriodicStartInstall, repo.createdInstances[0].StartSource)
+		assert.True(t, repo.createdInstances[0].ScheduledAt.Equal(recordedAt.AddDate(0, 6, 0)))
+	})
+
+	t.Run("не трогает единицу с живой историей", func(t *testing.T) {
+		svc, repo := makeSvc(func(r *fakePeriodicRepo) { r.hasInstances = true })
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		assert.Empty(t, repo.createdInstances)
+	})
+
+	t.Run("не трогает неустановленную", func(t *testing.T) {
+		svc, repo := makeSvc(func(r *fakePeriodicRepo) { r.installed = false })
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		assert.Empty(t, repo.createdInstances)
+	})
+
+	t.Run("не угадывает дату без момента", func(t *testing.T) {
+		svc, repo := makeSvc(func(r *fakePeriodicRepo) { r.installationMoment = nil })
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		assert.Empty(t, repo.createdInstances)
+	})
+
+	t.Run("не воскрешает ручную отмену", func(t *testing.T) {
+		// Ручной отмены pending в продукте пока нет (cancelled никто не пишет) —
+		// строки здесь напрямую заданы фейком. Тест нельзя удалять как мёртвый:
+		// он фиксирует семантику HasManualCancelAfter для reconcile.
+		svc, repo := makeSvc(func(r *fakePeriodicRepo) { r.manualCancelAfter = true })
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		assert.Empty(t, repo.createdInstances)
+	})
+
+	t.Run("повторный ввод той же датой: reconcile доводит без дублирования", func(t *testing.T) {
+		// Сценарий «снятие → ввод той же датой»: размещение создано заново,
+		// единица установлена, экземпляров нет — reconcile заводит pending
+		// от той же даты; повторный прогон дубль не плодит (кандидат-фильтр
+		// после создания пуст).
+		svc, repo := makeSvc(nil)
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		require.Len(t, repo.createdInstances, 1)
+		assert.True(t, repo.createdInstances[0].ScheduledAt.Equal(recordedAt.AddDate(0, 6, 0)))
+		repo.hasInstances = true
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		assert.Len(t, repo.createdInstances, 1, "второй проход pending не дублирует")
+	})
+
+	t.Run("не заводит задачи списанной единице", func(t *testing.T) {
+		svc, repo := makeSvc(func(r *fakePeriodicRepo) {
+			r.unit.Status = models.EquipmentStatusWrittenOff
+		})
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		assert.Empty(t, repo.createdInstances)
+	})
+
+	t.Run("пропускает выключенные шаблоны и шаблоны без флага", func(t *testing.T) {
+		svc, repo := makeSvc(nil)
+		for _, tmpl := range repo.templates {
+			tmpl.Enabled = false
+		}
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		assert.Empty(t, repo.createdInstances)
+	})
+}
+
+// TestEquipmentPeriodicTaskService_OnTicketCompleted_InstallGuard: completion-
+// преемник install-цепочки не воскресает после снятия установки, а при
+// установленной единице наследует origin install.
+func TestEquipmentPeriodicTaskService_OnTicketCompleted_InstallGuard(t *testing.T) {
+	ctx := context.Background()
+	authorID := uuid.New()
+	realmID := uuid.New()
+	typeID := uuid.New()
+	equipmentID := uuid.New()
+	ticketID := uuid.New()
+
+	template := installTemplateFixture(realmID, typeID, authorID)
+	template.BaseMode = models.PeriodicBaseCompletion
+	instance := &models.EquipmentPeriodicTaskInstance{
+		ID:          uuid.New(),
+		RealmID:     realmID,
+		TemplateID:  template.ID,
+		EquipmentID: equipmentID,
+		TicketID:    &ticketID,
+		Status:      models.TaskInstanceCreated,
+		StartSource: models.PeriodicStartInstall,
+	}
+	makeSvc := func(installed bool) (*EquipmentPeriodicTaskService, *fakePeriodicRepo) {
+		repo := &fakePeriodicRepo{
+			templates:        map[uuid.UUID]*models.EquipmentTypePeriodicTask{template.ID: template},
+			instanceByTicket: instance,
+			nextSetClaimed:   true,
+			installed:        installed,
+		}
+		return NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+			Repo:      repo,
+			TxManager: &mocks.MockTransactionManager{},
+		}), repo
+	}
+
+	svc, repo := makeSvc(false)
+	require.NoError(t, svc.OnTicketCompleted(ctx, ticketID, time.Now().UTC()))
+	assert.False(t, repo.nextSetCalled, "снятая единица: преемник планироваться не должен")
+
+	svc, repo = makeSvc(true)
+	require.NoError(t, svc.OnTicketCompleted(ctx, ticketID, time.Now().UTC()))
+	require.Len(t, repo.createdInstances, 1)
+	assert.Equal(t, models.PeriodicStartInstall, repo.createdInstances[0].StartSource,
+		"преемник наследует origin install")
+}
+
+// TestEquipmentPeriodicTaskService_CreateTemplate_InstallSeeding: создание
+// шаблона с install-флагом массово досоздаёт pending уже установленным
+// единицам типа от дат их установки (как досев от выдачи).
+func TestEquipmentPeriodicTaskService_CreateTemplate_InstallSeeding(t *testing.T) {
+	ctx := context.Background()
+	authorID := uuid.New()
+	realmID := uuid.New()
+	typeID := uuid.New()
+	momentAt := time.Now().UTC().AddDate(0, -1, 0)
+
+	units := []*models.Equipment{
+		{ID: uuid.New(), RealmID: realmID, Name: "SSD 1", TypeID: &typeID},
+		{ID: uuid.New(), RealmID: realmID, Name: "SSD 2", TypeID: &typeID},
+		{ID: uuid.New(), RealmID: realmID, Name: "SSD 3", TypeID: &typeID},
+	}
+	repo := &fakePeriodicRepo{
+		units:              units,
+		installed:          true,
+		installationMoment: &models.EquipmentInstallationMoment{At: momentAt, RecordedAt: momentAt},
+	}
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:      repo,
+		TxManager: &mocks.MockTransactionManager{},
+	})
+
+	_, err := svc.CreatePeriodicTaskTemplate(ctx, &models.EquipmentTypePeriodicTaskDTO{
+		RealmID:            realmID,
+		EquipmentTypeID:    typeID,
+		Title:              "ТО после установки",
+		CategoryID:         uuid.New(),
+		PeriodMonths:       6,
+		AutoStartOnInstall: true,
+		CreatedBy:          &authorID,
+	})
+	require.NoError(t, err)
+	require.Len(t, repo.createdInstances, len(units), "все уже установленные единицы получают первый запуск")
+	for _, inst := range repo.createdInstances {
+		assert.Equal(t, models.PeriodicStartInstall, inst.StartSource)
+		assert.True(t, inst.ScheduledAt.Equal(momentAt.AddDate(0, 6, 0)))
+	}
+}
+
+// TestEquipmentPeriodicTaskService_Reconcile_CancelsStaleInstallPending:
+// симметричный проход — install-pending снятой единицы (хук отмены потерян)
+// отменяется с причиной removal; установленная по любой ветке единица и
+// дубли pending одной единицы отмену не плодят.
+func TestEquipmentPeriodicTaskService_Reconcile_CancelsStaleInstallPending(t *testing.T) {
+	ctx := context.Background()
+	authorID := uuid.New()
+	realmID := uuid.New()
+	typeID := uuid.New()
+	equipmentID := uuid.New()
+	template := installTemplateFixture(realmID, typeID, authorID)
+
+	pendingInst := func() *models.EquipmentPeriodicTaskInstance {
+		return &models.EquipmentPeriodicTaskInstance{
+			ID: uuid.New(), RealmID: realmID, TemplateID: template.ID, EquipmentID: equipmentID,
+			Status: models.TaskInstancePending, StartSource: models.PeriodicStartInstall,
+		}
+	}
+	makeSvc := func(installed bool, pending []*models.EquipmentPeriodicTaskInstance) (*EquipmentPeriodicTaskService, *fakePeriodicRepo) {
+		repo := &fakePeriodicRepo{
+			unit:           &models.Equipment{ID: equipmentID, RealmID: realmID, TypeID: &typeID},
+			templates:      map[uuid.UUID]*models.EquipmentTypePeriodicTask{template.ID: template},
+			installed:      installed,
+			pendingInstall: pending,
+		}
+		return NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+			Repo:      repo,
+			TxManager: &mocks.MockTransactionManager{},
+		}), repo
+	}
+
+	t.Run("снятая единица: pending отменён", func(t *testing.T) {
+		svc, repo := makeSvc(false, []*models.EquipmentPeriodicTaskInstance{pendingInst()})
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		assert.Equal(t, []models.PeriodicCancelReason{models.PeriodicCancelRemoval}, repo.cancelledReasons)
+	})
+
+	t.Run("дубли pending одной единицы — одна отмена", func(t *testing.T) {
+		svc, repo := makeSvc(false, []*models.EquipmentPeriodicTaskInstance{pendingInst(), pendingInst()})
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		assert.Len(t, repo.cancelledReasons, 1)
+	})
+
+	t.Run("установленная по другой оси единица не отменяется", func(t *testing.T) {
+		svc, repo := makeSvc(true, []*models.EquipmentPeriodicTaskInstance{pendingInst()})
+		require.NoError(t, svc.ReconcileInstalledPeriodicStarts(ctx))
+		assert.Empty(t, repo.cancelledReasons)
 	})
 }

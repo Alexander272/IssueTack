@@ -17,9 +17,17 @@ const formatRuDate = (date: Date): string =>
 // дату отсчёта, аванс и сценарий первого запуска.
 export const PeriodSummary: FC = () => {
 	const { control } = useFormContext<IEquipmentTypePeriodicTaskDTO>()
-	const [years, months, days, baseMode, aheadDays, autoStart] = useWatch({
+	const [years, months, days, baseMode, aheadDays, autoStartAssign, autoStartInstall] = useWatch({
 		control,
-		name: ['periodYears', 'periodMonths', 'periodDays', 'baseMode', 'createAheadDays', 'autoStartOnFirstAssign'],
+		name: [
+			'periodYears',
+			'periodMonths',
+			'periodDays',
+			'baseMode',
+			'createAheadDays',
+			'autoStartOnFirstAssign',
+			'autoStartOnInstall',
+		],
 	})
 
 	const y = Number(years) || 0
@@ -52,18 +60,31 @@ export const PeriodSummary: FC = () => {
 
 	const Icon = isEmpty ? TriangleAlertIcon : RotateCwIcon
 
-	// Расчёт примера дат при включённом автостарте
-	let autoStartExample = 'Автозапуск выключен: первую заявку нужно создать вручную.'
+	// Расчёт примеров дат при включённом автостарте: по строке на включённое
+	// событие; цепочка при этом одна и стартует от того, что случится первым.
+	const autoStartExamples: string[] = []
 
-	if (!isEmpty && autoStart) {
-		const issueDate = new Date()
+	if (!isEmpty) {
+		const eventDate = new Date()
 		const appearDate = new Date(
-			issueDate.getFullYear() + y,
-			issueDate.getMonth() + m,
-			issueDate.getDate() + d - ahead,
+			eventDate.getFullYear() + y,
+			eventDate.getMonth() + m,
+			eventDate.getDate() + d - ahead,
 		)
 
-		autoStartExample = `Если выдать ${formatRuDate(issueDate)}, первая заявка появится ${formatRuDate(appearDate)}`
+		if (autoStartAssign) {
+			autoStartExamples.push(
+				`Если выдать ${formatRuDate(eventDate)}, первая заявка появится ${formatRuDate(appearDate)}`,
+			)
+		}
+		if (autoStartInstall) {
+			autoStartExamples.push(
+				`Если установить ${formatRuDate(eventDate)}, первая заявка появится ${formatRuDate(appearDate)}`,
+			)
+		}
+		if (autoStartExamples.length === 0) {
+			autoStartExamples.push('Автозапуск выключен: первую заявку нужно создать вручную.')
+		}
 	}
 
 	return (
@@ -126,9 +147,14 @@ export const PeriodSummary: FC = () => {
 								? `Заявка создаётся за ${ahead} ${pluralize(ahead, ['день', 'дня', 'дней'])} до планового срока`
 								: 'Заявка создаётся в день планового срока'}
 						</Typography>
-						<Typography sx={{ color: styles.color, opacity: 0.8, fontSize: '12px', lineHeight: 1.4 }}>
-							• {autoStartExample}
-						</Typography>
+						{autoStartExamples.map(example => (
+							<Typography
+								key={example}
+								sx={{ color: styles.color, opacity: 0.8, fontSize: '12px', lineHeight: 1.4 }}
+							>
+								• {example}
+							</Typography>
+						))}
 					</Box>
 				)}
 			</Box>

@@ -111,6 +111,14 @@ func (s *SchedulerService) equipmentReturnJob(ctx context.Context, notifyBefore 
 // шаблонам оборудования. Задачи создаются по расписанию (pending → created),
 // следующий старт планируется автоматически.
 func (s *SchedulerService) equipmentPeriodicTasksJob(ctx context.Context) {
+	// Сначала reconcile потерянных пост-коммит стартов от установки,
+	// затем обычная обработка pending. Сбой reconcile не должен отменять
+	// обработку уже запланированных задач.
+	if s.equipmentPeriodicTasks != nil {
+		if err := s.equipmentPeriodicTasks.ReconcileInstalledPeriodicStarts(ctx); err != nil {
+			error_bot.BestEffort("failed to reconcile equipment periodic task starts", err, nil)
+		}
+	}
 	if err := s.equipmentPeriodicTasks.ProcessPendingTasks(ctx); err != nil {
 		error_bot.BestEffort("failed to process equipment periodic tasks", err, nil)
 		return

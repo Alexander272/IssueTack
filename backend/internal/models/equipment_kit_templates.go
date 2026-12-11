@@ -13,7 +13,10 @@ type OpenComponentsDTO struct {
 	KitID      uuid.UUID
 	Components []ComponentOpItem
 	Reason     string
-	Actor      *Actor
+	// StartedAt — бизнес-дата открытия членства (kit_compositions.started_at).
+	// Ноль — момент вызова openComponents.
+	StartedAt time.Time
+	Actor     *Actor
 }
 
 // KitComposition — членство компонента в логическом комплекте (интервальная история).

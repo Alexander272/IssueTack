@@ -9,7 +9,7 @@ import {
 } from '../../equipmentApiSlice'
 import type { IEquipment, IEquipmentPeriodicTaskInstance } from '../../types/equipment'
 import { getShortDate, getSmartDate } from '@/utils/date'
-import { periodLabel, scheduleLabel } from '../../utils/period'
+import { autoStartLabel, periodLabel, scheduleLabel } from '../../utils/period'
 import { Switch } from '@/components/Switch/Switch'
 
 type Props = {
@@ -209,7 +209,7 @@ export const PeriodicTasksTab: FC<Props> = ({ unit }) => {
 													variant='subtitle2'
 													sx={{ fontWeight: 600, color: '#111827' }}
 												>
-													{template.autoStartOnFirstAssign ? 'От даты выдачи' : 'Вручную'}
+													{autoStartLabel(template)}
 												</Typography>
 											</Box>
 										</Box>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
@@ -21,16 +22,25 @@ func (s *EquipmentService) Update(ctx context.Context, dto *models.EquipmentDTO)
 	}
 
 	var data *models.Equipment
+	var placedAt *time.Time
 	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
-		updated, err := s.updateInTx(ctx, tx, eq, previous)
+		updated, placed, err := s.updateInTx(ctx, tx, eq, previous)
 		if err != nil {
 			return err
 		}
 		data = updated
+		placedAt = placed
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	// Ввод в эксплуатацию (или повторный после снятия — новая дата
+	// commissionedAt) внутри этой правки: установка от даты ввода, старт
+	// после коммита. Обычная правка уже размещённой единицы placedAt не даёт.
+	if placedAt != nil {
+		s.startPeriodicOnInstall(ctx, data.ID, data.RealmID, *placedAt)
 	}
 	return data, nil
 }
@@ -149,10 +159,18 @@ func (s *EquipmentService) prepareUpdate(ctx context.Context, dto *models.Equipm
 	return &eq, previous, nil
 }
 
+// commissionedStr — строковый вид даты ввода (пусто — не задана).
+func commissionedStr(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+
 // updateInTx сохраняет единицу и пишет событие журнала «перемещено», если
 // изменилось место (площадка/локация). Перемещение отдельной записью — иначе оно
 // было бы видно только в выдаче/возврате.
-func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq *models.EquipmentDTO, previous *models.Equipment) (*models.Equipment, error) {
+func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq *models.EquipmentDTO, previous *models.Equipment) (*models.Equipment, *time.Time, error) {
 	// Количественной позиции не нужен инвентарный номер: она не физическая
 	// единица и не выдаётся: правка полей не должна генерировать номер заново.
 	if eq.InventoryNumber == nil && !previous.QuantityTracked {
@@ -161,24 +179,54 @@ func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq 
 		// могла не прислать флаг.
 		number, err := s.nextInventoryNumber(ctx, tx, eq.RealmID, inventorySeries(previous.IsKit))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		eq.InventoryNumber = &number
 	}
 
 	updated, err := s.repo.Update(ctx, tx, eq)
 	if err != nil {
-		return nil, fmt.Errorf("failed to update equipment. error: %w", err)
+		return nil, nil, fmt.Errorf("failed to update equipment. error: %w", err)
 	}
 
+	var placedAt *time.Time
 	if !previous.QuantityTracked {
-		if err := s.createCommissioningPlacementIfNeeded(ctx, tx, updated, eq.Actor); err != nil {
-			return nil, err
+		// Переразмещение поверх открытой строки без держателя — только при
+		// явном повторном вводе: единица была на складе (in_stock) и дата
+		// ввода в форме изменилась. Обычная правка после снятия присылает
+		// сохранённую пару (дату не трогаем — она показывается в карточке и
+		// является базой срока службы), поэтому переразмещения не даёт:
+		// намерение «ввести снова» неотличимо от правки названия, а молча
+		// размещать единицу по побочному эффекту правки нельзя.
+		dateChanged := commissionedStr(previous.CommissionedAt) != commissionedStr(eq.CommissionedAt)
+		recommission := previous.Status == models.EquipmentStatusInStock && dateChanged
+		placed, at, err := s.createCommissioningPlacementIfNeeded(ctx, tx, updated, eq.Actor, recommission)
+		if err != nil {
+			return nil, nil, err
+		}
+		if placed {
+			placedAt = &at
+		} else if dateChanged && previous.Status != models.EquipmentStatusInStock &&
+			previous.Status != models.EquipmentStatusWrittenOff && eq.CommissionedAt != nil && *eq.CommissionedAt != "" {
+			// Исправление даты ввода у уже размещённой единицы: строка
+			// размещения обязана совпадать по дате с commissioned_at,
+			// иначе предикат «установлена» её теряет и симметричный
+			// reconcile молча отменит живую цепочку. Переписываем дату
+			// открытой строки; старт после коммита упрётся в живой pending.
+			if correctedAt, parseErr := time.Parse("2006-01-02", *eq.CommissionedAt); parseErr == nil {
+				corrected, err := s.repo.UpdateOpenPlacementDate(ctx, tx, updated.ID, correctedAt)
+				if err != nil {
+					return nil, nil, err
+				}
+				if corrected {
+					placedAt = &correctedAt
+				}
+			}
 		}
 	}
 
 	if !equipmentRelocated(previous, updated) {
-		return updated, nil
+		return updated, placedAt, nil
 	}
 	if err := s.repo.CreateEvent(ctx, tx, &models.EquipmentEvent{
 		EquipmentID: updated.ID, EventType: models.EquipmentEventMoved, OperationID: uuid.New(),
@@ -186,7 +234,7 @@ func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq 
 		NewValue: relocationJSON(updated),
 		UserID:   models.ActorID(eq.Actor),
 	}); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return updated, nil
+	return updated, placedAt, nil
 }

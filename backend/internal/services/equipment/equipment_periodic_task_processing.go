@@ -121,8 +121,11 @@ func (s *EquipmentPeriodicTaskService) processSingleTask(ctx context.Context, in
 			ScheduledAt:      nextAt,
 			LastAssignmentID: instance.LastAssignmentID,
 			CreatedBy:        template.CreatedBy,
+			// Преемник наследует origin цепочки (отмена при снятии — только install).
+			StartSource: instance.StartSource.Normalized(),
 		}
-		return s.repo.CreatePeriodicTaskInstance(ctx, tx, nextInstance)
+		_, err := s.repo.CreatePeriodicTaskInstance(ctx, tx, nextInstance)
+		return err
 	}); err != nil {
 		return fmt.Errorf("failed to schedule next periodic task: %w", err)
 	}

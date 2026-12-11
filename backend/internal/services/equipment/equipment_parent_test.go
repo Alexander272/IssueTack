@@ -31,6 +31,13 @@ type fakeEquipmentRepo struct {
 	// statuses — статус, выставленный SetStatus: дефект/списание проверяют
 	// переход состояния, а вернуть его нужно отдельным методом репозитория.
 	statuses []models.EquipmentStatus
+	// openAssignment — открытая строка выдачи/размещения, если задана
+	// (GetOpenAssignment её возвращает вместо ErrNotFound).
+	openAssignment *models.EquipmentAssignment
+	closedIDs      []uuid.UUID
+	// placementDateUpdated/placementDate — фейк UpdateOpenPlacementDate.
+	placementDateUpdated bool
+	placementDate        time.Time
 	// assignments — выдачи, созданные через Assign (импорт «в эксплуатации»).
 	assignments []*models.EquipmentAssignment
 	// locations — справочник для подписи locationName: настоящий репозиторий
@@ -101,10 +108,10 @@ func (f *fakeEquipmentRepo) Create(ctx context.Context, _ repository.Tx, dto *mo
 	id := uuid.New()
 	dto.ID = &id
 	return &models.Equipment{
-		ID: id, TypeID: dto.TypeID, ParentID: dto.ParentID, Name: dto.Name,
+		ID: id, RealmID: dto.RealmID, TypeID: dto.TypeID, ParentID: dto.ParentID, Name: dto.Name,
 		SerialNumber: dto.SerialNumber, InventoryNumber: dto.InventoryNumber,
 		Status: dto.Status, HolderUserID: dto.HolderUserID, HolderName: dto.HolderName,
-		SiteID: dto.SiteID, LocationID: dto.LocationID,
+		SiteID: dto.SiteID, LocationID: dto.LocationID, CommissionedAt: dto.CommissionedAt,
 		LocationName: f.locationName(ctx, dto.SiteID, dto.LocationID),
 	}, nil
 }
@@ -116,8 +123,9 @@ func (f *fakeEquipmentRepo) Update(ctx context.Context, _ repository.Tx, dto *mo
 		id = *dto.ID
 	}
 	return &models.Equipment{
-		ID: id, TypeID: dto.TypeID, ParentID: dto.ParentID,
-		SiteID: dto.SiteID, LocationID: dto.LocationID,
+		ID: id, RealmID: dto.RealmID, TypeID: dto.TypeID, ParentID: dto.ParentID, Name: dto.Name,
+		Status: dto.Status, HolderUserID: dto.HolderUserID, HolderName: dto.HolderName,
+		SiteID: dto.SiteID, LocationID: dto.LocationID, CommissionedAt: dto.CommissionedAt,
 		LocationName: f.locationName(ctx, dto.SiteID, dto.LocationID),
 	}, nil
 }
@@ -133,6 +141,11 @@ func (f *fakeEquipmentRepo) CreateEvent(_ context.Context, _ repository.Tx, e *m
 	return nil
 }
 
+// GetLastClosedCompositionEnd — закрытых членств у фейковых единиц нет.
+func (f *fakeEquipmentRepo) GetLastClosedCompositionEnd(_ context.Context, _ uuid.UUID) (*time.Time, error) {
+	return nil, nil
+}
+
 // GetChildren — состав комплекта: у только что созданной единицы потомков нет.
 func (f *fakeEquipmentRepo) GetChildren(_ context.Context, _ uuid.UUID, _ uuid.UUID) ([]*models.Equipment, error) {
 	return nil, nil
@@ -140,12 +153,21 @@ func (f *fakeEquipmentRepo) GetChildren(_ context.Context, _ uuid.UUID, _ uuid.U
 
 // GetOpenAssignment — выдач у только что созданной единицы ещё нет.
 func (f *fakeEquipmentRepo) GetOpenAssignment(_ context.Context, _ uuid.UUID) (*models.EquipmentAssignment, error) {
+	if f.openAssignment != nil {
+		return f.openAssignment, nil
+	}
 	return nil, models.ErrNotFound
 }
 
 // CloseAssignment — возврат закрывает выдачу: у свежей единицы открытой нет.
-func (f *fakeEquipmentRepo) CloseAssignment(_ context.Context, _ repository.Tx, _ uuid.UUID, _ time.Time, _ string) error {
+func (f *fakeEquipmentRepo) CloseAssignment(_ context.Context, _ repository.Tx, id uuid.UUID, _ time.Time, _ string) error {
+	f.closedIDs = append(f.closedIDs, id)
 	return nil
+}
+
+func (f *fakeEquipmentRepo) UpdateOpenPlacementDate(_ context.Context, _ repository.Tx, _ uuid.UUID, at time.Time) (bool, error) {
+	f.placementDate = at
+	return f.placementDateUpdated, nil
 }
 
 // CreateAssignment — копит выдачи: импорт «в эксплуатации» должен их создавать.

@@ -16,44 +16,62 @@ import (
 // место уже заданы, значит единица размещена на площадке. Запись выдачи
 // фиксирует факт ввода в эксплуатацию и даёт историю/возврат через обычный flow.
 // Если открытая выдача уже есть или условий нет — ничего не делает.
-func (s *EquipmentService) createCommissioningPlacementIfNeeded(ctx context.Context, tx repository.Tx, eq *models.Equipment, actor *models.Actor) error {
+//
+// Возвращает (размещено, дата размещения). Дата — commissionedAt как
+// date-only в UTC (полночь): тот же момент пишется в assigned_at строки
+// размещения, и от него же считается первый запуск install-цепочки.
+// Будущая дата размещения не создаёт (как и раньше: форма не обязана
+// отсекать, но молчаливое размещение в будущем было бы неверно).
+// recommission=true (единица до правки не была размещена: снята с площадки
+// и введена снова) разрешает переразмещение поверх открытой строки без
+// держателя: прежняя строка закрывается, создаётся новая — повторная
+// установка, в том числе от той же даты ввода.
+// Открытую строку С держателем recommission не трогает.
+func (s *EquipmentService) createCommissioningPlacementIfNeeded(ctx context.Context, tx repository.Tx, eq *models.Equipment, actor *models.Actor, recommission bool) (bool, time.Time, error) {
+	zero := time.Time{}
 	if eq == nil || eq.QuantityTracked || eq.CommissionedAt == nil || *eq.CommissionedAt == "" {
-		return nil
+		return false, zero, nil
 	}
 	if eq.HolderUserID != nil || (eq.HolderName != nil && *eq.HolderName != "") {
-		return nil
+		return false, zero, nil
 	}
 	if placeAbsent(eq.SiteID, eq.LocationID) {
-		return nil
+		return false, zero, nil
 	}
 	if eq.Status == models.EquipmentStatusWrittenOff || eq.Status == models.EquipmentStatusRepair ||
 		eq.Status == models.EquipmentStatusDefective || eq.Status == models.EquipmentStatusReserved {
-		return nil
+		return false, zero, nil
 	}
 
 	assignedAt, err := time.Parse("2006-01-02", *eq.CommissionedAt)
 	if err != nil {
-		return nil
+		return false, zero, nil
 	}
 	if assignedAt.After(time.Now()) {
-		return nil
+		return false, zero, nil
 	}
 
 	open, err := s.repo.GetOpenAssignment(ctx, eq.ID)
 	if err != nil && !errors.Is(err, models.ErrNotFound) {
-		return fmt.Errorf("failed to get open assignment. error: %w", err)
+		return false, zero, fmt.Errorf("failed to get open assignment. error: %w", err)
 	}
 	if err == nil && open != nil {
-		return nil
+		hasHolder := open.UserID != nil || (open.HolderName != nil && *open.HolderName != "")
+		if !recommission || hasHolder {
+			return false, zero, nil
+		}
+		if err := s.repo.CloseAssignment(ctx, tx, open.ID, time.Now(), ""); err != nil {
+			return false, zero, fmt.Errorf("failed to close previous placement. error: %w", err)
+		}
 	}
 
 	locationName, err := s.resolveLocation(ctx, eq.SiteID, eq.LocationID)
 	if err != nil {
-		return err
+		return false, zero, err
 	}
 	_, siteName, err := s.resolveAssignmentLabels(ctx, nil, eq.SiteID)
 	if err != nil {
-		return err
+		return false, zero, err
 	}
 
 	assignment := &models.EquipmentAssignment{
@@ -66,12 +84,12 @@ func (s *EquipmentService) createCommissioningPlacementIfNeeded(ctx context.Cont
 		Comment:     "Ввод в эксплуатацию",
 	}
 	if err := s.repo.CreateAssignment(ctx, tx, assignment); err != nil {
-		return fmt.Errorf("failed to create commissioning assignment. error: %w", err)
+		return false, zero, fmt.Errorf("failed to create commissioning assignment. error: %w", err)
 	}
 	if err := s.repo.SetHolderAndStatus(ctx, tx, &models.EquipmentHolderDTO{
 		ID: eq.ID, SiteID: eq.SiteID, LocationID: eq.LocationID, Status: models.EquipmentStatusInUse,
 	}); err != nil {
-		return fmt.Errorf("failed to set commissioning holder. error: %w", err)
+		return false, zero, fmt.Errorf("failed to set commissioning holder. error: %w", err)
 	}
 	if err := s.repo.CreateEvent(ctx, tx, &models.EquipmentEvent{
 		EquipmentID:  eq.ID,
@@ -82,9 +100,9 @@ func (s *EquipmentService) createCommissioningPlacementIfNeeded(ctx context.Cont
 		Comment:      "Ввод в эксплуатацию",
 		AssignmentID: &assignment.ID,
 	}); err != nil {
-		return fmt.Errorf("failed to create commissioning event. error: %w", err)
+		return false, zero, fmt.Errorf("failed to create commissioning event. error: %w", err)
 	}
-	return nil
+	return true, assignedAt, nil
 }
 
 // ChangeStatus меняет статус единицы. Списанную единицу менять нельзя.
@@ -124,6 +142,11 @@ func (s *EquipmentService) ChangeStatus(ctx context.Context, dto *models.ChangeS
 	})
 	if err != nil {
 		return nil, err
+	}
+	if dto.Status == models.EquipmentStatusWrittenOff {
+		// Списание — смерть единицы: install-цепочки не должны доживать до
+		// reconcile (предикат после коммита вернёт false по статусу).
+		s.cancelPeriodicOnRemoval(ctx, dto.ID, dto.RealmID, false)
 	}
 	return s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: dto.ID, RealmID: dto.RealmID})
 }
@@ -214,6 +237,7 @@ func (s *EquipmentService) WriteOff(ctx context.Context, dto *models.WriteOffEqu
 	if err != nil {
 		return nil, err
 	}
+	s.cancelPeriodicOnRemoval(ctx, dto.ID, dto.RealmID, false)
 	return s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: dto.ID, RealmID: dto.RealmID})
 }
 

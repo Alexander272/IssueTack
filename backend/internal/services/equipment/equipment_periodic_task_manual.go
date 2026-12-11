@@ -64,9 +64,22 @@ func (s *EquipmentPeriodicTaskService) ManualRunTask(ctx context.Context, dto *m
 			ScheduledAt:      now,
 			LastAssignmentID: lastAssignmentID,
 			CreatedBy:        &actor.ID,
+			StartSource:      models.PeriodicStartManual,
 		}
-		if err := s.repo.CreatePeriodicTaskInstance(ctx, nil, pending); err != nil {
+		inserted, err := s.repo.CreatePeriodicTaskInstance(ctx, nil, pending)
+		if err != nil {
 			return fmt.Errorf("failed to create periodic task instance: %w", err)
+		}
+		if !inserted {
+			// Параллельный старт успел раньше: работаем с его pending.
+			existing, err := s.repo.GetPendingPeriodicTaskInstance(ctx, dto.TemplateID, dto.EquipmentID, dto.RealmID)
+			if err != nil {
+				return fmt.Errorf("failed to get pending periodic task: %w", err)
+			}
+			if existing != nil {
+				pending = existing
+				pendingFromDB = true
+			}
 		}
 	}
 
@@ -132,6 +145,12 @@ func (s *EquipmentPeriodicTaskService) ManualRunTask(ctx context.Context, dto *m
 		ScheduledAt:      nextAt,
 		LastAssignmentID: created.LastAssignmentID,
 		CreatedBy:        created.CreatedBy,
+		// Преемник наследует origin цепочки (у только что созданного ручного
+		// pending это manual, у существующего — его исходный источник).
+		StartSource: created.StartSource.Normalized(),
 	}
-	return s.repo.CreatePeriodicTaskInstance(ctx, nil, nextInstance)
+	if _, err := s.repo.CreatePeriodicTaskInstance(ctx, nil, nextInstance); err != nil {
+		return err
+	}
+	return nil
 }

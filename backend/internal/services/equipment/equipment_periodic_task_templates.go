@@ -59,6 +59,16 @@ func (s *EquipmentPeriodicTaskService) CreatePeriodicTaskTemplate(ctx context.Co
 				return fmt.Errorf("failed to create initial instances: %w", createErr)
 			}
 		}
+		// Аналогично для установки: единицы, уже установленные на этот момент,
+		// получают первый запуск от даты установки (дату не удаётся определить
+		// достоверно — единица пропускается). При обоих флагах pending один
+		// (частичный уникальный индекс): досев от выдачи идёт первым, поэтому
+		// у единицы, имеющей и выдачу, и установку, origin будет assign.
+		if dto.AutoStartOnInstall && dto.CreatedBy != nil {
+			if createErr = s.createInitialInstallInstancesForType(ctx, tx, template, dto.CreatedBy); createErr != nil {
+				return fmt.Errorf("failed to create initial install instances: %w", createErr)
+			}
+		}
 
 		return nil
 	})
@@ -101,8 +111,41 @@ func (s *EquipmentPeriodicTaskService) createInitialInstancesForType(ctx context
 			LastAssignmentID: &assignment.ID,
 			CreatedBy:        initiatorID,
 		}
-		if err := s.repo.CreatePeriodicTaskInstance(ctx, tx, instance); err != nil {
+		if _, err := s.repo.CreatePeriodicTaskInstance(ctx, tx, instance); err != nil {
 			return fmt.Errorf("failed to create instance: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// createInitialInstallInstancesForType создаёт pending-задачи для уже
+// установленных единиц типа (старт = дата установки + период). Единицы без
+// достоверно определяемой даты установки пропускаются: функцию повторно
+// использует reconcile-джоба, и угадывать дату там так же нельзя.
+func (s *EquipmentPeriodicTaskService) createInitialInstallInstancesForType(ctx context.Context, tx repository.Tx, template *models.EquipmentTypePeriodicTask, initiatorID *uuid.UUID) error {
+	equipment, _, err := s.repo.Get(ctx, &models.EquipmentFilter{
+		RealmID: template.RealmID,
+		TypeID:  &template.EquipmentTypeID,
+		Limit:   1000,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to get equipment: %w", err)
+	}
+
+	for _, eq := range equipment {
+		if eq.QuantityTracked || eq.Status == models.EquipmentStatusWrittenOff {
+			continue
+		}
+		moment, err := s.repo.GetInstallationMoment(ctx, eq.ID)
+		if err != nil {
+			return fmt.Errorf("failed to get installation moment: %w", err)
+		}
+		if moment == nil {
+			continue
+		}
+		if err := s.createInstallPending(ctx, tx, template, eq, moment, initiatorID); err != nil {
+			return err
 		}
 	}
 

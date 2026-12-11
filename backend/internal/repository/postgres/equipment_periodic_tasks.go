@@ -11,6 +11,9 @@ import (
 // EquipmentPeriodicTasks — шаблоны и экземпляры периодических задач.
 type EquipmentPeriodicTasks interface {
 	GetPeriodicTaskTemplates(ctx context.Context, realmID uuid.UUID, equipmentTypeID *uuid.UUID) ([]*models.EquipmentTypePeriodicTask, error)
+	// GetEnabledInstallPeriodicTaskTemplates возвращает включённые шаблоны
+	// с автостартом от установки по всем реалмам — вход reconcile-джобы.
+	GetEnabledInstallPeriodicTaskTemplates(ctx context.Context) ([]*models.EquipmentTypePeriodicTask, error)
 	GetPeriodicTaskTemplateByID(ctx context.Context, tx Tx, id uuid.UUID, realmID uuid.UUID) (*models.EquipmentTypePeriodicTask, error)
 	CreatePeriodicTaskTemplate(ctx context.Context, tx Tx, dto *models.EquipmentTypePeriodicTaskDTO) (*models.EquipmentTypePeriodicTask, error)
 	UpdatePeriodicTaskTemplate(ctx context.Context, tx Tx, dto *models.EquipmentTypePeriodicTaskDTO) (*models.EquipmentTypePeriodicTask, error)
@@ -22,7 +25,17 @@ type EquipmentPeriodicTasks interface {
 	// create_ahead_days до плановой даты (scheduled_at), то есть заявку можно
 	// создать заранее.
 	GetPendingPeriodicTasks(ctx context.Context, now time.Time, limit int) ([]*models.EquipmentPeriodicTaskInstance, error)
-	CreatePeriodicTaskInstance(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance) error
+	// CreatePeriodicTaskInstance вставляет экземпляр; false — pending на эту
+	// пару уже существует (частичный уникальный индекс, DO NOTHING).
+	CreatePeriodicTaskInstance(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance) (bool, error)
+	// CancelPendingPeriodicTaskInstances отменяет pending install-цепочек
+	// единицы с причиной (см. models.PeriodicCancelReason).
+	CancelPendingPeriodicTaskInstances(ctx context.Context, realmID, equipmentID uuid.UUID, reason models.PeriodicCancelReason) error
+	// HasManualCancelAfter — была ли ручная отмена цепочки не раньше after.
+	HasManualCancelAfter(ctx context.Context, templateID, equipmentID, realmID uuid.UUID, after time.Time) (bool, error)
+	// CancelStaleInstallPeriodicTasks одним UPDATE отменяет install-pending
+	// единиц, которые больше не установлены (симметричный проход reconcile).
+	CancelStaleInstallPeriodicTasks(ctx context.Context) (int64, error)
 	UpdatePeriodicTaskInstance(ctx context.Context, tx Tx, instance *models.EquipmentPeriodicTaskInstance) error
 	// ClaimPeriodicTaskInstance атомарно переводит pending-экземпляр в created
 	// (claim сбрасывает ticket_id/created_at/next_scheduled_at — они проставляются

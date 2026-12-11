@@ -55,6 +55,9 @@ func NewEquipmentPeriodicTaskService(deps *EquipmentPeriodicTaskDeps) *Equipment
 // для внутренних потребителей, интерфейс их не заменяет.
 type EquipmentPeriodicTasks interface {
 	StartPeriodicTasksForAssignment(ctx context.Context, equipmentID, realmID uuid.UUID, assignedAt time.Time) error
+	StartPeriodicTasksForInstallation(ctx context.Context, equipmentID, realmID uuid.UUID, installedAt time.Time) error
+	CancelPeriodicTasksOnRemoval(ctx context.Context, equipmentID, realmID uuid.UUID, force bool) error
+	ReconcileInstalledPeriodicStarts(ctx context.Context) error
 	OnTicketCompleted(ctx context.Context, ticketID uuid.UUID, completedAt time.Time) error
 	GetPeriodicTaskTemplates(ctx context.Context, realmID uuid.UUID, equipmentTypeID *uuid.UUID) ([]*models.EquipmentTypePeriodicTask, error)
 	GetPeriodicTaskTemplateByID(ctx context.Context, id uuid.UUID, realmID uuid.UUID) (*models.EquipmentTypePeriodicTask, error)
@@ -68,11 +71,15 @@ type EquipmentPeriodicTasks interface {
 
 var _ EquipmentPeriodicTasks = (*EquipmentPeriodicTaskService)(nil)
 
-// PeriodicTaskStarter — подключается из EquipmentService после коммита выдачи:
-// у типа с autoStartOnFirstAssign при первой выдаче единицы должна создаваться
-// первая pending-задача (старт = дата выдачи + период).
+// PeriodicTaskStarter — подключается из EquipmentService после коммита
+// выдачи/установки/снятия: у типа с autoStartOnFirstAssign при первой выдаче
+// единицы должна создаваться первая pending-задача (старт = дата выдачи +
+// период), у типа с autoStartOnInstall — после установки (старт = дата
+// установки + период), а при снятии установки install-цепочка отменяется.
 type PeriodicTaskStarter interface {
 	StartPeriodicTasksForAssignment(ctx context.Context, equipmentID, realmID uuid.UUID, assignedAt time.Time) error
+	StartPeriodicTasksForInstallation(ctx context.Context, equipmentID, realmID uuid.UUID, installedAt time.Time) error
+	CancelPeriodicTasksOnRemoval(ctx context.Context, equipmentID, realmID uuid.UUID, force bool) error
 }
 
 var _ PeriodicTaskStarter = (*EquipmentPeriodicTaskService)(nil)
@@ -84,7 +91,33 @@ func (s *EquipmentPeriodicTaskService) WorkingHours() *calendar.WorkingHours { r
 // единицы: включённые шаблоны типа с autoStartOnFirstAssign, у которых для пары
 // «шаблон — единица» ещё нет экземпляров. Старт планируется от даты выдачи
 // (assignedAt) + период; у единиц без выдачи (нет присвоения) старт не планируется.
+//
+// Цепочка одна на пару «шаблон — единица», и её origin определяется тем, что
+// случилось первым: если раньше был старт от установки, guard ниже видит её
+// экземпляры и пропускает assign-старт (origin остаётся install); наоборот,
+// после отмены install-pending, не успевшей создать заявку, guard
+// (status <> 'cancelled') assign-старт пропускает дальше — цепочка
+// стартовавшая от выдачи при снятии не отменяется (см. CancelPeriodicTasksOnRemoval).
 func (s *EquipmentPeriodicTaskService) StartPeriodicTasksForAssignment(ctx context.Context, equipmentID, realmID uuid.UUID, assignedAt time.Time) error {
+	return s.startPeriodicTasks(ctx, equipmentID, realmID, assignedAt, models.PeriodicStartAssign)
+}
+
+// StartPeriodicTasksForInstallation заводит первую pending-задачу для
+// установленной единицы: включённые шаблоны типа с autoStartOnInstall.
+// Старт планируется от даты установки (installedAt — бизнес-дата операции,
+// у физического состава и комплектов это момент операции, при бэкдейте —
+// заданная дата) + период. Идемпотентен через частичный уникальный индекс:
+// повторный вызов при живом pending просто не создаёт второй.
+func (s *EquipmentPeriodicTaskService) StartPeriodicTasksForInstallation(ctx context.Context, equipmentID, realmID uuid.UUID, installedAt time.Time) error {
+	return s.startPeriodicTasks(ctx, equipmentID, realmID, installedAt, models.PeriodicStartInstall)
+}
+
+// startPeriodicTasks — общий старт цепочки от события source в момент at.
+// Различие источников: assign отсекает уже заведённые цепочки guard'ом
+// HasPeriodicTaskInstances (первый старт вообще), install опирается на
+// уникальный индекс pending — после отмены при снятии повторная установка
+// обязана завести цепочку заново, даже если история уже есть.
+func (s *EquipmentPeriodicTaskService) startPeriodicTasks(ctx context.Context, equipmentID, realmID uuid.UUID, at time.Time, source models.PeriodicStartSource) error {
 	if s.repo == nil {
 		return nil
 	}
@@ -97,6 +130,9 @@ func (s *EquipmentPeriodicTaskService) StartPeriodicTasksForAssignment(ctx conte
 		// У комплекта нет типа — правил для него не существует.
 		return nil
 	}
+	if eq.QuantityTracked || eq.Status == models.EquipmentStatusWrittenOff {
+		return nil
+	}
 
 	templates, err := s.repo.GetPeriodicTaskTemplates(ctx, realmID, eq.TypeID)
 	if err != nil {
@@ -104,23 +140,31 @@ func (s *EquipmentPeriodicTaskService) StartPeriodicTasksForAssignment(ctx conte
 	}
 
 	for _, template := range templates {
-		if !template.Enabled || !template.AutoStartOnFirstAssign || template.CreatedBy == nil {
+		triggered := (source == models.PeriodicStartAssign && template.AutoStartOnFirstAssign) ||
+			(source == models.PeriodicStartInstall && template.AutoStartOnInstall)
+		if !template.Enabled || !triggered || template.CreatedBy == nil {
 			continue
 		}
-		started, err := s.repo.HasPeriodicTaskInstances(ctx, template.ID, equipmentID, realmID)
-		if err != nil {
-			return fmt.Errorf("failed to check periodic task instances: %w", err)
-		}
-		if started {
-			continue
+		if source == models.PeriodicStartAssign {
+			started, err := s.repo.HasPeriodicTaskInstances(ctx, template.ID, equipmentID, realmID)
+			if err != nil {
+				return fmt.Errorf("failed to check periodic task instances: %w", err)
+			}
+			if started {
+				continue
+			}
 		}
 
 		assignment, err := s.repo.GetLastAssignmentForEquipment(ctx, equipmentID)
 		if err != nil {
 			return fmt.Errorf("failed to get last assignment: %w", err)
 		}
-		startAt := assignedAt
-		if assignment != nil && !assignment.AssignedAt.IsZero() {
+		startAt := at
+		if source == models.PeriodicStartAssign && assignment != nil && !assignment.AssignedAt.IsZero() {
+			// Для выдачи якорь — фактическая строка выдачи (форма могла
+			// прислать момент с точностью до минуты; строка — истина).
+			// Для установки якорь — дата самой операции, последняя выдача
+			// (например, у компонента её нет вовсе) расписание не двигает.
 			startAt = assignment.AssignedAt
 		}
 		lastAssignmentID := (*uuid.UUID)(nil)
@@ -137,10 +181,37 @@ func (s *EquipmentPeriodicTaskService) StartPeriodicTasksForAssignment(ctx conte
 			ScheduledAt:      startAt.AddDate(template.PeriodYears, template.PeriodMonths, template.PeriodDays),
 			LastAssignmentID: lastAssignmentID,
 			CreatedBy:        template.CreatedBy,
+			StartSource:      source,
 		}
-		if err := s.repo.CreatePeriodicTaskInstance(ctx, nil, instance); err != nil {
+		if _, err := s.repo.CreatePeriodicTaskInstance(ctx, nil, instance); err != nil {
 			return fmt.Errorf("failed to create initial periodic task instance: %w", err)
 		}
+	}
+	return nil
+}
+
+// CancelPeriodicTasksOnRemoval отменяет pending install-цепочек единицы при
+// снятии установки. Вызывать строго после коммита операции снятия: предикат
+// IsInstalled обязан видеть уже новое состояние, а не до-транзакционное.
+// Отмена только по install-origin (репозиторий): цепочки от выдачи и ручные
+// снятие не трогает. force=true — для переноса между хостами: там снятие и
+// новая установка идут подряд, и предикат («всё ещё установлена» новому
+// хосту) отмену намеренно пропускать не должен.
+func (s *EquipmentPeriodicTaskService) CancelPeriodicTasksOnRemoval(ctx context.Context, equipmentID, realmID uuid.UUID, force bool) error {
+	if s.repo == nil {
+		return nil
+	}
+	if !force {
+		installed, err := s.repo.IsInstalled(ctx, equipmentID)
+		if err != nil {
+			return fmt.Errorf("failed to check equipment installed: %w", err)
+		}
+		if installed {
+			return nil
+		}
+	}
+	if err := s.repo.CancelPendingPeriodicTaskInstances(ctx, realmID, equipmentID, models.PeriodicCancelRemoval); err != nil {
+		return fmt.Errorf("failed to cancel periodic tasks on removal: %w", err)
 	}
 	return nil
 }
@@ -184,6 +255,18 @@ func (s *EquipmentPeriodicTaskService) OnTicketCompleted(ctx context.Context, ti
 	if !template.Enabled {
 		return nil
 	}
+	// Install-цепочка живёт, пока единица установлена: pending мог быть
+	// отменён снятием, но завершение уже созданной заявки не должно
+	// воскрешать цепочку в обход этой отмены.
+	if instance.StartSource.Normalized() == models.PeriodicStartInstall {
+		installed, err := s.repo.IsInstalled(ctx, instance.EquipmentID)
+		if err != nil {
+			return fmt.Errorf("failed to check equipment installed: %w", err)
+		}
+		if !installed {
+			return nil
+		}
+	}
 
 	nextAt := completedAt.UTC().AddDate(template.PeriodYears, template.PeriodMonths, template.PeriodDays)
 
@@ -205,8 +288,11 @@ func (s *EquipmentPeriodicTaskService) OnTicketCompleted(ctx context.Context, ti
 			ScheduledAt:      nextAt,
 			LastAssignmentID: instance.LastAssignmentID,
 			CreatedBy:        instance.CreatedBy,
+			// Преемник наследует origin цепочки: иначе completion-шаг
+			// install-цепочки перестал бы распознаваться отменой при снятии.
+			StartSource: instance.StartSource.Normalized(),
 		}
-		if err := s.repo.CreatePeriodicTaskInstance(ctx, tx, nextInstance); err != nil {
+		if _, err := s.repo.CreatePeriodicTaskInstance(ctx, tx, nextInstance); err != nil {
 			return fmt.Errorf("failed to create next periodic task instance: %w", err)
 		}
 		return nil

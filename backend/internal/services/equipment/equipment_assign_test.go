@@ -381,3 +381,39 @@ func TestEquipmentService_Unassign_EventLinksRows(t *testing.T) {
 	require.NotNil(t, ev.ClosedAssignmentID)
 	assert.Equal(t, openID, *ev.ClosedAssignmentID)
 }
+
+// TestEquipmentService_AssignPlacedUnit_CancelsInstallPeriodic: выдача
+// единицы, введённой на место, закрывает размещение — после коммита
+// выдачи отменяется install-цепочка (предикат видит теперь уже не
+// «установлено на месте»); assign-старт при этом всё равно вызывается.
+func TestEquipmentService_AssignPlacedUnit_CancelsInstallPeriodic(t *testing.T) {
+	ctx := context.Background()
+	siteID, userID := uuid.New(), uuid.New()
+	unitID := uuid.New()
+	placementID := uuid.New()
+
+	repo := &fakeAssignRepo{
+		unit: &models.Equipment{SiteID: &siteID},
+		openAssignment: &models.EquipmentAssignment{
+			ID: placementID, EquipmentID: unitID, SiteID: &siteID,
+			Comment: "Ввод в эксплуатацию",
+		},
+	}
+	starter := &fakePeriodicStarter{}
+	svc := NewEquipmentService(&EquipmentDeps{
+		Repo:            repo,
+		TxManager:       &mocks.MockTransactionManager{},
+		Conf:            testEquipmentConf(t),
+		PeriodicStarter: starter,
+	})
+
+	err := svc.Assign(ctx, &models.AssignEquipmentDTO{
+		ID: unitID, RealmID: uuid.New(), UserID: &userID,
+		SkipAct: true, SkipOperationTasks: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []uuid.UUID{placementID}, repo.closedIDs, "размещение закрыто выдачей")
+	assert.Equal(t, []uuid.UUID{unitID}, starter.cancelledIDs, "install-цепочка отменена после коммита")
+	assert.Equal(t, []bool{false}, starter.cancelForces, "отмена через предикат, не принудительно")
+	assert.Equal(t, 1, starter.calls, "assign-старт после отмены всё равно вызывается")
+}

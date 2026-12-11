@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/google/uuid"
@@ -13,6 +14,10 @@ type EquipmentCompositions interface {
 	GetOpenComposition(ctx context.Context, kitID uuid.UUID) ([]*models.Equipment, error)
 	GetCompositionHistory(ctx context.Context, kitID uuid.UUID) ([]*models.KitComposition, error)
 	GetOpenByComponent(ctx context.Context, componentID uuid.UUID) (*models.KitComposition, error)
+	// GetLastClosedCompositionEnd возвращает ended_at самой поздней закрытой
+	// записи состава компонента (nil — закрытых записей нет): граница для
+	// проверки «дата установки не раньше предыдущего членства».
+	GetLastClosedCompositionEnd(ctx context.Context, componentID uuid.UUID) (*time.Time, error)
 	OpenComposition(ctx context.Context, tx Tx, c *models.KitComposition) error
 	CloseComposition(ctx context.Context, tx Tx, c *models.KitComposition) error
 	CloseOpenByComponent(ctx context.Context, tx Tx, componentID uuid.UUID, endedBy *uuid.UUID, reason string, actID *uuid.UUID) error
@@ -106,6 +111,18 @@ func (r *EquipmentRepo) GetOpenByComponent(ctx context.Context, componentID uuid
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
 	return c, nil
+}
+
+// GetLastClosedCompositionEnd — см. интерфейс.
+func (r *EquipmentRepo) GetLastClosedCompositionEnd(ctx context.Context, componentID uuid.UUID) (*time.Time, error) {
+	query := fmt.Sprintf(`SELECT MAX(ended_at) FROM %s WHERE component_id = $1 AND ended_at IS NOT NULL`,
+		Tables.KitCompositions)
+
+	var endedAt *time.Time
+	if err := r.db.QueryRow(ctx, query, componentID).Scan(&endedAt); err != nil {
+		return nil, MapError(fmt.Errorf("failed to get last composition end: %w", err))
+	}
+	return endedAt, nil
 }
 
 func (r *EquipmentRepo) OpenComposition(ctx context.Context, tx Tx, c *models.KitComposition) error {

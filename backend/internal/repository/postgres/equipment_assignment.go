@@ -37,6 +37,12 @@ type EquipmentAssignments interface {
 	CanSendEquipmentReminder(ctx context.Context, equipmentID uuid.UUID, event string, minInterval time.Duration) (bool, error)
 	CreateAssignment(ctx context.Context, tx Tx, a *models.EquipmentAssignment) error
 	CloseAssignment(ctx context.Context, tx Tx, id uuid.UUID, at time.Time, comment string) error
+	// UpdateOpenPlacementDate переписывает assigned_at открытой строки
+	// размещения без держателя (исправление даты ввода у уже размещённой
+	// единицы): строка размещения обязана совпадать по дате с
+	// commissioned_at, иначе предикат «установлена» её теряет. false — такой
+	// строки нет.
+	UpdateOpenPlacementDate(ctx context.Context, tx Tx, equipmentID uuid.UUID, at time.Time) (bool, error)
 	// GetLastAssignmentForEquipment возвращает последнюю выдачу оборудования.
 	GetLastAssignmentForEquipment(ctx context.Context, equipmentID uuid.UUID) (*models.EquipmentAssignment, error)
 }
@@ -217,6 +223,30 @@ func (r *EquipmentRepo) CreateAssignment(ctx context.Context, tx Tx, a *models.E
 		return MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
 	return nil
+}
+
+// UpdateOpenPlacementDate — см. интерфейс EquipmentAssignments.
+func (r *EquipmentRepo) UpdateOpenPlacementDate(ctx context.Context, tx Tx, equipmentID uuid.UUID, at time.Time) (bool, error) {
+	query := fmt.Sprintf(`UPDATE %s
+		SET assigned_at = $2
+		WHERE id = (
+			SELECT id FROM %s
+			WHERE equipment_id = $1 AND unassigned_at IS NULL
+			  AND user_id IS NULL AND (holder_name IS NULL OR holder_name = '')
+			ORDER BY assigned_at DESC LIMIT 1
+		)
+		RETURNING id`,
+		Tables.EquipmentAssignments, Tables.EquipmentAssignments)
+
+	var id uuid.UUID
+	err := r.getExec(tx).QueryRow(ctx, query, equipmentID, at).Scan(&id)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return false, nil
+		}
+		return false, MapError(fmt.Errorf("failed to update open placement date: %w", err))
+	}
+	return true, nil
 }
 
 func (r *EquipmentRepo) CloseAssignment(ctx context.Context, tx Tx, id uuid.UUID, at time.Time, comment string) error {

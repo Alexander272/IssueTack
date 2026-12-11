@@ -69,6 +69,7 @@ type Equipment interface {
 	EquipmentInventoryNumbers
 	EquipmentPeriodicTasks
 	EquipmentOperationTasks
+	EquipmentInstallations
 }
 
 // equipmentSelectBase — выборка единицы со справочными полями (тип, площадка,

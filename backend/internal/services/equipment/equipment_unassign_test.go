@@ -206,3 +206,38 @@ func TestEquipmentService_Unassign_RequiresPlaceWhenUnitHasNone(t *testing.T) {
 	assert.Empty(t, repo.createdAssignment)
 	assert.Empty(t, repo.events)
 }
+
+// TestEquipmentService_UnassignPlaced_KeepsCommissioned: снятие НЕ стирает
+// дату ввода — она показывается в карточке и является базой расчёта срока
+// службы. От случайного переразмещения при обычной правке защищает
+// recommission только при смене даты (см. Update), а не очистка поля.
+func TestEquipmentService_UnassignPlaced_KeepsCommissioned(t *testing.T) {
+	ctx := context.Background()
+	siteID := uuid.New()
+	unitID := uuid.New()
+	commissioned := "2026-01-15"
+	assignedAt, _ := time.Parse("2006-01-02", commissioned)
+
+	repo := &fakeUnassignRepo{
+		unit: &models.Equipment{
+			SiteID: &siteID, Status: models.EquipmentStatusInUse,
+			CommissionedAt: &commissioned,
+		},
+		openAssignment: &models.EquipmentAssignment{
+			ID: uuid.New(), SiteID: &siteID, AssignedAt: assignedAt,
+			Comment: "Ввод в эксплуатацию",
+		},
+	}
+	svc := NewEquipmentService(&EquipmentDeps{
+		Repo:      repo,
+		TxManager: &mocks.MockTransactionManager{},
+		Conf:      testEquipmentConf(t),
+	})
+
+	err := svc.Unassign(ctx, &models.UnassignEquipmentDTO{
+		ID: unitID, RealmID: uuid.New(), SiteID: &siteID,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, &commissioned, repo.unit.CommissionedAt, "дата ввода сохранена")
+	assert.Equal(t, &siteID, repo.holder.siteID, "место возврата как раньше")
+}

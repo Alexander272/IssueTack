@@ -48,6 +48,7 @@ export const EquipmentPartsDialog: FC<Props> = ({ open, onClose, unit }) => {
 	const [detach, { isLoading: isDetaching }] = useDetachPhysicalComponentsMutation()
 
 	const [selected, setSelected] = useState<IEquipment | null>(null)
+	const [installedAt, setInstalledAt] = useState('')
 
 	const members = data?.data ?? []
 	const memberIds = new Set(members.map(m => m.id))
@@ -60,7 +61,11 @@ export const EquipmentPartsDialog: FC<Props> = ({ open, onClose, unit }) => {
 			if (parentId) {
 				await attach({
 					id: unit.id,
-					body: { components: [{ componentId: child.id }], reason: 'Физический состав' },
+					body: {
+						components: [{ componentId: child.id }],
+						reason: 'Физический состав',
+						...(installedAt ? { installedAt: new Date(installedAt).toISOString() } : {}),
+					},
 				}).unwrap()
 				toast.success('Добавлено в состав')
 			} else {
@@ -79,7 +84,10 @@ export const EquipmentPartsDialog: FC<Props> = ({ open, onClose, unit }) => {
 
 	const handleAttach = async () => {
 		if (!selected) return
-		if (await changeParent(selected, unit.id)) setSelected(null)
+		if (await changeParent(selected, unit.id)) {
+			setSelected(null)
+			setInstalledAt('')
+		}
 	}
 
 	return (
@@ -189,6 +197,17 @@ export const EquipmentPartsDialog: FC<Props> = ({ open, onClose, unit }) => {
 							Добавить
 						</Button>
 					</Box>
+
+					<TextField
+						fullWidth
+						size='small'
+						type='datetime-local'
+						label='Дата установки (необязательно)'
+						value={installedAt}
+						onChange={e => setInstalledAt(e.target.value)}
+						slotProps={{ inputLabel: { shrink: true } }}
+						helperText='Пусто — сейчас. От даты установки считается первый запуск периодических задач.'
+					/>
 
 					<Typography variant='caption' sx={{ color: '#6b7280' }}>
 						В состав можно прикрепить только комплектующее или расходник
