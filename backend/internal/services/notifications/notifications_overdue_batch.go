@@ -11,14 +11,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// overdueDigestThreshold — порог дайджеста: получателю с числом готовых
+// reminderDigestThreshold — порог дайджеста: получателю с числом готовых
 // просроченных тикетов больше порога уходит одно сообщение списком вместо
 // нескольких DM по одному тикету.
-const overdueDigestThreshold = 3
+const reminderDigestThreshold = 3
 
-// overdueDigestMaxItems — сколько тикетов показываем в дайджесте строками;
+// reminderDigestMaxItems — сколько тикетов показываем в дайджесте строками;
 // остальные схлопываются в «…и ещё N».
-const overdueDigestMaxItems = 10
+const reminderDigestMaxItems = 10
 
 // overdueRuleParams возвращает интервал и заголовок правила (пустое правило — дефолт).
 func overdueRuleParams(rule *models.OverdueReminderRule) (time.Duration, string) {
@@ -183,8 +183,8 @@ func (s *NotificationService) NotifyOverdueBatch(ctx context.Context, tickets []
 
 	for _, userID := range userOrder {
 		list := perUser[userID]
-		if len(list) > overdueDigestThreshold {
-			if err := s.sendOverdueDigest(ctx, userID, list, title); err != nil {
+		if len(list) > reminderDigestThreshold {
+			if err := s.sendTicketDigest(ctx, userID, list, string(models.NotificationTicketOverdue), title); err != nil {
 				rememberErr(err)
 			}
 			continue
@@ -198,8 +198,8 @@ func (s *NotificationService) NotifyOverdueBatch(ctx context.Context, tickets []
 
 	for _, managerID := range managerOrder {
 		list := perManager[managerID]
-		if len(list) > overdueDigestThreshold {
-			if err := s.sendOverdueDigest(ctx, managerID, list, title); err != nil {
+		if len(list) > reminderDigestThreshold {
+			if err := s.sendTicketDigest(ctx, managerID, list, string(models.NotificationTicketOverdue), title); err != nil {
 				rememberErr(err)
 			}
 			continue
@@ -305,13 +305,13 @@ type overdueDigestItem struct {
 	DueDate  *time.Time `json:"due_date,omitempty"`
 }
 
-// sendOverdueDigest шлёт один DM списком просроченных тикетов получателю.
+// sendTicketDigest шлёт один DM списком тикетов получателю (общий для активных напоминаний и просрочки).
 // Доставка определяется каналом по первому тикету (все тикеты батча одного
 // реалма и приоритета); журнал пишется по каждому тикету при доставке.
-func (s *NotificationService) sendOverdueDigest(ctx context.Context, userID uuid.UUID, tickets []*models.Ticket, title string) error {
+func (s *NotificationService) sendTicketDigest(ctx context.Context, userID uuid.UUID, tickets []*models.Ticket, notifType, title string) error {
 	shown := tickets
-	if len(shown) > overdueDigestMaxItems {
-		shown = shown[:overdueDigestMaxItems]
+	if len(shown) > reminderDigestMaxItems {
+		shown = shown[:reminderDigestMaxItems]
 	}
 	items := make([]overdueDigestItem, 0, len(shown))
 	for _, ticket := range shown {
@@ -330,7 +330,7 @@ func (s *NotificationService) sendOverdueDigest(ctx context.Context, userID uuid
 		return fmt.Errorf("failed to marshal overdue digest data: %w", err)
 	}
 	dto := &models.CreateNotificationDTO{
-		Type:  string(models.NotificationTicketOverdue),
+		Type:  notifType,
 		Title: title,
 		Data:  data,
 	}
@@ -347,15 +347,16 @@ func (s *NotificationService) sendOverdueDigest(ctx context.Context, userID uuid
 			return fmt.Errorf("failed to marshal overdue notification data: %w", err)
 		}
 		row := &models.CreateNotificationDTO{
-			Type:  string(models.NotificationTicketOverdue),
+			Type:  notifType,
 			Title: title,
 			Body:  ticket.Title,
 			Data:  rowData,
 		}
 		s.persistForUsers(ctx, delivered, row)
 	}
-	logger.Info("overdue digest sent",
+	logger.Info("reminder digest sent",
 		logger.StringAttr("user_id", userID.String()),
+		logger.StringAttr("type", notifType),
 		logger.IntAttr("tickets", len(tickets)),
 	)
 	return nil

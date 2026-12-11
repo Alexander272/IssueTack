@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
-	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
-	json "github.com/goccy/go-json"
 	"github.com/google/uuid"
 )
 
@@ -49,30 +47,6 @@ func (s *NotificationService) NotifyReminderUrgent(ctx context.Context, ticket *
 	})
 }
 
-// NotifyPriorityReminder — напоминание по эффективному правилу реалма: событие и
-// тип уведомления выводятся из приоритета, заголовок — из правила (пустой
-// заголовок — дефолт по приоритету). Интервал дедупа выводится из интервала правила.
-func (s *NotificationService) NotifyPriorityReminder(ctx context.Context, ticket *models.Ticket, rule *models.PriorityReminderRule) error {
-	if rule == nil {
-		return nil
-	}
-	event, notifType, ok := priorityReminderEvent(rule.Priority)
-	if !ok {
-		return fmt.Errorf("unsupported priority reminder priority: %s", rule.Priority)
-	}
-	title := rule.Title
-	if title == "" {
-		title = models.PriorityReminderTitle(rule.Priority)
-	}
-	return s.notifyPriorityReminder(ctx, &models.NotificationReminderDTO{
-		Ticket:      ticket,
-		Event:       event,
-		NotifType:   notifType,
-		Title:       title,
-		MinInterval: reminderDedupInterval(rule.Interval),
-	})
-}
-
 // priorityReminderEvent возвращает пару (событие подписок, тип уведомления) приоритета.
 func priorityReminderEvent(priority models.Priority) (string, string, bool) {
 	switch priority {
@@ -85,93 +59,50 @@ func priorityReminderEvent(priority models.Priority) (string, string, bool) {
 	}
 }
 
-// notifyPriorityReminder — общая логика периодических напоминаний по приоритету.
-// Это напоминание исполнителю «не забудь о важной задаче»: менеджер тикета не добавляется
-// по роли (у него другая задача — контроль выполнения), но может получить напоминание,
-// если сам включил событие в настройках уведомлений. Автоподписка на тикет таким согласием
-// не считается — учитываются только явные подписки по событиям категории.
-// Все параметры события — в p (models.NotificationReminderDTO).
-func (s *NotificationService) notifyPriorityReminder(ctx context.Context, p *models.NotificationReminderDTO) error {
-	if p == nil || p.Ticket == nil {
-		return nil
-	}
-	ticket := p.Ticket
-	ok, err := s.repo.CanSendReminder(ctx, ticket.ID, p.Event, p.MinInterval)
-	if err != nil {
-		return fmt.Errorf("failed to check %s reminder: %w", p.Event, err)
-	}
-	if !ok {
-		return nil
-	}
-
+// collectPriorityRecipients собирает получателей напоминания по приоритету:
+// исполнителя и только явно подписавшихся на событие (opt-in по категории/группе).
+// Менеджер по роли не добавляется — у него другая задача, контроль выполнения;
+// автоподписка согласием не считается (subscribersByEvent не используется).
+func (s *NotificationService) collectPriorityRecipients(ctx context.Context, ticket *models.Ticket, event string) (map[uuid.UUID]struct{}, error) {
 	recipients := make(map[uuid.UUID]struct{})
 	if ticket.Assignee != nil {
 		recipients[ticket.Assignee.ID] = struct{}{}
 	}
-
-	// В отличие от других событий, здесь нельзя падать на subscribersByEvent: без категории
-	// он вернул бы всех подписанных на тикет, т.е. напоминания получили бы и авто-подписанные
-	// при создании менеджер/надзиратели. Нужен явный opt-in в матрице категории.
 	if ticket.Category != nil {
-		subs, err := s.subscriptions.GetSubscribersByEvent(ctx, ticket.ID, ticket.Category.ID, models.EventFieldName(p.Event))
+		subs, err := s.subscriptions.GetSubscribersByEvent(ctx, ticket.ID, ticket.Category.ID, models.EventFieldName(event))
 		if err != nil {
-			return fmt.Errorf("failed to get %s subscribers: %w", p.Event, err)
+			return nil, fmt.Errorf("failed to get %s subscribers: %w", event, err)
 		}
 		for _, id := range subs {
 			recipients[id] = struct{}{}
 		}
 
-		catSubs, err := s.repo.GetCategoryEventSubscribers(ctx, ticket.Category.ID, models.EventFieldName(p.Event))
+		catSubs, err := s.repo.GetCategoryEventSubscribers(ctx, ticket.Category.ID, models.EventFieldName(event))
 		if err != nil {
-			return fmt.Errorf("failed to get %s category subscribers: %w", p.Event, err)
+			return nil, fmt.Errorf("failed to get %s category subscribers: %w", event, err)
 		}
 		for _, id := range catSubs {
 			recipients[id] = struct{}{}
 		}
 	}
 	if ticket.Group != nil {
-		grpSubs, err := s.repo.GetGroupEventSubscribers(ctx, ticket.Group.ID, models.EventFieldName(p.Event))
+		grpSubs, err := s.repo.GetGroupEventSubscribers(ctx, ticket.Group.ID, models.EventFieldName(event))
 		if err != nil {
-			return fmt.Errorf("failed to get %s group subscribers: %w", p.Event, err)
+			return nil, fmt.Errorf("failed to get %s group subscribers: %w", event, err)
 		}
 		for _, id := range grpSubs {
 			recipients[id] = struct{}{}
 		}
 	}
+	return recipients, nil
+}
 
-	pending := make([]uuid.UUID, 0, len(recipients))
-	for userID := range recipients {
-		pending = append(pending, userID)
-	}
-	if len(pending) == 0 {
+// NotifyPriorityReminder — напоминание по приоритету одного тикета (обёртка над батчем).
+func (s *NotificationService) NotifyPriorityReminder(ctx context.Context, ticket *models.Ticket, rule *models.PriorityReminderRule) error {
+	if ticket == nil {
 		return nil
 	}
-
-	data, err := json.Marshal(map[string]any{
-		"ticket_id": ticket.ID.String(),
-		"title":     ticket.Title,
-	})
-	if err != nil {
-		return fmt.Errorf("failed to marshal %s notification data: %w", p.Event, err)
-	}
-
-	dto := &models.CreateNotificationDTO{
-		Type:  p.NotifType,
-		Title: p.Title,
-		Body:  ticket.Title,
-		Data:  data,
-	}
-	delivered := s.deliver(ctx, ticket, pending, dto)
-	s.persistForUsers(ctx, delivered, dto)
-
-	logger.Info("priority reminder processed",
-		logger.StringAttr("event", p.Event),
-		logger.StringAttr("ticket_id", ticket.ID.String()),
-		logger.IntAttr("recipients", len(pending)),
-		logger.IntAttr("delivered", len(delivered)),
-	)
-
-	return nil
+	return s.NotifyPriorityReminderBatch(ctx, []*models.Ticket{ticket}, rule)
 }
 
 // GetOverdueTicketIDsByPriority возвращает ID активных просроченных тикетов

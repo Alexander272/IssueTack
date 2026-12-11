@@ -317,7 +317,9 @@ func TestSchedulerService_NotifyPriorityReminderJob(t *testing.T) {
 
 			mockNotifications.On("GetActiveByPriority", mock.Anything, realmID, tc.priority, before).Return([]uuid.UUID{ticketID}, nil).Once()
 			mockTickets.On("GetSummary", mock.Anything, ticketID).Return(ticket, nil).Once()
-			mockNotifications.On("NotifyPriorityReminder", mock.Anything, ticket, mock.MatchedBy(func(rule *models.PriorityReminderRule) bool {
+			mockNotifications.On("NotifyPriorityReminderBatch", mock.Anything, mock.MatchedBy(func(tickets []*models.Ticket) bool {
+				return len(tickets) == 1 && tickets[0] == ticket
+			}), mock.MatchedBy(func(rule *models.PriorityReminderRule) bool {
 				return rule.RealmID == realmID && rule.Priority == tc.priority &&
 					rule.Interval == tc.interval && rule.Before == before && rule.Title == tc.title
 			})).Return(nil).Once()

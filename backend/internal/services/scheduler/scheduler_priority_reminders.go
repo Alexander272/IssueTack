@@ -186,15 +186,22 @@ func (s *SchedulerService) notifyPriorityReminderJob(ctx context.Context, realmI
 		Before:   before,
 		Title:    title,
 	}
+	// Батч: сервис сам разложит по получателям и свернёт в дайджест тем,
+	// у кого тикетов больше порога, — иначе по пачке DM на каждый тик.
+	tickets := make([]*models.Ticket, 0, len(ids))
 	for _, id := range ids {
 		ticket, err := s.tickets.GetSummary(ctx, id)
 		if err != nil {
 			error_bot.BestEffort("failed to load priority reminder ticket", err, map[string]string{"ticket_id": id.String()})
 			continue
 		}
-		if err := s.notifications.NotifyPriorityReminder(ctx, ticket, rule); err != nil {
-			error_bot.BestEffort("failed to notify priority reminder", err, map[string]string{"ticket_id": id.String()})
-		}
+		tickets = append(tickets, ticket)
+	}
+	if err := s.notifications.NotifyPriorityReminderBatch(ctx, tickets, rule); err != nil {
+		error_bot.BestEffort("failed to notify priority reminders batch", err, map[string]string{
+			"realm_id": realmID.String(),
+			"priority": string(priority),
+		})
 	}
 	if len(ids) > 0 {
 		logger.Info(fmt.Sprintf("Found %d %s-priority tickets in realm %s", len(ids), priority, realmID))

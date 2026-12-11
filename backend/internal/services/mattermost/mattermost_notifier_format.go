@@ -106,11 +106,14 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 		}
 	}
 
-	// Дайджест просрочки: один DM списком тикетов вместо потока по одному
-	// (data.digest собирает сервис батча). Ссылки — плагинные по каждому тикету;
-	// блок links представителя не добавляем, чтобы не дублировать первую заявку.
-	if notif.Type == string(models.NotificationTicketOverdue) && len(notif.Data) > 0 {
-		if text, ok := overdueDigestText(notif); ok {
+	// Дайджест напоминаний: один DM списком тикетов вместо потока по одному
+	// (data.digest собирает сервис батча; типы — активные напоминания и просрочка).
+	// Ссылки — плагинные по каждому тикету; блок links представителя не добавляем,
+	// чтобы не дублировать первую заявку.
+	if len(notif.Data) > 0 && (notif.Type == string(models.NotificationTicketOverdue) ||
+		notif.Type == string(models.NotificationTicketReminderHigh) ||
+		notif.Type == string(models.NotificationTicketReminderUrgent)) {
+		if text, ok := reminderDigestText(notif); ok {
 			return text
 		}
 	}
@@ -278,9 +281,9 @@ func overdueDeadlineLine(ticket *models.Ticket) string {
 	return fmt.Sprintf("\nДедлайн: %s (просрочена %s)", ticket.DueDate.Format("02.01.2006 15:04"), overdueAgeText(*ticket.DueDate, time.Now()))
 }
 
-// overdueDigestText собирает дайджест просрочки из data.digest; второй результат
+// reminderDigestText собирает дайджест напоминаний из data.digest; второй результат
 // false — payload не дайджест, вызывающий идёт дальше по обычным веткам.
-func overdueDigestText(notif *models.CreateNotificationDTO) (string, bool) {
+func reminderDigestText(notif *models.CreateNotificationDTO) (string, bool) {
 	var payload struct {
 		Digest []struct {
 			TicketID string     `json:"ticket_id"`
@@ -297,7 +300,16 @@ func overdueDigestText(notif *models.CreateNotificationDTO) (string, bool) {
 	if title == "" {
 		title = models.OverdueReminderDefaultTitle
 	}
-	lines := []string{fmt.Sprintf("**%s**", title), fmt.Sprintf("Просрочено задач: %d", payload.Count)}
+	var countLabel string
+	switch notif.Type {
+	case string(models.NotificationTicketReminderHigh):
+		countLabel = "Важных задач"
+	case string(models.NotificationTicketReminderUrgent):
+		countLabel = "Срочных задач"
+	default:
+		countLabel = "Просрочено задач"
+	}
+	lines := []string{fmt.Sprintf("**%s**", title), fmt.Sprintf("%s: %d", countLabel, payload.Count)}
 	for _, item := range payload.Digest {
 		num := "—"
 		if item.Number != nil {
@@ -309,7 +321,11 @@ func overdueDigestText(notif *models.CreateNotificationDTO) (string, bool) {
 		}
 		line := fmt.Sprintf("- [%s](%s): %s", num, link, item.Title)
 		if item.DueDate != nil {
-			line += fmt.Sprintf(" (просрочена %s)", overdueAgeText(*item.DueDate, time.Now()))
+			if item.DueDate.After(time.Now()) {
+				line += fmt.Sprintf(" (срок: %s)", item.DueDate.Format("02.01.2006 15:04"))
+			} else {
+				line += fmt.Sprintf(" (просрочена %s)", overdueAgeText(*item.DueDate, time.Now()))
+			}
 		}
 		lines = append(lines, line)
 	}

@@ -1192,6 +1192,10 @@ func (m *MockNotificationService) NotifyPriorityReminder(ctx context.Context, ti
 	args := m.Called(ctx, ticket, rule)
 	return args.Error(0)
 }
+func (m *MockNotificationService) NotifyPriorityReminderBatch(ctx context.Context, tickets []*models.Ticket, rule *models.PriorityReminderRule) error {
+	args := m.Called(ctx, tickets, rule)
+	return args.Error(0)
+}
 func (m *MockNotificationService) PriorityReminderRules(ctx context.Context, realmID uuid.UUID) ([]*models.PriorityReminderRule, error) {
 	args := m.Called(ctx, realmID)
 	if args.Get(0) == nil {

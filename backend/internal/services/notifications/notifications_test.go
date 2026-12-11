@@ -1017,6 +1017,64 @@ func TestNotificationService_NotifyOverdue_PhaseResetByNewDueDate(t *testing.T) 
 	mockSubs.AssertExpectations(t)
 }
 
+// Дайджест активных напоминаний: у исполнителя больше порога готовых тикетов
+// за тик — одно DM списком (data.digest), журнал пишется по каждому тикету.
+func TestNotificationService_NotifyPriorityReminderBatch_DigestAboveThreshold(t *testing.T) {
+	mockRepo, mockNotifier, svc := notificationServiceFixtures()
+
+	assigneeID := uuid.New()
+	tickets := make([]*models.Ticket, 0, 4)
+	for i := 0; i < 4; i++ {
+		tickets = append(tickets, &models.Ticket{
+			ID:       uuid.New(),
+			Title:    "High priority task",
+			Priority: models.PriorityHigh,
+			Assignee: &models.UserShort{ID: assigneeID},
+		})
+	}
+	rule := &models.PriorityReminderRule{Priority: models.PriorityHigh, Interval: 3 * time.Hour, Title: "Важная задача"}
+
+	mockRepo.On("CanSendReminder", mock.Anything, mock.Anything, models.EventReminderHigh, reminderDedupInterval(3*time.Hour)).Return(true, nil)
+	mockNotifier.On("Notify", mock.Anything, assigneeID, mock.MatchedBy(func(dto *models.CreateNotificationDTO) bool {
+		return strings.Contains(string(dto.Data), `"digest"`) && dto.Type == string(models.NotificationTicketReminderHigh)
+	}), mock.Anything).Return(true, nil).Once()
+	mockRepo.On("Create", mock.Anything, nil, mock.MatchedBy(func(dto *models.CreateNotificationDTO) bool {
+		return dto.UserID == assigneeID
+	})).Return(nil).Times(4)
+
+	err := svc.NotifyPriorityReminderBatch(context.Background(), tickets, rule)
+
+	require.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+	mockNotifier.AssertExpectations(t)
+}
+
+// Ниже порога — индивидуальные DM по каждому тикету, без дайджеста.
+func TestNotificationService_NotifyPriorityReminderBatch_IndividualBelowThreshold(t *testing.T) {
+	mockRepo, mockNotifier, svc := notificationServiceFixtures()
+
+	assigneeID := uuid.New()
+	tickets := []*models.Ticket{
+		{ID: uuid.New(), Title: "High One", Priority: models.PriorityHigh, Assignee: &models.UserShort{ID: assigneeID}},
+		{ID: uuid.New(), Title: "High Two", Priority: models.PriorityHigh, Assignee: &models.UserShort{ID: assigneeID}},
+	}
+	rule := &models.PriorityReminderRule{Priority: models.PriorityHigh, Interval: 3 * time.Hour, Title: "Важная задача"}
+
+	mockRepo.On("CanSendReminder", mock.Anything, mock.Anything, models.EventReminderHigh, reminderDedupInterval(3*time.Hour)).Return(true, nil)
+	mockNotifier.On("Notify", mock.Anything, assigneeID, mock.MatchedBy(func(dto *models.CreateNotificationDTO) bool {
+		return !strings.Contains(string(dto.Data), `"digest"`)
+	}), mock.Anything).Return(true, nil).Times(2)
+	mockRepo.On("Create", mock.Anything, nil, mock.MatchedBy(func(dto *models.CreateNotificationDTO) bool {
+		return dto.UserID == assigneeID
+	})).Return(nil).Times(2)
+
+	err := svc.NotifyPriorityReminderBatch(context.Background(), tickets, rule)
+
+	require.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+	mockNotifier.AssertExpectations(t)
+}
+
 func TestNotificationService_NotifyOverdue_DedupNotYet(t *testing.T) {
 	mockRepo, mockNotifier, svc := notificationServiceFixtures()
 

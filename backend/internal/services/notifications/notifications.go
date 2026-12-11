@@ -130,6 +130,9 @@ type Notifications interface {
 	// NotifyPriorityReminder напоминает исполнителю по эффективному правилу реалма
 	// (приоритет, интервал дедупа и заголовок — из rule).
 	NotifyPriorityReminder(ctx context.Context, ticket *models.Ticket, rule *models.PriorityReminderRule) error
+	// NotifyPriorityReminderBatch — напоминания по приоритету пачки тикетов тика:
+	// дедуп по тикетам, отправка по получателям (дайджест при превышении порога).
+	NotifyPriorityReminderBatch(ctx context.Context, tickets []*models.Ticket, rule *models.PriorityReminderRule) error
 	// PriorityReminderRules возвращает эффективные правила напоминаний реалма
 	// (сохранённые строки либо дефолты конфига) — для планировщика.
 	PriorityReminderRules(ctx context.Context, realmID uuid.UUID) ([]*models.PriorityReminderRule, error)

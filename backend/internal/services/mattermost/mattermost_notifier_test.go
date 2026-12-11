@@ -390,6 +390,38 @@ func TestMattermostNotifier_SendsOverdueDigestDM(t *testing.T) {
 	mockSender.AssertExpectations(t)
 }
 
+func TestMattermostNotifier_SendsActiveReminderDigestDM(t *testing.T) {
+	mockMMRepo, mockUsers, mockSender, svc := mattermostNotifierServiceFixtures()
+
+	userID := uuid.New()
+	mmID := "mm-user-active-digest"
+	ticket := mmTicket()
+	realmID := *ticket.RealmID
+	due := time.Now().Add(26 * time.Hour)
+	num := 12
+	digestData := fmt.Sprintf(`{"digest":[{"ticket_id":%q,"number":%d,"title":"Первая задача","due_date":%q},{"ticket_id":%q,"title":"Вторая задача"}],"count":4}`,
+		ticket.ID.String(), num, due.Format(time.RFC3339), ticket.ID.String())
+	dto := &models.CreateNotificationDTO{
+		Type:  string(models.NotificationTicketReminderUrgent),
+		Title: models.PriorityReminderTitle(models.PriorityUrgent),
+		Data:  json.RawMessage(digestData),
+	}
+
+	mockMMRepo.On("GetByRealm", mock.Anything, realmID).Return(&models.RealmMattermost{RealmID: realmID, BotToken: "bt", BotUserID: "bb", IsActive: true}, nil)
+	mockUsers.On("GetByID", mock.Anything, userID).Return(&models.UserData{ID: userID, MattermostID: &mmID}, nil)
+	mockSender.On("Send", "bt", "bb", mmID, mock.MatchedBy(func(msg string) bool {
+		return assert.Contains(t, msg, "**Срочная задача!**\nСрочных задач: 4\n") &&
+			assert.Contains(t, msg, "- [№12](/plug/issuetrack/ticket/"+ticket.ID.String()+"): Первая задача (срок: ") &&
+			assert.Contains(t, msg, "Вторая задача") &&
+			assert.Contains(t, msg, "…и ещё 2")
+	})).Return(nil).Once()
+
+	delivered, err := svc.Notify(context.Background(), userID, dto, ticket)
+	assert.NoError(t, err)
+	assert.True(t, delivered)
+	mockSender.AssertExpectations(t)
+}
+
 func TestMattermostNotifier_SendsDeadlineSoonDMWithDeadline(t *testing.T) {
 	mockMMRepo, mockUsers, mockSender, svc := mattermostNotifierServiceFixtures()
 
