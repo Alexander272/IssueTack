@@ -6,6 +6,7 @@ import (
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/events"
+	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/audit"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
@@ -158,9 +159,20 @@ func NewServices(deps *Deps) *Services {
 		Repo:             deps.Repo.Notifications,
 		Subscriptions:    subscriptionOps,
 		RealmSupervisors: userRealms,
-		Groups:           groups,
-		TxManager:        transaction,
-		Channels:         []notifications.Notifier{notifChan},
+		// Начальник области для настроек напоминаний — единый Casbin-предикат
+		// (тот же, что capabilities фронта и рассылка): wildcard root (*:*)
+		// SQL-список GetRealmSupervisors не видит.
+		SupervisorChecker: access,
+		Groups:            groups,
+		TxManager:         transaction,
+		Channels:          []notifications.Notifier{notifChan},
+		// Дефолты напоминаний по приоритету из конфига — для реалмов без
+		// сохранённых в БД настроек (дальше их ведёт UI по реалмам).
+		ReminderDefaults: &models.PriorityReminderDefaults{
+			HighInterval:   deps.Conf.Tickets.NotifyHighPriorityInterval,
+			UrgentInterval: deps.Conf.Tickets.NotifyUrgentPriorityInterval,
+			Before:         deps.Conf.Tickets.NotifyPriorityReminderBefore,
+		},
 	})
 	attachments := tickets.NewAttachmentService(deps.Repo.Attachments, &deps.Conf.FileServer, access, subtasks)
 	checklists := tickets.NewChecklistService(deps.Repo.Checklists, subtasks, policies)
@@ -197,8 +209,8 @@ func NewServices(deps *Deps) *Services {
 		WorkingHours: workingHours,
 	})
 	// Обратная связь: завершённая заявка запускает следующий цикл в режиме
-	// «от даты выполнения» (base_mode = completion). Единственный оставшийся
-	// сеттер: периодические задачи зависят от TicketCreator, а он — от этого хука.
+	// «от даты выполнения» (base_mode = completion): периодические задачи
+	// зависят от TicketCreator, а он — от этого хука, поэтому сеттер.
 	ticketsSvc.SetPeriodicCompletionHook(equipmentPeriodicTasks)
 
 	// Правила автоматических задач после выдачи/возврата оборудования:
@@ -278,6 +290,11 @@ func NewServices(deps *Deps) *Services {
 		MattermostSync:           mattermostSvc,
 		WorkingHours:             workingHours,
 	})
+
+	// Напоминания по приоритету: сохранение настроек из UI перепланирует джобы
+	// реалма, создание/удаление реалма регистрирует/снимает его джобы.
+	notificationsSvc.SetPriorityReminderRescheduler(schedulerSvc)
+	realms.SetLifecycleHooks(schedulerSvc.RegisterRealmPriorityReminders, schedulerSvc.UnregisterRealmPriorityReminders)
 
 	return &Services{
 		// Доступ и аутентификация

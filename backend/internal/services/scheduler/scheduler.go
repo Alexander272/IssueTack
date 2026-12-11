@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"sync"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
@@ -45,6 +46,12 @@ type SchedulerService struct {
 	// workingHours: деактивированный в MM сотрудник должен пропадать из селектов
 	// и вне рабочего окна.
 	mattermostSync MattermostUserSyncer
+	// priorityMu охраняет priorityJobs: перепланирование напоминаний по приоритету
+	// приходит из HTTP-запросов параллельно с тиками.
+	priorityMu sync.Mutex
+	// priorityJobs — живые джобы напоминаний по приоритету в разрезе
+	// (реалм, приоритет); заполняется в Start и при сохранении настроек из UI.
+	priorityJobs priorityJobRegistry
 }
 
 // MattermostSender — минимальный интерфейс отправки DM для напоминаний
@@ -118,6 +125,7 @@ func NewSchedulerService(deps *SchedulerDeps) *SchedulerService {
 		calendarConf:            deps.CalendarConf,
 		mattermostSync:          deps.MattermostSync,
 		workingHours:            deps.WorkingHours,
+		priorityJobs:            make(priorityJobRegistry),
 	}
 }
 
@@ -200,30 +208,24 @@ func (s *SchedulerService) Start(conf *config.TicketConfig) error {
 		logger.Info("favorite-cleanup scheduler started, schedule: " + conf.FavoriteCleanupSchedule)
 	}
 
-	if conf.NotifyHighPriorityInterval > 0 {
-		_, err := s.cron.NewJob(
-			gocron.DurationJob(conf.NotifyHighPriorityInterval),
-			gocron.NewTask(s.notifyHighPriorityJob, conf.NotifyHighPriorityInterval, conf.NotifyPriorityReminderBefore),
-		)
+	// Напоминания по приоритету: эффективные правила всех реалмов из сервиса
+	// уведомлений (сохранённые в БД настройки либо дефолты этого конфига —
+	// сервис собран с теми же значениями). Дальше расписанием управляют
+	// настройки из UI: ReschedulePriorityReminder обновляет/снимает джобы.
+	if s.notifications != nil {
+		rules, err := s.notifications.ListPriorityReminderRules(context.Background())
 		if err != nil {
-			return fmt.Errorf("failed to create high-priority-reminder job. error: %w", err)
+			return fmt.Errorf("failed to load priority reminder rules. error: %w", err)
 		}
-		registered = true
-		logger.Info(fmt.Sprintf("high-priority-reminder scheduler started, interval: %s, due window: %s",
-			conf.NotifyHighPriorityInterval, priorityReminderWindow(conf.NotifyPriorityReminderBefore)))
-	}
-
-	if conf.NotifyUrgentPriorityInterval > 0 {
-		_, err := s.cron.NewJob(
-			gocron.DurationJob(conf.NotifyUrgentPriorityInterval),
-			gocron.NewTask(s.notifyUrgentPriorityJob, conf.NotifyUrgentPriorityInterval, conf.NotifyPriorityReminderBefore),
-		)
-		if err != nil {
-			return fmt.Errorf("failed to create urgent-priority-reminder job. error: %w", err)
+		for _, rule := range rules {
+			if err := s.ReschedulePriorityReminder(context.Background(), rule); err != nil {
+				return fmt.Errorf("failed to register priority reminder job. error: %w", err)
+			}
+			if rule.Enabled && rule.Interval > 0 {
+				registered = true
+			}
 		}
-		registered = true
-		logger.Info(fmt.Sprintf("urgent-priority-reminder scheduler started, interval: %s, due window: %s",
-			conf.NotifyUrgentPriorityInterval, priorityReminderWindow(conf.NotifyPriorityReminderBefore)))
+		logger.Info(fmt.Sprintf("priority reminder rules loaded: %d (realm × priority)", len(rules)))
 	}
 
 	if conf.EquipmentReturnSchedule != "" {

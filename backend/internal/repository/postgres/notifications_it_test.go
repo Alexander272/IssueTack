@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -104,6 +105,76 @@ func TestNotificationRepository_CanSendReminder_Sequential_IT(t *testing.T) {
 	ok3, err := repo.CanSendReminder(ctx, ticketID, event, minInterval)
 	require.NoError(t, err)
 	assert.True(t, ok3, "вызов после истечения интервала должен вернуть true")
+}
+
+// Настройки напоминаний по приоритету: upsert повторной строки обновляет её,
+// пустой заголовок не затирает сохранённый; ListEffective подмешивает дефолты
+// конфига для отсутствующих строк; выборка активных заявок ограничена реалмом.
+func TestNotificationRepository_PriorityReminders_IT(t *testing.T) {
+	pool := itPool(t)
+	ctx := context.Background()
+	f := newItFixture()
+	t.Cleanup(func() { f.cleanup(t, pool) })
+
+	realmID := f.realm(ctx, pool)
+	groupID := f.group(ctx, pool, realmID, "Группа "+realmID.String())
+	userID := f.user(ctx, pool, "testuser3-"+realmID.String()[:8])
+	f.joinRealm(ctx, pool, userID, realmID, f.role(ctx, pool, f.slug(realmID, "user"), realmID))
+	ticketID := f.ticket(ctx, pool, realmID, groupID, userID, userID)
+
+	repo := NewNotificationRepo(pool, NewTransactionRepo(pool))
+
+	rows, err := repo.GetPriorityReminders(ctx, realmID)
+	require.NoError(t, err)
+	assert.Empty(t, rows, "строк ещё нет — настройки не заданы")
+
+	require.NoError(t, repo.UpsertPriorityReminder(ctx, nil, &models.PriorityReminder{
+		RealmID: realmID, Priority: models.PriorityHigh, Enabled: true,
+		IntervalMinutes: 45, BeforeMinutes: 1440, Title: "Свой заголовок",
+	}))
+	require.NoError(t, repo.UpsertPriorityReminder(ctx, nil, &models.PriorityReminder{
+		RealmID: realmID, Priority: models.PriorityHigh, Enabled: true,
+		IntervalMinutes: 60, BeforeMinutes: 1440, Title: "",
+	}), "повторный upsert обновляет строку")
+
+	rows, err = repo.GetPriorityReminders(ctx, realmID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, 60, rows[0].IntervalMinutes)
+	assert.Equal(t, "Свой заголовок", rows[0].Title, "пустой заголовок не затирает сохранённый")
+
+	rules, err := repo.ListEffectivePriorityReminders(ctx, models.PriorityReminderDefaults{
+		HighInterval: 3 * time.Hour, UrgentInterval: 0, Before: 72 * time.Hour,
+	})
+	require.NoError(t, err)
+	var realmRules []*models.PriorityReminderRule
+	for _, rule := range rules {
+		if rule.RealmID == realmID {
+			realmRules = append(realmRules, rule)
+		}
+	}
+	require.Len(t, realmRules, 2)
+	assert.Equal(t, models.PriorityHigh, realmRules[0].Priority)
+	assert.Equal(t, time.Hour, realmRules[0].Interval)
+	assert.Equal(t, 24*time.Hour, realmRules[0].Before)
+	assert.Equal(t, "Свой заголовок", realmRules[0].Title)
+	assert.Equal(t, models.PriorityUrgent, realmRules[1].Priority)
+	assert.False(t, realmRules[1].Enabled, "интервал 0 в конфиге без строки — выключено")
+	assert.Equal(t, time.Duration(0), realmRules[1].Interval)
+	assert.Equal(t, 72*time.Hour, realmRules[1].Before)
+	assert.Equal(t, "Срочная задача!", realmRules[1].Title)
+
+	ids, err := repo.GetActiveByPriority(ctx, realmID, models.PriorityHigh, 72*time.Hour)
+	require.NoError(t, err)
+	assert.Contains(t, ids, ticketID)
+
+	ids, err = repo.GetActiveByPriority(ctx, uuid.New(), models.PriorityHigh, 0)
+	require.NoError(t, err)
+	assert.Empty(t, ids, "чужой реалм заявок не видит")
+
+	ids, err = repo.GetActiveByPriority(ctx, realmID, models.PriorityUrgent, 0)
+	require.NoError(t, err)
+	assert.Empty(t, ids, "заявка с high-приоритетом не попадает в urgent-выборку")
 }
 
 // itTicket создаёт тестовую заявку для уведомлений.

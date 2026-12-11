@@ -10,6 +10,10 @@ import type {
 	IMattermostBroadcastJob,
 	IMattermostBroadcastDTO,
 } from './types/mattermost'
+import type {
+	IPriorityReminderSetting,
+	IPriorityReminderSettingsDTO,
+} from './types/priorityReminders'
 import { apiSlice } from '@/app/apiSlice'
 import { API } from '@/app/api'
 
@@ -156,6 +160,26 @@ const realmsApiSlice = apiSlice.injectEndpoints({
 				method: 'GET',
 			}),
 		}),
+
+		getPriorityReminderSettings: builder.query<{ data: IPriorityReminderSetting[] }, string>({
+			query: realmId => ({
+				url: API.realms.priorityReminders(realmId),
+				method: 'GET',
+			}),
+			providesTags: [{ type: 'Realms', id: 'ALL' }],
+		}),
+
+		savePriorityReminderSettings: builder.mutation<
+			{ data: IPriorityReminderSetting[] },
+			{ realmId: string; dto: IPriorityReminderSettingsDTO }
+		>({
+			query: ({ realmId, dto }) => ({
+				url: API.realms.priorityReminders(realmId),
+				method: 'PUT',
+				body: dto,
+			}),
+			invalidatesTags: [{ type: 'Realms', id: 'ALL' }],
+		}),
 	}),
 })
 
@@ -173,4 +197,6 @@ export const {
 	useSendMattermostMessageMutation,
 	useGetMattermostMessageQuery,
 	useLazyGetMattermostMessageQuery,
+	useGetPriorityReminderSettingsQuery,
+	useSavePriorityReminderSettingsMutation,
 } = realmsApiSlice

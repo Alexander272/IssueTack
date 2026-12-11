@@ -15,14 +15,15 @@ import {
 import { useAppSelector } from '@/hooks/redux'
 import { getCurrentCapabilities, getIsManager } from '@/features/user/userSlice'
 import { getRealm } from '@/features/realms/realmSlice'
-import { BroadcastTab, SubscriptionsTab } from '../components/NotificationSettings'
+import { BroadcastTab, PriorityRemindersTab, SubscriptionsTab } from '../components/NotificationSettings'
 import { DeadlineRemindersTab } from '../components/DeadlineReminderSettings'
 
-type TabKey = 'subscriptions' | 'deadlines' | 'broadcast'
+type TabKey = 'subscriptions' | 'deadlines' | 'reminders' | 'broadcast'
 
 const TAB_LABELS: Record<TabKey, string> = {
 	subscriptions: 'Подписки',
 	deadlines: 'Сроки',
+	reminders: 'Напоминания',
 	broadcast: 'Рассылка',
 }
 
@@ -36,9 +37,14 @@ export const NotificationSettings: FC = () => {
 	// реалм: сообщение уходит через Mattermost именно его бота.
 	const showBroadcast = isRealmAdmin && Boolean(realm?.id)
 
+	// Напоминания по приоритету — настройки области, их меняет начальник области
+	// того же активного реалма (бэкенд повторно проверяет право в сервисе).
+	const showReminders = isRealmAdmin && Boolean(realm?.id)
+
 	const visibleTabs: TabKey[] = []
 	if (isManager) visibleTabs.push('subscriptions')
 	if (isMember) visibleTabs.push('deadlines')
+	if (showReminders) visibleTabs.push('reminders')
 	if (showBroadcast) visibleTabs.push('broadcast')
 
 	const [activeTab, setActiveTab] = useState<TabKey>(visibleTabs[0] ?? 'deadlines')
@@ -91,6 +97,9 @@ export const NotificationSettings: FC = () => {
 			<Box sx={{ p: 3 }}>
 				{resolvedTab === 'subscriptions' && <SubscriptionsTab onDirtyChange={setDirty} />}
 				{resolvedTab === 'deadlines' && <DeadlineRemindersTab onDirtyChange={setDirty} />}
+				{resolvedTab === 'reminders' && realm?.id && (
+					<PriorityRemindersTab realmId={realm.id} onDirtyChange={setDirty} />
+				)}
 				{resolvedTab === 'broadcast' && realm?.id && <BroadcastTab realmId={realm.id} />}
 			</Box>
 

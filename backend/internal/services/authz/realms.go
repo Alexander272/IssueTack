@@ -7,12 +7,26 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
+	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
+	"github.com/google/uuid"
 )
 
 // RealmService управляет realm'ами (пространствами).
 type RealmService struct {
 	repo      repository.Realms
 	txManager txmanager.Manager
+	// Хуки жизненного цикла (позднее связывание в композиционном корне):
+	// создание подключает фоновые задачи реалма, удаление их снимает.
+	onCreated func(ctx context.Context, realmID uuid.UUID) error
+	onDeleted func(realmID uuid.UUID)
+}
+
+// SetLifecycleHooks подключает хуки создания/удаления реалма. Планировщик
+// собирается после RealmService и зависит от уведомлений, поэтому хук
+// передаётся сеттером, а не конструктором. nil допустим с обеих сторон.
+func (s *RealmService) SetLifecycleHooks(onCreated func(ctx context.Context, realmID uuid.UUID) error, onDeleted func(realmID uuid.UUID)) {
+	s.onCreated = onCreated
+	s.onDeleted = onDeleted
 }
 
 // NewRealmService создаёт сервис управления realm'ами.
@@ -52,7 +66,7 @@ func (s *RealmService) GetByID(ctx context.Context, req *models.GetRealmByIdDTO)
 
 // Create создаёт новый realm в рамках транзакции.
 func (s *RealmService) Create(ctx context.Context, dto *models.RealmDTO) error {
-	return s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
+	if err := s.txManager.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.Create(ctx, tx, dto); err != nil {
 			return fmt.Errorf("failed to create realm. error: %w", err)
 		}
@@ -60,7 +74,19 @@ func (s *RealmService) Create(ctx context.Context, dto *models.RealmDTO) error {
 		//TODO создать несколько системных ролей, надо бы еще наверное вынести их куда-нибудь
 
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+
+	// Реалм создан (его id проставил репозиторий) — подключаем фоновые задачи.
+	// Best-effort: сбой хука не откатывает создание, потерянная регистрация
+	// чинится ближайшим стартом приложения.
+	if s.onCreated != nil && dto.ID != uuid.Nil {
+		if err := s.onCreated(ctx, dto.ID); err != nil {
+			error_bot.BestEffort("failed to run realm creation hook", err, map[string]string{"realm_id": dto.ID.String()})
+		}
+	}
+	return nil
 }
 
 // Update обновляет данные realm'а.
@@ -76,6 +102,11 @@ func (s *RealmService) Delete(ctx context.Context, dto *models.DeleteRealmDTO) e
 	//? может надо бы как-то ограничить удаление realm
 	if err := s.repo.Delete(ctx, nil, dto); err != nil {
 		return fmt.Errorf("failed to delete realm. error: %w", err)
+	}
+
+	// Снимаем фоновые задачи реалма; его настройки удалит ON DELETE CASCADE.
+	if s.onDeleted != nil {
+		s.onDeleted(dto.ID)
 	}
 	return nil
 }

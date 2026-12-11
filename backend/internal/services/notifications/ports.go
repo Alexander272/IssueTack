@@ -22,3 +22,18 @@ type Groups interface {
 type RealmSupervisors interface {
 	GetRealmSupervisors(ctx context.Context, realmID uuid.UUID) ([]uuid.UUID, error)
 }
+
+// RealmSupervisorChecker — проверка «начальник области» через Casbin (единый
+// источник: тот же предикат используют capabilities фронта и рассылка бота).
+// Списочный GetRealmSupervisors для проверок прав не годится: его SQL ищет
+// буквальные category/site:write и не видит wildcard-грант root (*:*).
+type RealmSupervisorChecker interface {
+	IsRealmSupervisor(ctx context.Context, userID uuid.UUID, realm string) (bool, error)
+}
+
+// PriorityReminderRescheduler — перепланирование джобов напоминаний по приоритету
+// после сохранения настроек из UI. Реализует планировщик; интерфейс объявлен здесь,
+// чтобы notifications не зависел от пакета scheduler (а тот зависит от notifications).
+type PriorityReminderRescheduler interface {
+	ReschedulePriorityReminder(ctx context.Context, rule *models.PriorityReminderRule) error
+}

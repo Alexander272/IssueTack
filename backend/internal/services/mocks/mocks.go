@@ -1135,12 +1135,44 @@ func (m *MockNotificationService) GetOverdueTicketIDs(ctx context.Context, now t
 	}
 	return args.Get(0).([]uuid.UUID), args.Error(1)
 }
-func (m *MockNotificationService) GetActiveByPriorityGlobal(ctx context.Context, priority models.Priority, before time.Duration) ([]uuid.UUID, error) {
-	args := m.Called(ctx, priority, before)
+func (m *MockNotificationService) GetActiveByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, before time.Duration) ([]uuid.UUID, error) {
+	args := m.Called(ctx, realmID, priority, before)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]uuid.UUID), args.Error(1)
+}
+func (m *MockNotificationService) NotifyPriorityReminder(ctx context.Context, ticket *models.Ticket, rule *models.PriorityReminderRule) error {
+	args := m.Called(ctx, ticket, rule)
+	return args.Error(0)
+}
+func (m *MockNotificationService) PriorityReminderRules(ctx context.Context, realmID uuid.UUID) ([]*models.PriorityReminderRule, error) {
+	args := m.Called(ctx, realmID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*models.PriorityReminderRule), args.Error(1)
+}
+func (m *MockNotificationService) ListPriorityReminderRules(ctx context.Context) ([]*models.PriorityReminderRule, error) {
+	args := m.Called(ctx)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*models.PriorityReminderRule), args.Error(1)
+}
+func (m *MockNotificationService) GetPriorityReminderSettings(ctx context.Context, actorID, realmID uuid.UUID) ([]*models.PriorityReminderSettingDTO, error) {
+	args := m.Called(ctx, actorID, realmID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*models.PriorityReminderSettingDTO), args.Error(1)
+}
+func (m *MockNotificationService) SavePriorityReminderSettings(ctx context.Context, actorID, realmID uuid.UUID, dto *models.SavePriorityReminderSettingsDTO) ([]*models.PriorityReminderSettingDTO, error) {
+	args := m.Called(ctx, actorID, realmID, dto)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*models.PriorityReminderSettingDTO), args.Error(1)
 }
 func (m *MockNotificationService) NotifyDeadlineSoon(ctx context.Context, ticket *models.Ticket) error {
 	args := m.Called(ctx, ticket)
@@ -1680,12 +1712,30 @@ func (m *MockNotificationsRepo) GetOverdueTicketIDs(ctx context.Context, now tim
 	}
 	return args.Get(0).([]uuid.UUID), args.Error(1)
 }
-func (m *MockNotificationsRepo) GetActiveByPriorityGlobal(ctx context.Context, priority models.Priority, before time.Duration) ([]uuid.UUID, error) {
-	args := m.Called(ctx, priority, before)
+func (m *MockNotificationsRepo) GetActiveByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, before time.Duration) ([]uuid.UUID, error) {
+	args := m.Called(ctx, realmID, priority, before)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]uuid.UUID), args.Error(1)
+}
+func (m *MockNotificationsRepo) GetPriorityReminders(ctx context.Context, realmID uuid.UUID) ([]*models.PriorityReminder, error) {
+	args := m.Called(ctx, realmID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*models.PriorityReminder), args.Error(1)
+}
+func (m *MockNotificationsRepo) UpsertPriorityReminder(ctx context.Context, tx repository.Tx, reminder *models.PriorityReminder) error {
+	args := m.Called(ctx, tx, reminder)
+	return args.Error(0)
+}
+func (m *MockNotificationsRepo) ListEffectivePriorityReminders(ctx context.Context, defaults models.PriorityReminderDefaults) ([]*models.PriorityReminderRule, error) {
+	args := m.Called(ctx, defaults)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*models.PriorityReminderRule), args.Error(1)
 }
 func (m *MockNotificationsRepo) CanSendReminder(ctx context.Context, ticketID uuid.UUID, event string, minInterval time.Duration) (bool, error) {
 	args := m.Called(ctx, ticketID, event, minInterval)

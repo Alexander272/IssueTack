@@ -50,14 +50,16 @@ type (
 		AutoCloseSchedule string `yaml:"auto_close_schedule" env:"TICKETS_AUTO_CLOSE_SCHEDULE" env-default:"@daily"`
 		// Расписание проверки просроченных задач ("@hourly", "@every 30m", "" — отключено)
 		NotifyOverdueSchedule string `yaml:"notify_overdue_schedule" env:"TICKETS_NOTIFY_OVERDUE_SCHEDULE" env-default:"@hourly"`
-		// Частота напоминаний по активным заявкам с приоритетом "высокий" (0 — отключено).
-		// Меняется только через конфиг: https://... (перезапуск приложения).
+		// Дефолт частоты напоминаний по активным заявкам с приоритетом "высокий"
+		// (0 — отключено). Действует для реалмов без сохранённых настроек в БД
+		// (priority_reminder_settings): начальник области меняет её из UI на лету.
 		NotifyHighPriorityInterval time.Duration `yaml:"notify_high_priority_interval" env:"TICKETS_NOTIFY_HIGH_PRIORITY_INTERVAL" env-default:"3h"`
-		// Частота напоминаний по активным заявкам с приоритетом "критичный" (0 — отключено)
+		// Дефолт частоты напоминаний по приоритету "критичный" (0 — отключено);
+		// аналогично — фолбэк для реалмов без сохранённых настроек.
 		NotifyUrgentPriorityInterval time.Duration `yaml:"notify_urgent_priority_interval" env:"TICKETS_NOTIFY_URGENT_PRIORITY_INTERVAL" env-default:"1h"`
-		// За сколько до срока начинать периодические напоминания по высокому/критичному
-		// приоритету (по умолчанию 72h). Заявки без срока напоминаются в обычном режиме,
-		// окно к ним не применяется.
+		// Дефолтное окно «за сколько до срока начинать» периодические напоминания
+		// по приоритету (72h; применяется только к заявкам с due_date, заявки без
+		// срока напоминаются всегда). Фолбэк для реалмов без сохранённых настроек.
 		NotifyPriorityReminderBefore time.Duration `yaml:"notify_priority_reminder_before" env:"TICKETS_NOTIFY_PRIORITY_REMINDER_BEFORE" env-default:"72h"`
 		// Расписание напоминаний исполнителям о приближении срока ("@hourly", "" — отключено)
 		DeadlineSoonSchedule string `yaml:"deadline_soon_schedule" env:"TICKETS_DEADLINE_SOON_SCHEDULE" env-default:"@hourly"`

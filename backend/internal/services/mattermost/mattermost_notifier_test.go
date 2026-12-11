@@ -115,9 +115,11 @@ func TestMattermostNotifier_SendsReminderDM_HeaderOnOwnLine(t *testing.T) {
 		name   string
 		ntype  models.NotificationType
 		header string
+		title  string
 	}{
-		{"high", models.NotificationTicketReminderHigh, "**Важная задача**"},
-		{"urgent", models.NotificationTicketReminderUrgent, "**Срочная задача!**"},
+		{"high", models.NotificationTicketReminderHigh, "**Важная задача**", "Важная задача"},
+		{"urgent", models.NotificationTicketReminderUrgent, "**Срочная задача!**", "Срочная задача!"},
+		{"custom title", models.NotificationTicketReminderHigh, "**Своё напоминание**", "Своё напоминание"},
 	}
 
 	for _, tc := range cases {
@@ -130,7 +132,7 @@ func TestMattermostNotifier_SendsReminderDM_HeaderOnOwnLine(t *testing.T) {
 			realmID := *ticket.RealmID
 			dto := &models.CreateNotificationDTO{
 				Type:  string(tc.ntype),
-				Title: "Задача",
+				Title: tc.title,
 				Body:  "Тестовая заявка",
 			}
 

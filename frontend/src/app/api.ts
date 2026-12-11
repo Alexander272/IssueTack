@@ -14,6 +14,7 @@ export const API = {
 		mattermostMessage: (id: string) => `/realms/${id}/mattermost/message`,
 		mattermostMessageStatus: (id: string, jobId: string) =>
 			`/realms/${id}/mattermost/message/${jobId}`,
+		priorityReminders: (id: string) => `/realms/${id}/notifications/priority-reminders`,
 	},
 
 	users: {

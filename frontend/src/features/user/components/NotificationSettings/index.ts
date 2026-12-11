@@ -1,5 +1,6 @@
 export { SubscriptionsTab } from './SubscriptionsTab'
 export { BroadcastTab } from './BroadcastTab'
+export { PriorityRemindersTab } from './PriorityRemindersTab'
 export { GeneralChannelsCard } from './GeneralChannelsCard'
 export { CategoriesCard } from './CategoriesCard'
 export { HowItWorksCard } from './HowItWorksCard'

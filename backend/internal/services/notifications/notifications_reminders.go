@@ -115,24 +115,56 @@ func reminderDedupInterval(interval time.Duration) time.Duration {
 // Дедупликация временная: не чаще выведенного из interval Dedup-интервала
 // (защита от повторных прогонов cron).
 func (s *NotificationService) NotifyReminderHigh(ctx context.Context, ticket *models.Ticket, interval time.Duration) error {
-	return s.notifyPriorityReminder(ctx, &models.NotificationReminderDTO{
-		Ticket:      ticket,
-		Event:       models.EventReminderHigh,
-		NotifType:   string(models.NotificationTicketReminderHigh),
-		Title:       "Важная задача",
-		MinInterval: reminderDedupInterval(interval),
+	return s.NotifyPriorityReminder(ctx, ticket, &models.PriorityReminderRule{
+		Priority: models.PriorityHigh,
+		Interval: interval,
+		Title:    models.PriorityReminderTitle(models.PriorityHigh),
 	})
 }
 
 // NotifyReminderUrgent — периодическое напоминание по активным тикетам с критичным приоритетом.
 func (s *NotificationService) NotifyReminderUrgent(ctx context.Context, ticket *models.Ticket, interval time.Duration) error {
+	return s.NotifyPriorityReminder(ctx, ticket, &models.PriorityReminderRule{
+		Priority: models.PriorityUrgent,
+		Interval: interval,
+		Title:    models.PriorityReminderTitle(models.PriorityUrgent),
+	})
+}
+
+// NotifyPriorityReminder — напоминание по эффективному правилу реалма: событие и
+// тип уведомления выводятся из приоритета, заголовок — из правила (пустой
+// заголовок — дефолт по приоритету). Интервал дедупа выводится из интервала правила.
+func (s *NotificationService) NotifyPriorityReminder(ctx context.Context, ticket *models.Ticket, rule *models.PriorityReminderRule) error {
+	if rule == nil {
+		return nil
+	}
+	event, notifType, ok := priorityReminderEvent(rule.Priority)
+	if !ok {
+		return fmt.Errorf("unsupported priority reminder priority: %s", rule.Priority)
+	}
+	title := rule.Title
+	if title == "" {
+		title = models.PriorityReminderTitle(rule.Priority)
+	}
 	return s.notifyPriorityReminder(ctx, &models.NotificationReminderDTO{
 		Ticket:      ticket,
-		Event:       models.EventReminderUrgent,
-		NotifType:   string(models.NotificationTicketReminderUrgent),
-		Title:       "Срочная задача!",
-		MinInterval: reminderDedupInterval(interval),
+		Event:       event,
+		NotifType:   notifType,
+		Title:       title,
+		MinInterval: reminderDedupInterval(rule.Interval),
 	})
+}
+
+// priorityReminderEvent возвращает пару (событие подписок, тип уведомления) приоритета.
+func priorityReminderEvent(priority models.Priority) (string, string, bool) {
+	switch priority {
+	case models.PriorityHigh:
+		return models.EventReminderHigh, string(models.NotificationTicketReminderHigh), true
+	case models.PriorityUrgent:
+		return models.EventReminderUrgent, string(models.NotificationTicketReminderUrgent), true
+	default:
+		return "", "", false
+	}
 }
 
 // notifyPriorityReminder — общая логика периодических напоминаний по приоритету.
@@ -229,9 +261,9 @@ func (s *NotificationService) GetOverdueTicketIDs(ctx context.Context, now time.
 	return s.repo.GetOverdueTicketIDs(ctx, now)
 }
 
-// GetActiveByPriorityGlobal возвращает ID активных непросроченных тикетов заданного
-// приоритета; before > 0 ограничивает по сроку только заявки с due_date, заявки без
-// срока попадают в выборку всегда.
-func (s *NotificationService) GetActiveByPriorityGlobal(ctx context.Context, priority models.Priority, before time.Duration) ([]uuid.UUID, error) {
-	return s.repo.GetActiveByPriorityGlobal(ctx, priority, before)
+// GetActiveByPriority возвращает ID активных непросроченных тикетов заданного
+// приоритета в реалме; before > 0 ограничивает по сроку только заявки с due_date,
+// заявки без срока попадают в выборку всегда.
+func (s *NotificationService) GetActiveByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, before time.Duration) ([]uuid.UUID, error) {
+	return s.repo.GetActiveByPriority(ctx, realmID, priority, before)
 }

@@ -21,9 +21,19 @@ type NotificationService struct {
 	repo             repository.Notifications
 	subscriptions    TicketSubscriptionOps
 	realmSupervisors RealmSupervisors
-	groups           Groups
-	txManager        txmanager.Manager
-	channels         []Notifier
+	// supervisorChecker — Casbin-проверка начальника области для настроек
+	// напоминаний (тот же предикат, что capabilities фронта и рассылка).
+	supervisorChecker RealmSupervisorChecker
+	groups            Groups
+	txManager         txmanager.Manager
+	channels          []Notifier
+	// reminderDefaults — дефолты напоминаний по приоритету из конфига для
+	// реалмов без сохранённых строк; nil — хардкод-фолбэк (3ч/1ч/72ч, тесты).
+	reminderDefaults *models.PriorityReminderDefaults
+	// rescheduler перепланирует джобы напоминаний после сохранения настроек
+	// из UI. Ставится поздним связыванием: планировщик зависит от этого
+	// сервиса, а не наоборот (SetPriorityReminderRescheduler).
+	rescheduler PriorityReminderRescheduler
 }
 
 // NewNotificationService создаёт NotificationService. Уведомления сохраняются в БД
@@ -31,12 +41,14 @@ type NotificationService struct {
 // Mattermost, в будущем push/email.
 func NewNotificationService(deps *NotificationDeps) *NotificationService {
 	return &NotificationService{
-		repo:             deps.Repo,
-		subscriptions:    deps.Subscriptions,
-		realmSupervisors: deps.RealmSupervisors,
-		groups:           deps.Groups,
-		txManager:        deps.TxManager,
-		channels:         deps.Channels,
+		repo:              deps.Repo,
+		subscriptions:     deps.Subscriptions,
+		realmSupervisors:  deps.RealmSupervisors,
+		supervisorChecker: deps.SupervisorChecker,
+		groups:            deps.Groups,
+		txManager:         deps.TxManager,
+		channels:          deps.Channels,
+		reminderDefaults:  deps.ReminderDefaults,
 	}
 }
 
@@ -45,9 +57,15 @@ type NotificationDeps struct {
 	Repo             repository.Notifications
 	Subscriptions    TicketSubscriptionOps
 	RealmSupervisors RealmSupervisors
-	Groups           Groups
-	TxManager        txmanager.Manager
-	Channels         []Notifier
+	// SupervisorChecker — Casbin-предикат начальника области для настроек
+	// напоминаний; nil — настройки недоступны никому (отказ).
+	SupervisorChecker RealmSupervisorChecker
+	Groups            Groups
+	TxManager         txmanager.Manager
+	Channels          []Notifier
+	// ReminderDefaults — дефолты напоминаний по приоритету из конфига
+	// (tickets.notify_*): действуют для реалмов без сохранённых строк.
+	ReminderDefaults *models.PriorityReminderDefaults
 }
 
 // Notifications — интерфейс уведомлений о событиях тикетов.
@@ -77,15 +95,30 @@ type Notifications interface {
 	NotifyOverdue(ctx context.Context, ticket *models.Ticket) error
 	// GetOverdueTicketIDs возвращает ID активных тикетов с просроченным сроком.
 	GetOverdueTicketIDs(ctx context.Context, now time.Time) ([]uuid.UUID, error)
-	// GetActiveByPriorityGlobal возвращает ID активных непросроченных тикетов заданного
-	// приоритета; before > 0 ограничивает по сроку только заявки с due_date, заявки без
-	// срока попадают в выборку всегда.
-	GetActiveByPriorityGlobal(ctx context.Context, priority models.Priority, before time.Duration) ([]uuid.UUID, error)
+	// GetActiveByPriority возвращает ID активных непросроченных тикетов заданного
+	// приоритета в реалме; before > 0 ограничивает по сроку только заявки с due_date,
+	// заявки без срока попадают в выборку всегда.
+	GetActiveByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, before time.Duration) ([]uuid.UUID, error)
 	// NotifyReminderHigh напоминает исполнителю о задаче с высоким приоритетом.
 	// interval — настроенная частота напоминаний; из неё выводится минимальный интервал дедупа.
 	NotifyReminderHigh(ctx context.Context, ticket *models.Ticket, interval time.Duration) error
 	// NotifyReminderUrgent напоминает исполнителю о задаче с критичным приоритетом.
 	NotifyReminderUrgent(ctx context.Context, ticket *models.Ticket, interval time.Duration) error
+	// NotifyPriorityReminder напоминает исполнителю по эффективному правилу реалма
+	// (приоритет, интервал дедупа и заголовок — из rule).
+	NotifyPriorityReminder(ctx context.Context, ticket *models.Ticket, rule *models.PriorityReminderRule) error
+	// PriorityReminderRules возвращает эффективные правила напоминаний реалма
+	// (сохранённые строки либо дефолты конфига) — для планировщика.
+	PriorityReminderRules(ctx context.Context, realmID uuid.UUID) ([]*models.PriorityReminderRule, error)
+	// ListPriorityReminderRules возвращает эффективные правила всех активных
+	// реалмов — для регистрации джобов при старте планировщика.
+	ListPriorityReminderRules(ctx context.Context) ([]*models.PriorityReminderRule, error)
+	// GetPriorityReminderSettings возвращает настройки напоминаний реалма для UI
+	// (эффективные значения). Только начальник области.
+	GetPriorityReminderSettings(ctx context.Context, actorID, realmID uuid.UUID) ([]*models.PriorityReminderSettingDTO, error)
+	// SavePriorityReminderSettings сохраняет настройки напоминаний реалма и
+	// перепланирует его джобы. Только начальник области.
+	SavePriorityReminderSettings(ctx context.Context, actorID, realmID uuid.UUID, dto *models.SavePriorityReminderSettingsDTO) ([]*models.PriorityReminderSettingDTO, error)
 	// NotifyDeadlineSoon оповещает исполнителя о приближении срока тикета (ticket.deadline_soon).
 	NotifyDeadlineSoon(ctx context.Context, ticket *models.Ticket) error
 	// GetUpcomingDeadlineTicketIDs возвращает ID активных тикетов с будущим сроком и исполнителем.

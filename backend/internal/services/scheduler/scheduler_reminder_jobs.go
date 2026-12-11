@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/pkg/error_bot"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 )
@@ -25,64 +24,6 @@ func (s *SchedulerService) favoriteCleanupJob(ctx context.Context) {
 	}
 	if n > 0 {
 		logger.Info(fmt.Sprintf("Cleaned up %d temporary favorites", n))
-	}
-}
-
-// priorityReminderWindow форматирует окно до срока для стартового лога.
-func priorityReminderWindow(before time.Duration) string {
-	if before <= 0 {
-		return "unlimited"
-	}
-	return before.String()
-}
-
-func (s *SchedulerService) notifyHighPriorityJob(ctx context.Context, interval, before time.Duration) {
-	if !s.workingHours.Allows(time.Now()) {
-		logger.Debug("high-priority-reminder skipped: outside working hours")
-		return
-	}
-	ids, err := s.notifications.GetActiveByPriorityGlobal(ctx, models.PriorityHigh, before)
-	if err != nil {
-		error_bot.BestEffort("failed to get high-priority tickets", err, nil)
-		return
-	}
-	for _, id := range ids {
-		ticket, err := s.tickets.GetSummary(ctx, id)
-		if err != nil {
-			error_bot.BestEffort("failed to load high-priority ticket", err, map[string]string{"ticket_id": id.String()})
-			continue
-		}
-		if err := s.notifications.NotifyReminderHigh(ctx, ticket, interval); err != nil {
-			error_bot.BestEffort("failed to notify reminder high", err, map[string]string{"ticket_id": id.String()})
-		}
-	}
-	if len(ids) > 0 {
-		logger.Info(fmt.Sprintf("Found %d high-priority tickets", len(ids)))
-	}
-}
-
-func (s *SchedulerService) notifyUrgentPriorityJob(ctx context.Context, interval, before time.Duration) {
-	if !s.workingHours.Allows(time.Now()) {
-		logger.Debug("urgent-priority-reminder skipped: outside working hours")
-		return
-	}
-	ids, err := s.notifications.GetActiveByPriorityGlobal(ctx, models.PriorityUrgent, before)
-	if err != nil {
-		error_bot.BestEffort("failed to get critical-priority tickets", err, nil)
-		return
-	}
-	for _, id := range ids {
-		ticket, err := s.tickets.GetSummary(ctx, id)
-		if err != nil {
-			error_bot.BestEffort("failed to load critical-priority ticket", err, map[string]string{"ticket_id": id.String()})
-			continue
-		}
-		if err := s.notifications.NotifyReminderUrgent(ctx, ticket, interval); err != nil {
-			error_bot.BestEffort("failed to notify reminder critical", err, map[string]string{"ticket_id": id.String()})
-		}
-	}
-	if len(ids) > 0 {
-		logger.Info(fmt.Sprintf("Found %d critical-priority tickets", len(ids)))
 	}
 }
 

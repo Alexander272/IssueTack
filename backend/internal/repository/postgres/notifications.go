@@ -44,10 +44,19 @@ type Notifications interface {
 	SaveSettings(ctx context.Context, tx Tx, userID uuid.UUID, settings json.RawMessage) error
 	// GetOverdueTicketIDs возвращает ID «активных» тикетов с просроченным сроком (due_date < now).
 	GetOverdueTicketIDs(ctx context.Context, now time.Time) ([]uuid.UUID, error)
-	// GetActiveByPriorityGlobal возвращает ID активных непросроченных тикетов заданного
-	// приоритета; before > 0 ограничивает по сроку только заявки с due_date, заявки без
-	// срока попадают в выборку всегда.
-	GetActiveByPriorityGlobal(ctx context.Context, priority models.Priority, before time.Duration) ([]uuid.UUID, error)
+	// GetActiveByPriority возвращает ID активных непросроченных тикетов заданного
+	// приоритета в реалме; before > 0 ограничивает по сроку только заявки с due_date,
+	// заявки без срока попадают в выборку всегда.
+	GetActiveByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, before time.Duration) ([]uuid.UUID, error)
+	// GetPriorityReminders возвращает сохранённые настройки напоминаний по приоритету
+	// реалма (без дефолтов конфига): пустой список — настройки не заданы.
+	GetPriorityReminders(ctx context.Context, realmID uuid.UUID) ([]*models.PriorityReminder, error)
+	// UpsertPriorityReminder сохраняет настройку одного приоритета реалма.
+	UpsertPriorityReminder(ctx context.Context, tx Tx, reminder *models.PriorityReminder) error
+	// ListEffectivePriorityReminders возвращает эффективные правила напоминаний всех
+	// активных реалмов: сохранённые строки либо дефолты конфига (минуты и заголовки
+	// передаются параметрами), по строке на пару (реалм, приоритет).
+	ListEffectivePriorityReminders(ctx context.Context, defaults models.PriorityReminderDefaults) ([]*models.PriorityReminderRule, error)
 	// GetUpcomingDeadlineTicketIDs возвращает ID «активных» тикетов с будущим сроком (due_date > now)
 	// и исполнителем — кандидатов на напоминание «скоро срок».
 	GetUpcomingDeadlineTicketIDs(ctx context.Context, now time.Time) ([]uuid.UUID, error)
@@ -281,18 +290,19 @@ func (r *notificationRepository) GetOverdueTicketIDs(ctx context.Context, now ti
 	return data, nil
 }
 
-func (r *notificationRepository) GetActiveByPriorityGlobal(ctx context.Context, priority models.Priority, before time.Duration) ([]uuid.UUID, error) {
-	args := []any{priority}
+func (r *notificationRepository) GetActiveByPriority(ctx context.Context, realmID uuid.UUID, priority models.Priority, before time.Duration) ([]uuid.UUID, error) {
+	args := []any{realmID, priority}
 	dueWindow := ""
 	if before > 0 {
 		args = append(args, before.Seconds())
-		dueWindow = " AND (t.due_date IS NULL OR t.due_date <= NOW() + make_interval(secs => $2))"
+		dueWindow = " AND (t.due_date IS NULL OR t.due_date <= NOW() + make_interval(secs => $3))"
 	}
 
 	query := fmt.Sprintf(`
 		SELECT t.id
 		FROM %s t
-		WHERE t.priority = $1
+		WHERE t.realm_id = $1
+			AND t.priority = $2
 			AND t.status IN ('open','in_progress','pending','on_hold')
 			AND (t.due_date IS NULL OR t.due_date >= NOW())%s
 		ORDER BY t.created_at`, Tables.Tickets, dueWindow)

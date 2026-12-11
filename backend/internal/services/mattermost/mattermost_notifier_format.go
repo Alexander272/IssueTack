@@ -56,6 +56,12 @@ func (n *mattermostNotifier) format(ctx context.Context, user *models.UserData, 
 		prefix = "Уведомление"
 	}
 
+	// Заголовок напоминания по приоритету настраивается на реалм (правило в БД):
+	// DTO уже несёт его в Title, поэтому он выигрывает у дефолтного префикса по типу.
+	if (notif.Type == string(models.NotificationTicketReminderHigh) || notif.Type == string(models.NotificationTicketReminderUrgent)) && strings.TrimSpace(notif.Title) != "" {
+		prefix = strings.TrimSpace(notif.Title)
+	}
+
 	title := notif.Body
 	if title == "" {
 		title = ticket.Title

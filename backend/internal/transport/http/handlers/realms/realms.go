@@ -10,6 +10,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mattermost"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
@@ -17,8 +18,9 @@ import (
 )
 
 type Handler struct {
-	service    authz.Realms
-	mattermost mattermost.Mattermost
+	service       authz.Realms
+	mattermost    mattermost.Mattermost
+	notifications notifications.Notifications
 	// maxSize — предел размера одного вложения произвольного сообщения от бота.
 	// Тело запроса ограничивается до разбора multipart (см. mattermost_broadcast.go).
 	maxSize int64
@@ -26,17 +28,19 @@ type Handler struct {
 
 // Deps — зависимости обработчиков областей.
 type Deps struct {
-	Service    authz.Realms
-	Mattermost mattermost.Mattermost
-	MaxSize    int64
-	Middleware *middleware.Middleware
+	Service       authz.Realms
+	Mattermost    mattermost.Mattermost
+	Notifications notifications.Notifications
+	MaxSize       int64
+	Middleware    *middleware.Middleware
 }
 
 func NewHandler(deps Deps) *Handler {
 	return &Handler{
-		service:    deps.Service,
-		mattermost: deps.Mattermost,
-		maxSize:    deps.MaxSize,
+		service:       deps.Service,
+		mattermost:    deps.Mattermost,
+		notifications: deps.Notifications,
+		maxSize:       deps.MaxSize,
 	}
 }
 
@@ -62,15 +66,17 @@ func Register(api *gin.RouterGroup, deps Deps) {
 		realms.DELETE("/:id", handlers.delete)
 	}
 
-	// Рассылка от бота живёт вне Casbin-группы областей: её делает начальник
-	// области, у которого realm:read/write может отсутствовать, а решение
-	// принимает сервис (isRealmSupervisor). Маршруты остаются под VerifyToken,
-	// как у checklists.
+	// Рассылка от бота и настройки напоминаний по приоритету живут вне
+	// Casbin-группы областей: их делает начальник области, у которого
+	// realm:read/write может отсутствовать, а решение принимает сервис
+	// (isRealmSupervisor). Маршруты остаются под VerifyToken, как у checklists.
 	broadcast := api.Group("/realms")
 	{
 		broadcast.GET("/:id/mattermost/recipients", handlers.getMattermostRecipients)
 		broadcast.POST("/:id/mattermost/message", handlers.sendMattermostMessage)
 		broadcast.GET("/:id/mattermost/message/:jobId", handlers.getMattermostMessage)
+		broadcast.GET("/:id/notifications/priority-reminders", handlers.getPriorityReminderSettings)
+		broadcast.PUT("/:id/notifications/priority-reminders", handlers.savePriorityReminderSettings)
 	}
 }
 

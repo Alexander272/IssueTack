@@ -1,6 +1,6 @@
 import { type FC, type ReactNode } from 'react'
 import { Box, Typography } from '@mui/material'
-import type { SvgIconProps } from '@mui/material'
+import type { SvgIconProps, SxProps, Theme } from '@mui/material'
 import type { ComponentType } from 'react'
 
 interface NotificationSectionCardProps {
@@ -10,6 +10,8 @@ interface NotificationSectionCardProps {
 	iconColor?: string
 	actions?: ReactNode
 	children: ReactNode
+	// Дополнительные стили корня поверх дефолтных (например, height/mb для сетки).
+	sx?: SxProps<Theme>
 }
 
 export const NotificationSectionCard: FC<NotificationSectionCardProps> = ({
@@ -19,9 +21,15 @@ export const NotificationSectionCard: FC<NotificationSectionCardProps> = ({
 	iconColor = '#3b82f6',
 	actions,
 	children,
+	sx,
 }) => {
 	return (
-		<Box sx={{ bgcolor: 'white', borderRadius: '12px', border: '1px solid #e5e7eb', overflow: 'hidden', mb: 3 }}>
+		<Box
+			sx={[
+				{ bgcolor: 'white', borderRadius: '12px', border: '1px solid #e5e7eb', overflow: 'hidden', mb: 3 },
+				...(Array.isArray(sx) ? sx : [sx]),
+			]}
+		>
 			<Box sx={{ px: 3, py: 2, borderBottom: '1px solid #e5e7eb', bgcolor: '#f9fafb' }}>
 				<Box
 					sx={{
