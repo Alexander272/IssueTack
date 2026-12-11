@@ -77,13 +77,16 @@ func (s *EquipmentImportService) importRow(
 
 	// Статус. «На складе»/«в эксплуатации» — не состояние, а следствие
 	// выдачи, поэтому вручную их не задать: статус выводится из держателя.
-	status, err := importStatus(columns.cell(row, importColStatus), holderUserID != nil || holderName != nil)
+	status, err := importStatus(columns.cell(row, importColStatus), holderUserID != nil || holderName != nil, siteID != nil)
 	if err != nil {
 		result.Error = err.Error()
 		return result
 	}
 	if status == models.EquipmentStatusInStock && (holderUserID != nil || holderName != nil) {
 		notes = append(notes, "указан получатель — единица числится в эксплуатации")
+	}
+	if status == models.EquipmentStatusInUse && holderUserID == nil && holderName == nil {
+		notes = append(notes, "статус «в эксплуатации» без получателя — единица числится установленной на площадке")
 	}
 
 	purchaseDate, err := columns.date(row, table, rowIndex, importColPurchase)

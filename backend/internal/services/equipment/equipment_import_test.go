@@ -275,16 +275,42 @@ func TestEquipmentImport_UnknownSiteFailsRow(t *testing.T) {
 	assert.Nil(t, refs.equipment.created)
 }
 
-// TestEquipmentImport_StatusInUseWithoutHolderFails — «в эксплуатации» без
-// получателя противоречит правилу «выданная единица имеет держателя».
-func TestEquipmentImport_StatusInUseWithoutHolderFails(t *testing.T) {
+// TestEquipmentImport_StatusInUseWithoutHolderWithSiteAccepted — «в
+// эксплуатации» без получателя, но с площадкой: единица числится
+// установленной на месте (in_use без держателя). У оборудования без
+// держателя (принтер в кабинете) получателя в файле нет по смыслу.
+func TestEquipmentImport_StatusInUseWithoutHolderWithSiteAccepted(t *testing.T) {
 	ctx := context.Background()
 	refs := newImportTestRefs(t)
 	svc := newImportTestService(t, refs.equipment, refs.users, refs.sites, refs.locations)
 
 	csv := strings.Join([]string{
 		"Наименование;Тип;Площадка;Статус",
-		"Ноутбук;Ноутбук;Офис на Мира 10;в эксплуатации",
+		"Принтер;Ноутбук;Офис на Мира 10;в эксплуатации",
+	}, "\n")
+
+	result, err := svc.Import(ctx, &models.EquipmentImportDTO{RealmID: refs.realmID, File: strings.NewReader(csv)})
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, result.Created)
+	require.Len(t, result.Rows, 1)
+	require.NotNil(t, refs.equipment.created)
+	assert.Equal(t, models.EquipmentStatusInUse, refs.equipment.created.Status)
+	assert.Nil(t, refs.equipment.created.HolderUserID)
+	assert.Nil(t, refs.equipment.created.HolderName)
+	assert.Contains(t, result.Rows[0].Note, "установленной на площадке")
+}
+
+// TestEquipmentImport_StatusInUseWithoutHolderAndSiteFails — «в эксплуатации»
+// без получателя и без площадки опереть не на что: отказ по строке.
+func TestEquipmentImport_StatusInUseWithoutHolderAndSiteFails(t *testing.T) {
+	ctx := context.Background()
+	refs := newImportTestRefs(t)
+	svc := newImportTestService(t, refs.equipment, refs.users, refs.sites, refs.locations)
+
+	csv := strings.Join([]string{
+		"Наименование;Тип;Статус",
+		"Принтер;Ноутбук;в эксплуатации",
 	}, "\n")
 
 	result, err := svc.Import(ctx, &models.EquipmentImportDTO{RealmID: refs.realmID, File: strings.NewReader(csv)})
@@ -292,7 +318,7 @@ func TestEquipmentImport_StatusInUseWithoutHolderFails(t *testing.T) {
 
 	assert.Equal(t, 1, result.Failed)
 	require.Len(t, result.Rows, 1)
-	assert.Contains(t, result.Rows[0].Error, "получатель не задан")
+	assert.Contains(t, result.Rows[0].Error, "ни получатель, ни площадка")
 	assert.Nil(t, refs.equipment.created)
 }
 

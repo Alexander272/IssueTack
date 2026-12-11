@@ -66,16 +66,18 @@ func importRowKey(columns *importColumns, row []string, refs *importRefs) string
 
 // importStatus переводит статус из файла в статус единицы.
 //
-// in_stock/in_use — выводимые из держателя, поэтому в файле их быть не
-// должно: «в эксплуатации» без получателя противоречит правилу «выданная
-// единица имеет держателя» — это отказ по строке.
-func importStatus(raw string, hasHolder bool) (models.EquipmentStatus, error) {
+// in_stock/in_use — выводимые из держателя/размещения, поэтому в файле их
+// быть не должно: «в эксплуатации» принимается при получателе (выдана
+// человеку) или при площадке (установлена на месте без держателя — у
+// такого оборудования держателя может не быть вовсе). Без обоих — отказ
+// по строке: ставить in_use не на что опереть.
+func importStatus(raw string, hasHolder, hasPlace bool) (models.EquipmentStatus, error) {
 	switch normalizeImportText(raw) {
 	case "", "на складе", "склад", "в наличии", "in_stock", "stock":
 		return models.EquipmentStatusInStock, nil
 	case "в эксплуатации", "выдан", "на руках", "in_use":
-		if !hasHolder {
-			return "", fmt.Errorf("указан статус «в эксплуатации», но получатель не задан")
+		if !hasHolder && !hasPlace {
+			return "", fmt.Errorf("указан статус «в эксплуатации», но не указан ни получатель, ни площадка")
 		}
 		return models.EquipmentStatusInUse, nil
 	case "ремонт", "в ремонте", "repair":
