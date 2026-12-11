@@ -22,7 +22,7 @@ import {
 	useSendMattermostMessageMutation,
 } from '@/features/realms/realmsApiSlice'
 import { clipboardFiles } from '@/utils/clipboardFiles'
-import { NotificationSectionCard } from './NotificationSectionCard'
+import { NotificationSectionCard } from '../shared/NotificationSectionCard'
 import { MarkdownField } from './MarkdownField'
 import { BroadcastReport } from './BroadcastReport'
 

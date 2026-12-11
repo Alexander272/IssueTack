@@ -5,7 +5,7 @@ import type { ComponentType } from 'react'
 
 interface NotificationSectionCardProps {
 	title: string
-	subtitle: string
+	subtitle?: string
 	icon: ComponentType<SvgIconProps>
 	iconColor?: string
 	actions?: ReactNode
@@ -48,9 +48,11 @@ export const NotificationSectionCard: FC<NotificationSectionCardProps> = ({
 							<Icon sx={{ fontSize: 20, color: iconColor }} />
 							{title}
 						</Typography>
-						<Typography variant='body2' sx={{ color: '#6b7280' }}>
-							{subtitle}
-						</Typography>
+						{subtitle && (
+							<Typography variant='body2' sx={{ color: '#6b7280' }}>
+								{subtitle}
+							</Typography>
+						)}
 					</Box>
 					{actions}
 				</Box>

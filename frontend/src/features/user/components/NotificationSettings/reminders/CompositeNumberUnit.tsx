@@ -1,8 +1,9 @@
 import { type FC } from 'react'
 import { Box, Divider, FormHelperText, InputBase, MenuItem, Select, Typography } from '@mui/material'
-import { Controller, useFormContext, type FieldPath } from 'react-hook-form'
+import { Controller, useFormContext, useWatch, type FieldPath } from 'react-hook-form'
 
 import type { PriorityRemindersFormValue, ReminderUnit } from './PriorityReminderCard'
+import { minutesBelowMinimum } from './escalationText'
 
 // Композитное поле «число + единица» в одной рамке (приём из PeriodSection
 // периодических задач оборудования): сегменты разделены Divider'ом, фокус
@@ -34,9 +35,17 @@ export const CompositeNumberUnit: FC<CompositeNumberUnitProps> = ({
 	errorMessage,
 }) => {
 	const { control } = useFormContext<PriorityRemindersFormValue>()
+	const watchedValue = useWatch({ control, name: valuePath })
+	const watchedUnit = useWatch({ control, name: unitPath })
+	const belowMinimum =
+		typeof watchedValue === 'number' &&
+		typeof watchedUnit === 'string' &&
+		minutesBelowMinimum(watchedValue, watchedUnit as ReminderUnit, min)
+	const showError = Boolean(errorMessage) || belowMinimum
+	const helperShown = errorMessage ?? (belowMinimum ? 'Минимум 5 минут' : helperText)
 
 	return (
-		<Box>
+		<Box sx={{ flexGrow: 1 }}>
 			{label && (
 				<Typography variant='body2' sx={{ fontWeight: 500, mb: 0.75 }}>
 					{label}
@@ -49,7 +58,7 @@ export const CompositeNumberUnit: FC<CompositeNumberUnitProps> = ({
 					height: 40,
 					borderRadius: 2,
 					border: '1px solid',
-					borderColor: errorMessage
+					borderColor: showError
 						? 'error.main'
 						: theme.palette.mode === 'light'
 							? 'rgba(0, 0, 0, 0.23)'
@@ -57,9 +66,9 @@ export const CompositeNumberUnit: FC<CompositeNumberUnitProps> = ({
 					bgcolor: 'background.paper',
 					transition: theme.transitions.create(['border-color', 'box-shadow']),
 					'&:hover': {
-						borderColor: errorMessage ? 'error.main' : 'text.primary',
+						borderColor: showError ? 'error.main' : 'text.primary',
 					},
-					'&:focus-within': errorMessage
+					'&:focus-within': showError
 						? {}
 						: {
 								borderColor: 'primary.main',
@@ -169,9 +178,9 @@ export const CompositeNumberUnit: FC<CompositeNumberUnitProps> = ({
 					/>
 				</Box>
 			</Box>
-			{(errorMessage || helperText) && (
-				<FormHelperText error={Boolean(errorMessage)} sx={{ ml: 0 }}>
-					{errorMessage ?? helperText}
+			{helperShown && (
+				<FormHelperText error={showError} sx={{ ml: 0 }}>
+					{helperShown}
 				</FormHelperText>
 			)}
 		</Box>

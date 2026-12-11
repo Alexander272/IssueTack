@@ -6,7 +6,7 @@ import { BellIcon, PlusIcon, RotateCcwIcon } from 'lucide-mui'
 import type { IDeadlineReminders } from '../../deadlineRemindersApiSlice'
 import { DEFAULT_REMINDERS, REMINDER_OPTIONS, sortReminders } from './reminderOptions'
 import { ReminderChip } from './ReminderChip'
-import { NotificationSectionCard } from '../NotificationSettings/NotificationSectionCard'
+import { NotificationSectionCard } from '../NotificationSettings/shared/NotificationSectionCard'
 
 type MenuState = { el: HTMLElement; index: number | null }
 

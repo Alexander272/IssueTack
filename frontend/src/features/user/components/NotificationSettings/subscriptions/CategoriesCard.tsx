@@ -17,13 +17,13 @@ import { useFormContext, useWatch } from 'react-hook-form'
 
 import type { IGroup } from '@/features/groups/types/group'
 import type { ICategory } from '@/features/categories/types/category'
-import type { ICategoryNotificationSetting, INotificationSettings } from '../../notificationsApiSlice'
+import type { ICategoryNotificationSetting, INotificationSettings } from '../../../notificationsApiSlice'
 import { CATEGORY_EVENTS, type CategoryEventKey } from './constants'
 import { useGetAllCategoriesQuery } from '@/features/categories/categoriesApiSlice'
 import { useGetAllGroupsQuery } from '@/features/groups/groupsApiSlice'
 import { BadgeCheckbox } from '@/components/BadgeCheckbox/BadgeCheckbox'
 import { BoxFallback } from '@/components/Fallback/BoxFallback'
-import { NotificationSectionCard } from './NotificationSectionCard'
+import { NotificationSectionCard } from '../shared/NotificationSectionCard'
 import { SelectButtons } from './SelectButtons'
 
 const EMPTY_SETTING = {

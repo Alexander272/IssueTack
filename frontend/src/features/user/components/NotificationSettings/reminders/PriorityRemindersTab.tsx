@@ -3,10 +3,7 @@ import { Box, Typography } from '@mui/material'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'react-toastify'
 
-import {
-	useGetReminderSettingsQuery,
-	useSaveReminderSettingsMutation,
-} from '@/features/realms/realmsApiSlice'
+import { useGetReminderSettingsQuery, useSaveReminderSettingsMutation } from '@/features/realms/realmsApiSlice'
 import type {
 	IPriorityReminderSetting,
 	IPriorityReminderSettingsDTO,
@@ -15,9 +12,14 @@ import type {
 	OverdueReminderPriority,
 } from '@/features/realms/types/priorityReminders'
 import { Fallback } from '@/components/Fallback/Fallback'
-import { SettingsActions } from '../SettingsActions'
-import { OverduePriorityRow } from './OverduePriorityRow'
-import { PriorityReminderCard, type PriorityRemindersFormValue, type ReminderFormValue, type ReminderUnit } from './PriorityReminderCard'
+import { SettingsActions } from '../../SettingsActions'
+import { OverduePriorityCard } from './OverduePriorityCard'
+import {
+	PriorityReminderCard,
+	type PriorityRemindersFormValue,
+	type ReminderFormValue,
+	type ReminderUnit,
+} from './PriorityReminderCard'
 
 // Вкладка «Напоминания»: периодические напоминания по приоритету для текущего
 // реалма — активные (high/urgent: интервал, окно, заголовок) и о просрочке
@@ -79,8 +81,7 @@ const toFormValue = (
 		overdueIntervalUnit: overdueUnit,
 		overdueTitle: overdue?.title ?? 'Напоминание о просроченной задаче',
 		overdueConfigured: overdue?.configured ?? false,
-		overdueEscalationAfterDays:
-			overdue?.escalationAfterDays ?? OVERDUE_ESCALATION_AFTER_DEFAULTS[priority],
+		overdueEscalationAfterDays: overdue?.escalationAfterDays ?? OVERDUE_ESCALATION_AFTER_DEFAULTS[priority],
 		overdueEscalationDays: overdue?.escalationDays ?? OVERDUE_ESCALATION_DEFAULT_DAYS,
 		overdueEscalationEnabled: (overdue?.escalationDays ?? OVERDUE_ESCALATION_DEFAULT_DAYS) > 0,
 	}
@@ -185,11 +186,7 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 		}
 		try {
 			const saved = await save({ realmId, dto }).unwrap()
-			reset(
-				saved.data
-					? buildFormValues(saved.data.reminders, saved.data.overdueReminders)
-					: values,
-			)
+			reset(saved.data ? buildFormValues(saved.data.reminders, saved.data.overdueReminders) : values)
 			toast.success('Настройки напоминаний сохранены')
 		} catch {
 			/* ошибки уже показаны в apiSlice */
@@ -206,9 +203,7 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 				<SettingsActions
 					dirty={formState.isDirty}
 					saving={saving}
-					onReset={() =>
-						reset(buildFormValues(data?.data?.reminders, data?.data?.overdueReminders))
-					}
+					onReset={() => reset(buildFormValues(data?.data?.reminders, data?.data?.overdueReminders))}
 				/>
 				<Typography variant='h6' sx={{ fontWeight: 600 }}>
 					До срока
@@ -220,8 +215,8 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 					sx={{
 						display: 'grid',
 						gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' },
-						gap: 3,
-						alignItems: 'stretch',
+						gap: 2,
+						alignItems: 'flex-start',
 					}}
 				>
 					{(reminders ?? []).map((reminder, index) =>
@@ -237,30 +232,16 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 				<Typography variant='body2' sx={{ color: '#646a73', mb: 2 }}>
 					Напоминаем после срока. При долгой просрочке можно подключить руководителя.
 				</Typography>
-				<Box sx={{ bgcolor: 'white', border: '1px solid #e5e6eb', borderRadius: '12px', overflow: 'hidden' }}>
-					<Box
-						sx={{
-							display: { xs: 'none', md: 'grid' },
-							gridTemplateColumns: '200px 1fr 190px',
-							gap: 2,
-							px: 2.5,
-							py: 1.25,
-							bgcolor: '#f9fafb',
-							borderBottom: '1px solid #e5e6eb',
-						}}
-					>
-						<Typography variant='caption' sx={{ fontWeight: 600 }}>
-							Приоритет
-						</Typography>
-						<Typography variant='caption' sx={{ fontWeight: 600 }}>
-							Повторять каждые
-						</Typography>
-						<Typography variant='caption' sx={{ fontWeight: 600 }}>
-							Руководителю
-						</Typography>
-					</Box>
+				<Box
+					sx={{
+						display: 'grid',
+						gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' },
+						gap: 2,
+						alignItems: 'flex-start',
+					}}
+				>
 					{(reminders ?? []).map((reminder, index) => (
-						<OverduePriorityRow key={reminder.priority} index={index} value={reminder} />
+						<OverduePriorityCard key={reminder.priority} index={index} value={reminder} />
 					))}
 				</Box>
 			</Box>

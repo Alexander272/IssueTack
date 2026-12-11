@@ -3,9 +3,9 @@ import { Box, Typography, useTheme } from '@mui/material'
 import { BellIcon, SettingsIcon } from 'lucide-mui'
 import { useFormContext, useWatch } from 'react-hook-form'
 import { Switch } from '@/components/Switch/Switch'
-import type { INotificationSettings } from '../../notificationsApiSlice'
+import type { INotificationSettings } from '../../../notificationsApiSlice'
 
-import { NotificationSectionCard } from './NotificationSectionCard'
+import { NotificationSectionCard } from '../shared/NotificationSectionCard'
 
 export const GeneralChannelsCard: FC = () => {
 	const { palette } = useTheme()

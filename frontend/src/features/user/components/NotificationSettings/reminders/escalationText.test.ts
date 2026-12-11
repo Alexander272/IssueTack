@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { escalationSummaryText, overdueTableSummary } from './escalationText'
+import { escalationSummaryText, minutesBelowMinimum, overdueCardSummary, overdueTableSummary } from './escalationText'
 
 describe('escalationSummaryText', () => {
 	it('выключенная эскалация отличается от порога 0', () => {
@@ -25,6 +25,36 @@ describe('escalationSummaryText', () => {
 		expect(text).toContain('первые 11 дней просрочки')
 		expect(text).toContain('На 12-й день')
 		expect(text).toContain('каждые 21 день')
+	})
+})
+
+describe('minutesBelowMinimum', () => {
+	it('минуты ниже серверного минимума — подсказка нужна', () => {
+		expect(minutesBelowMinimum(3, 'minutes', 5)).toBe(true)
+		expect(minutesBelowMinimum(5, 'minutes', 5)).toBe(false)
+	})
+
+	it('в часах и днях минимум не срабатывает от минутного порога', () => {
+		expect(minutesBelowMinimum(1, 'hours', 1)).toBe(false)
+		expect(minutesBelowMinimum(1, 'days', 1)).toBe(false)
+	})
+
+	it('поле окна (min=0) никогда не ниже минимума', () => {
+		expect(minutesBelowMinimum(0, 'minutes', 0)).toBe(false)
+		expect(minutesBelowMinimum(2, 'minutes', 0)).toBe(false)
+	})
+
+	it('пустое значение (NaN) не считается «ниже минимума»', () => {
+		expect(minutesBelowMinimum(Number.NaN, 'minutes', 5)).toBe(false)
+	})
+})
+
+describe('overdueCardSummary', () => {
+	it('только про исполнителя, без эскалации', () => {
+		expect(overdueCardSummary(1, 'hours')).toBe('Исполнитель получает напоминание каждый час.')
+		expect(overdueCardSummary(3, 'hours')).toBe('Исполнитель получает напоминание каждые 3 часа.')
+		expect(overdueCardSummary(30, 'minutes')).toBe('Исполнитель получает напоминание каждые 30 минут.')
+		expect(overdueCardSummary(1, 'days')).toBe('Исполнитель получает напоминание каждый день.')
 	})
 })
 

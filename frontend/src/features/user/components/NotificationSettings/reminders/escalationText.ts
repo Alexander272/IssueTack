@@ -2,6 +2,13 @@ import { pluralize } from '@/utils/plural'
 
 type ReminderUnitLike = 'minutes' | 'hours' | 'days'
 
+const UNIT_MINUTES: Record<ReminderUnitLike, number> = { minutes: 1, hours: 60, days: 1440 }
+
+// minutesBelowMinimum — значение композита в минутах меньше серверного минимума повторов (5):
+// подсказка об этом показывается только в этом состоянии, в норме поле без помощника.
+export const minutesBelowMinimum = (value: number, unit: ReminderUnitLike, minDisplay: number): boolean =>
+	minDisplay > 0 && Number.isFinite(value) && value * UNIT_MINUTES[unit] < 5
+
 const ACCUSATIVE_FORMS: Record<ReminderUnitLike, [string, string, string]> = {
 	minutes: ['минуту', 'минуты', 'минут'],
 	hours: ['час', 'часа', 'часов'],
@@ -29,6 +36,12 @@ export const overdueTableSummary = (
 	}
 	return `${executor} Если заявка просрочена ${afterDays} ${pluralize(afterDays, ['день', 'дня', 'дней'])}, руководитель начнёт получать напоминания ${everyPhrase(everyDays, 'days')}.`
 }
+
+// overdueCardSummary — сводка у интервала карточки просрочки: только про
+// исполнителя («Исполнитель получает напоминание каждый час»). Про руководителя
+// не повторяем — это ниже в блоке эскалации; плашка от свитча не меняет высоту.
+export const overdueCardSummary = (intervalValue: number, intervalUnit: ReminderUnitLike): string =>
+	`Исполнитель получает напоминание ${everyPhrase(intervalValue, intervalUnit)}.`
 
 // escalationSummaryText — живое пояснение эскалации менеджеру простыми словами.
 // enabled=false (периодичность выключена свитчем) и порог 0 различаются:

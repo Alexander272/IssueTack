@@ -7,7 +7,7 @@ import type { OverdueReminderPriority } from '@/features/realms/types/priorityRe
 import { Switch } from '@/components/Switch/Switch'
 import { CompositeNumberUnit } from './CompositeNumberUnit'
 import { ReminderTitleField } from './ReminderTitleField'
-import { NotificationSectionCard } from './NotificationSectionCard'
+import { NotificationSectionCard } from '../shared/NotificationSectionCard'
 
 // Карточка одного приоритета на вкладке «Напоминания»: переключатель в шапке,
 // при выключении тело карточки затемняется и теряет фокус (значения формы
@@ -44,25 +44,25 @@ const PRIORITY_META: Record<
 > = {
 	low: {
 		title: 'Низкий приоритет',
-		subtitle: 'Периодическое напоминание о просроченных заявках с низким приоритетом',
+		subtitle: '',
 		Icon: ClockIcon,
 		color: '#6b7280',
 	},
 	medium: {
 		title: 'Средний приоритет',
-		subtitle: 'Периодическое напоминание о просроченных заявках со средним приоритетом',
+		subtitle: '',
 		Icon: TimerIcon,
 		color: '#f59e0b',
 	},
 	high: {
 		title: 'Высокий приоритет',
-		subtitle: 'Периодическое напоминание исполнителю по активным заявкам с высоким приоритетом',
+		subtitle: '',
 		Icon: AlarmClockIcon,
 		color: '#f97316',
 	},
 	urgent: {
 		title: 'Критичный приоритет',
-		subtitle: 'Периодическое напоминание исполнителю по активным заявкам с критичным приоритетом',
+		subtitle: '',
 		Icon: FlameIcon,
 		color: '#dc2626',
 	},
@@ -161,7 +161,9 @@ export const PriorityReminderCard: FC<PriorityReminderCardProps> = ({ index, val
 						<Controller
 							control={control}
 							name={`reminders.${index}.enabled`}
-							render={({ field }) => <Switch checked={field.value} onChange={(_, v) => field.onChange(v)} />}
+							render={({ field }) => (
+								<Switch checked={field.value} onChange={(_, v) => field.onChange(v)} />
+							)}
 						/>
 					</Box>
 				) : undefined
@@ -212,8 +214,7 @@ export const PriorityReminderCard: FC<PriorityReminderCardProps> = ({ index, val
 								unitPath={`reminders.${index}.intervalUnit`}
 								min={value.intervalUnit === 'minutes' ? 5 : 1}
 								minMessage={value.intervalUnit === 'minutes' ? 'Минимум 5 минут' : 'Минимум 1'}
-								helperText='Не чаще чем раз в 5 минут'
-								errorMessage={errors?.intervalValue?.message}
+										errorMessage={errors?.intervalValue?.message}
 							/>
 							<CompositeNumberUnit
 								label='Начинать за'
@@ -240,7 +241,12 @@ export const PriorityReminderCard: FC<PriorityReminderCardProps> = ({ index, val
 						>
 							<BellIcon sx={{ fontSize: 16, color: '#3b82f6', flexShrink: 0 }} />
 							<Typography variant='body2'>
-								{summaryText(value.intervalValue, value.intervalUnit, value.beforeValue, value.beforeUnit)}
+								{summaryText(
+									value.intervalValue,
+									value.intervalUnit,
+									value.beforeValue,
+									value.beforeUnit,
+								)}
 							</Typography>
 						</Box>
 
@@ -255,7 +261,6 @@ export const PriorityReminderCard: FC<PriorityReminderCardProps> = ({ index, val
 						Активные напоминания доступны только для высокого и критичного приоритетов
 					</Typography>
 				)}
-
 			</Box>
 		</NotificationSectionCard>
 	)

@@ -7,9 +7,9 @@ import {
 	useGetNotificationSettingsQuery,
 	useSaveNotificationSettingsMutation,
 	type INotificationSettings,
-} from '../../notificationsApiSlice'
+} from '../../../notificationsApiSlice'
 import { Fallback } from '@/components/Fallback/Fallback'
-import { SettingsActions } from '../SettingsActions'
+import { SettingsActions } from '../../SettingsActions'
 import { CategoriesCard } from './CategoriesCard'
 import { GeneralChannelsCard } from './GeneralChannelsCard'
 import { HowItWorksCard } from './HowItWorksCard'

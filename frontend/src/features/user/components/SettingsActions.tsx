@@ -11,7 +11,7 @@ interface SettingsActionsProps {
 // Общие кнопки «Сохранить изменения»/«Отменить» для вкладок настроек уведомлений.
 export const SettingsActions: FC<SettingsActionsProps> = ({ dirty, saving, onReset }) => {
 	return (
-		<Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mb: 3, flexWrap: 'wrap' }}>
+		<Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mb: -4, flexWrap: 'wrap' }}>
 			<Button
 				type='submit'
 				variant='outlined'
