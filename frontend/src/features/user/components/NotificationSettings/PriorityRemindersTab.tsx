@@ -1,5 +1,5 @@
 import { type FC, useEffect } from 'react'
-import { Box } from '@mui/material'
+import { Box, Typography } from '@mui/material'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'react-toastify'
 
@@ -16,6 +16,7 @@ import type {
 } from '@/features/realms/types/priorityReminders'
 import { Fallback } from '@/components/Fallback/Fallback'
 import { SettingsActions } from '../SettingsActions'
+import { OverduePriorityRow } from './OverduePriorityRow'
 import { PriorityReminderCard, type PriorityRemindersFormValue, type ReminderFormValue, type ReminderUnit } from './PriorityReminderCard'
 
 // Вкладка «Напоминания»: периодические напоминания по приоритету для текущего
@@ -209,6 +210,12 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 						reset(buildFormValues(data?.data?.reminders, data?.data?.overdueReminders))
 					}
 				/>
+				<Typography variant='h6' sx={{ fontWeight: 600 }}>
+					До срока
+				</Typography>
+				<Typography variant='body2' sx={{ color: '#646a73', mb: 2 }}>
+					Напоминаем исполнителю по активным заявкам, пока срок ещё не наступил.
+				</Typography>
 				<Box
 					sx={{
 						display: 'grid',
@@ -217,8 +224,43 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 						alignItems: 'stretch',
 					}}
 				>
+					{(reminders ?? []).map((reminder, index) =>
+						reminder.priority === 'high' || reminder.priority === 'urgent' ? (
+							<PriorityReminderCard key={reminder.priority} index={index} value={reminder} />
+						) : null,
+					)}
+				</Box>
+
+				<Typography variant='h6' sx={{ fontWeight: 600, mt: 4 }}>
+					Просроченные заявки
+				</Typography>
+				<Typography variant='body2' sx={{ color: '#646a73', mb: 2 }}>
+					Напоминаем после срока. При долгой просрочке можно подключить руководителя.
+				</Typography>
+				<Box sx={{ bgcolor: 'white', border: '1px solid #e5e6eb', borderRadius: '12px', overflow: 'hidden' }}>
+					<Box
+						sx={{
+							display: { xs: 'none', md: 'grid' },
+							gridTemplateColumns: '200px 1fr 190px',
+							gap: 2,
+							px: 2.5,
+							py: 1.25,
+							bgcolor: '#f9fafb',
+							borderBottom: '1px solid #e5e6eb',
+						}}
+					>
+						<Typography variant='caption' sx={{ fontWeight: 600 }}>
+							Приоритет
+						</Typography>
+						<Typography variant='caption' sx={{ fontWeight: 600 }}>
+							Повторять каждые
+						</Typography>
+						<Typography variant='caption' sx={{ fontWeight: 600 }}>
+							Руководителю
+						</Typography>
+					</Box>
 					{(reminders ?? []).map((reminder, index) => (
-						<PriorityReminderCard key={reminder.priority} index={index} value={reminder} />
+						<OverduePriorityRow key={reminder.priority} index={index} value={reminder} />
 					))}
 				</Box>
 			</Box>

@@ -1,12 +1,11 @@
 import { type FC } from 'react'
-import { Box, Divider, Typography } from '@mui/material'
+import { Box, Typography } from '@mui/material'
 import { AlarmClockIcon, BellIcon, ClockIcon, FlameIcon, InfoIcon, TimerIcon } from 'lucide-mui'
 import { Controller, useFormContext } from 'react-hook-form'
 
 import type { OverdueReminderPriority } from '@/features/realms/types/priorityReminders'
 import { Switch } from '@/components/Switch/Switch'
 import { CompositeNumberUnit } from './CompositeNumberUnit'
-import { OverdueReminderSection } from './OverdueReminderSection'
 import { ReminderTitleField } from './ReminderTitleField'
 import { NotificationSectionCard } from './NotificationSectionCard'
 
@@ -257,9 +256,6 @@ export const PriorityReminderCard: FC<PriorityReminderCardProps> = ({ index, val
 					</Typography>
 				)}
 
-				<Divider />
-
-				<OverdueReminderSection index={index} value={value} />
 			</Box>
 		</NotificationSectionCard>
 	)

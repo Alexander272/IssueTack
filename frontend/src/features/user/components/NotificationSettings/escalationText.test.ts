@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { escalationSummaryText } from './escalationText'
+import { escalationSummaryText, overdueTableSummary } from './escalationText'
 
 describe('escalationSummaryText', () => {
 	it('выключенная эскалация отличается от порога 0', () => {
@@ -25,5 +25,19 @@ describe('escalationSummaryText', () => {
 		expect(text).toContain('первые 11 дней просрочки')
 		expect(text).toContain('На 12-й день')
 		expect(text).toContain('каждые 21 день')
+	})
+})
+
+describe('overdueTableSummary', () => {
+	it('исполнитель и эскалация одной фразой', () => {
+		const text = overdueTableSummary(3, 'hours', 7, 2)
+		expect(text).toContain('Исполнитель получает напоминание каждые 3 часа.')
+		expect(text).toContain('Если заявка просрочена 7 дней, руководитель начнёт получать напоминания каждые 2 дня.')
+	})
+
+	it('порог 0 — руководитель сразу после наступления просрочки', () => {
+		const text = overdueTableSummary(1, 'hours', 0, 1)
+		expect(text).toContain('Исполнитель получает напоминание каждый час.')
+		expect(text).toContain('каждый день сразу после наступления просрочки')
 	})
 })

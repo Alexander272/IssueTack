@@ -15,7 +15,7 @@ const UNIT_OPTIONS: { value: ReminderUnit; label: string }[] = [
 ]
 
 interface CompositeNumberUnitProps {
-	label: string
+	label?: string
 	valuePath: FieldPath<PriorityRemindersFormValue>
 	unitPath: FieldPath<PriorityRemindersFormValue>
 	min: number
@@ -37,9 +37,11 @@ export const CompositeNumberUnit: FC<CompositeNumberUnitProps> = ({
 
 	return (
 		<Box>
-			<Typography variant='body2' sx={{ fontWeight: 500, mb: 0.75 }}>
-				{label}
-			</Typography>
+			{label && (
+				<Typography variant='body2' sx={{ fontWeight: 500, mb: 0.75 }}>
+					{label}
+				</Typography>
+			)}
 			<Box
 				sx={theme => ({
 					display: 'flex',

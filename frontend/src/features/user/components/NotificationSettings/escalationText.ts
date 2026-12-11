@@ -1,5 +1,35 @@
 import { pluralize } from '@/utils/plural'
 
+type ReminderUnitLike = 'minutes' | 'hours' | 'days'
+
+const ACCUSATIVE_FORMS: Record<ReminderUnitLike, [string, string, string]> = {
+	minutes: ['минуту', 'минуты', 'минут'],
+	hours: ['час', 'часа', 'часов'],
+	days: ['день', 'дня', 'дней'],
+}
+
+// everyPhrase: «каждые 3 часа» / «каждый час» / «каждую минуту».
+export const everyPhrase = (value: number, unit: ReminderUnitLike): string => {
+	if (value === 1) {
+		return unit === 'minutes' ? 'каждую минуту' : unit === 'hours' ? 'каждый час' : 'каждый день'
+	}
+	return `каждые ${value} ${pluralize(value, ACCUSATIVE_FORMS[unit])}`
+}
+
+// overdueTableSummary — строка-подсказка развёрнутой эскалации в таблице просрочки.
+export const overdueTableSummary = (
+	intervalValue: number,
+	intervalUnit: ReminderUnitLike,
+	afterDays: number,
+	everyDays: number,
+): string => {
+	const executor = `Исполнитель получает напоминание ${everyPhrase(intervalValue, intervalUnit)}.`
+	if (afterDays <= 0) {
+		return `${executor} Руководитель начнёт получать напоминания ${everyPhrase(everyDays, 'days')} сразу после наступления просрочки.`
+	}
+	return `${executor} Если заявка просрочена ${afterDays} ${pluralize(afterDays, ['день', 'дня', 'дней'])}, руководитель начнёт получать напоминания ${everyPhrase(everyDays, 'days')}.`
+}
+
 // escalationSummaryText — живое пояснение эскалации менеджеру простыми словами.
 // enabled=false (периодичность выключена свитчем) и порог 0 различаются:
 // «выключено» — менеджер не получает ничего, порог 0 — эскалация с 1-го дня.
