@@ -1816,9 +1816,20 @@ func (m *MockNotificationsRepo) HasNotification(ctx context.Context, userID, tic
 	args := m.Called(ctx, userID, ticketID, notifType)
 	return args.Bool(0), args.Error(1)
 }
-func (m *MockNotificationsRepo) HasNotificationForTicket(ctx context.Context, ticketID uuid.UUID, notifType string) (bool, error) {
+func (m *MockNotificationsRepo) LatestNotificationAt(ctx context.Context, ticketID uuid.UUID, notifType string) (*time.Time, error) {
 	args := m.Called(ctx, ticketID, notifType)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*time.Time), args.Error(1)
+}
+func (m *MockNotificationsRepo) HasFutureDueDateChange(ctx context.Context, ticketID uuid.UUID, after time.Time) (bool, error) {
+	args := m.Called(ctx, ticketID, after)
 	return args.Bool(0), args.Error(1)
+}
+func (m *MockNotificationsRepo) ReleaseReminderSlot(ctx context.Context, ticketID uuid.UUID, event string) error {
+	args := m.Called(ctx, ticketID, event)
+	return args.Error(0)
 }
 func (m *MockNotificationsRepo) HasDeadlineReminder(ctx context.Context, userID, ticketID uuid.UUID, remindBeforeMinutes int) (bool, error) {
 	args := m.Called(ctx, userID, ticketID, remindBeforeMinutes)

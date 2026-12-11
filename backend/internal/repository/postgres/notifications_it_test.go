@@ -237,11 +237,12 @@ func TestNotificationRepository_OverdueReminders_IT(t *testing.T) {
 	assert.Equal(t, models.OverdueReminderDefaultTitle, byPriority[models.PriorityUrgent].Title)
 	assert.True(t, byPriority[models.PriorityMedium].Enabled)
 	assert.Equal(t, 7, byPriority[models.PriorityUrgent].EscalationAfterDays, "дефолт лестницы для urgent")
-	assert.Equal(t, 2, byPriority[models.PriorityUrgent].EscalationDays)
+	assert.Equal(t, 0, byPriority[models.PriorityUrgent].EscalationDays, "эскалация по умолчанию выключена")
 	assert.Equal(t, 5, byPriority[models.PriorityLow].EscalationAfterDays, "low — сохранённая строка")
 
 	// Выборка просроченных: фикстура создаёт заявку high без срока — двигаем срок в прошлое.
-	_, err = pool.Exec(ctx, `UPDATE tickets SET due_date = NOW() - INTERVAL '1 hour' WHERE id = $1`, ticketID)
+	due := time.Now().Add(-time.Hour)
+	_, err = pool.Exec(ctx, `UPDATE tickets SET due_date = $2 WHERE id = $1`, ticketID, due)
 	require.NoError(t, err)
 
 	ids, err := repo.GetOverdueTicketIDsByPriority(ctx, realmID, models.PriorityHigh, time.Now())
@@ -256,18 +257,48 @@ func TestNotificationRepository_OverdueReminders_IT(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, ids, "чужой реалм заявок не видит")
 
-	// Фаза просрочки по журналу: уведомлений по тикету ещё нет, после вставки — есть.
-	notified, err := repo.HasNotificationForTicket(ctx, ticketID, string(models.NotificationTicketOverdue))
+	// Фаза по журналу: уведомлений ещё нет, после вставки Latest — момент уведомления.
+	latest, err := repo.LatestNotificationAt(ctx, ticketID, string(models.NotificationTicketOverdue))
 	require.NoError(t, err)
-	assert.False(t, notified)
+	assert.Nil(t, latest)
 	_, err = pool.Exec(ctx, `
 		INSERT INTO notifications (id, user_id, type, title, body, data)
 		VALUES ($1, $2, 'ticket.overdue', 'Задача просрочена', 'Тестовая заявка', $3::jsonb)`,
 		uuid.New(), userID, fmt.Sprintf(`{"ticket_id":%q}`, ticketID.String()))
 	require.NoError(t, err)
-	notified, err = repo.HasNotificationForTicket(ctx, ticketID, string(models.NotificationTicketOverdue))
+	latest, err = repo.LatestNotificationAt(ctx, ticketID, string(models.NotificationTicketOverdue))
 	require.NoError(t, err)
-	assert.True(t, notified)
+	require.NotNil(t, latest)
+	assert.False(t, latest.Before(due), "уведомление после текущего срока — текущий цикл")
+
+	// Граница: уведомление ровно в момент due_date засчитывается текущему циклу
+	// (сервис считает фазу повторной при latest >= due).
+	_, err = pool.Exec(ctx, `UPDATE notifications SET created_at = $2 WHERE data->>'ticket_id' = $1`, ticketID.String(), due)
+	require.NoError(t, err)
+	latest, err = repo.LatestNotificationAt(ctx, ticketID, string(models.NotificationTicketOverdue))
+	require.NoError(t, err)
+	require.NotNil(t, latest)
+	assert.True(t, latest.Equal(due.Truncate(time.Microsecond)), "created_at == due_date: %v != %v", *latest, due)
+
+	// Прошлый цикл: журнал до срока; смена срока в будущее после уведомления
+	// видна журналу активности и означает новый цикл.
+	_, err = pool.Exec(ctx, `UPDATE notifications SET created_at = $2 WHERE data->>'ticket_id' = $1`, ticketID.String(), due.Add(-time.Hour))
+	require.NoError(t, err)
+	reset, err := repo.HasFutureDueDateChange(ctx, ticketID, due.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.False(t, reset, "смен срока в будущем ещё не было")
+	_, err = pool.Exec(ctx, `
+		INSERT INTO activity_logs (id, action, changed_by, changed_by_name, entity_type, entity_id, entity, realm_id, new_value, created_at)
+		VALUES ($1, 'due_date_changed', $2, 'test', 'ticket', $3, 'Тестовая заявка', $4, $5::jsonb, $6)`,
+		uuid.New(), userID, ticketID, realmID,
+		fmt.Sprintf(`{"due_date_changed":%q}`, due.Add(7*24*time.Hour).Format(time.RFC3339)), due.Add(-30*time.Minute))
+	require.NoError(t, err)
+	reset, err = repo.HasFutureDueDateChange(ctx, ticketID, due.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.True(t, reset, "срок двигали в будущее после уведомления — новый цикл")
+	reset, err = repo.HasFutureDueDateChange(ctx, ticketID, due)
+	require.NoError(t, err)
+	assert.False(t, reset, "смена срока была раньше границы after — не засчитывается")
 }
 
 // itTicket создаёт тестовую заявку для уведомлений.

@@ -72,10 +72,17 @@ type Notifications interface {
 	// HasNotification возвращает true, если у пользователя уже есть уведомление заданного типа
 	// по конкретному тикету (по полю data.ticket_id) — используется для дедупликации просрочки.
 	HasNotification(ctx context.Context, userID, ticketID uuid.UUID, notifType string) (bool, error)
-	// HasNotificationForTicket возвращает true, если по тикету уже отправлялось
-	// уведомление заданного типа хоть одному пользователю — фаза «уже просрочен
-	// и оповещён» у периодических напоминаний о просрочке.
-	HasNotificationForTicket(ctx context.Context, ticketID uuid.UUID, notifType string) (bool, error)
+	// LatestNotificationAt возвращает момент последнего уведомления заданного типа
+	// по тикету (MAX created_at по журналу), nil — уведомлений ещё не было.
+	// Фаза просрочки выводится из него и текущего срока тикета в сервисе.
+	LatestNotificationAt(ctx context.Context, ticketID uuid.UUID, notifType string) (*time.Time, error)
+	// HasFutureDueDateChange возвращает true, если после момента after срок тикета
+	// меняли на будущее значение (new_value > момента изменения): тикет успел
+	// перестать быть просроченным — цикл просрочки начался заново.
+	HasFutureDueDateChange(ctx context.Context, ticketID uuid.UUID, after time.Time) (bool, error)
+	// ReleaseReminderSlot удаляет строку дедупа (ticket_id, event) — откат слота,
+	// занятого до проверки opt-in, когда отправка не состоится.
+	ReleaseReminderSlot(ctx context.Context, ticketID uuid.UUID, event string) error
 	// HasDeadlineReminder возвращает true, если исполнителю уже создано напоминание «скоро срок»
 	// по тикету на порог remindBeforeMinutes (дедупликация по data.remind_before).
 	HasDeadlineReminder(ctx context.Context, userID, ticketID uuid.UUID, remindBeforeMinutes int) (bool, error)
@@ -394,20 +401,49 @@ func (r *notificationRepository) GetUpcomingDeadlineTicketIDs(ctx context.Contex
 	return data, nil
 }
 
-// HasNotificationForTicket возвращает true, если по тикету уже есть уведомление
-// заданного типа (по полю data.ticket_id) — хоть у одного пользователя.
-func (r *notificationRepository) HasNotificationForTicket(ctx context.Context, ticketID uuid.UUID, notifType string) (bool, error) {
+// LatestNotificationAt возвращает MAX(created_at) уведомлений заданного типа
+// по тикету (по полю data.ticket_id); нет строк — nil-результат (не ошибка).
+func (r *notificationRepository) LatestNotificationAt(ctx context.Context, ticketID uuid.UUID, notifType string) (*time.Time, error) {
 	query := fmt.Sprintf(`
+		SELECT MAX(created_at) FROM %s
+		WHERE type = $1 AND data->>'ticket_id' = $2`, Tables.Notifications)
+
+	var latest *time.Time
+	if err := r.db.QueryRow(ctx, query, notifType, ticketID.String()).Scan(&latest); err != nil {
+		return nil, MapError(fmt.Errorf("failed to get latest ticket notification: %w", err))
+	}
+	return latest, nil
+}
+
+// HasFutureDueDateChange ищет в журнале активности смену срока тикета не раньше
+// after, где новое значение было будущим на момент изменения (new_value > created_at):
+// тикет с этого момента переставал быть просроченным до нового срока.
+func (r *notificationRepository) HasFutureDueDateChange(ctx context.Context, ticketID uuid.UUID, after time.Time) (bool, error) {
+	query := `
 		SELECT EXISTS(
-			SELECT 1 FROM %s
-			WHERE type = $1 AND data->>'ticket_id' = $2
-		)`, Tables.Notifications)
+			SELECT 1 FROM activity_logs
+			WHERE entity_type = 'ticket'
+				AND entity_id = $1
+				AND action = 'due_date_changed'
+				AND created_at >= $2
+				AND new_value->>'due_date_changed' ~ '^\d{4}-\d{2}-\d{2}T'
+				AND (new_value->>'due_date_changed')::timestamptz > created_at
+		)`
 
 	var exists bool
-	if err := r.db.QueryRow(ctx, query, notifType, ticketID.String()).Scan(&exists); err != nil {
-		return false, MapError(fmt.Errorf("failed to check ticket notification: %w", err))
+	if err := r.db.QueryRow(ctx, query, ticketID, after).Scan(&exists); err != nil {
+		return false, MapError(fmt.Errorf("failed to check due date changes: %w", err))
 	}
 	return exists, nil
+}
+
+// ReleaseReminderSlot удаляет строку дедупа (ticket_id, event).
+func (r *notificationRepository) ReleaseReminderSlot(ctx context.Context, ticketID uuid.UUID, event string) error {
+	query := fmt.Sprintf(`DELETE FROM %s WHERE ticket_id = $1 AND event = $2`, Tables.ReminderLastSent)
+	if _, err := r.db.Exec(ctx, query, ticketID, event); err != nil {
+		return MapError(fmt.Errorf("failed to release reminder slot: %w", err))
+	}
+	return nil
 }
 
 // HasDeadlineReminder возвращает true, если исполнителю уже создано напоминание «скоро срок»

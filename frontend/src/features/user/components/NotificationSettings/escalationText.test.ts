@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+
+import { escalationSummaryText } from './escalationText'
+
+describe('escalationSummaryText', () => {
+	it('выключенная эскалация отличается от порога 0', () => {
+		expect(escalationSummaryText(false, 7, 2)).toContain('не получает уведомлений')
+		expect(escalationSummaryText(true, 0, 2)).toContain('сразу (в 1-й день просрочки)')
+		expect(escalationSummaryText(true, 0, 2)).toContain('каждые 2 дня')
+	})
+
+	it('порог 0 и периодичность 1 — каждый день', () => {
+		expect(escalationSummaryText(true, 0, 1)).toContain('каждый день')
+	})
+
+	it('порог 7 — старт на 8-й день', () => {
+		const text = escalationSummaryText(true, 7, 2)
+		expect(text).toContain('первые 7 дней просрочки')
+		expect(text).toContain('На 8-й день сообщение уйдёт руководителю')
+		expect(text).toContain('каждые 2 дня')
+	})
+
+	it('порог 11 склоняется как «11 дней», старт — 12-й день', () => {
+		const text = escalationSummaryText(true, 11, 21)
+		expect(text).toContain('первые 11 дней просрочки')
+		expect(text).toContain('На 12-й день')
+		expect(text).toContain('каждые 21 день')
+	})
+})

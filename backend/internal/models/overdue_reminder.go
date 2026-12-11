@@ -74,7 +74,9 @@ func DefaultOverdueReminderDefaults() OverdueReminderDefaults {
 			PriorityHigh:   14,
 			PriorityUrgent: 7,
 		},
-		EscalationDays: 2,
+		// Эскалация по умолчанию выключена: менеджеры с opt-in overdue не начнут
+		// получать эскалации после выкатки без явного включения в UI.
+		EscalationDays: 0,
 	}
 }
 

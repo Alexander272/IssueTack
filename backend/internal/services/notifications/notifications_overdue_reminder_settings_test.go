@@ -63,7 +63,7 @@ func TestNotificationService_GetOverdueReminderSettings_LadderDefaults(t *testin
 		assert.False(t, settings[i].Configured, "без строки действует дефолт лестницы")
 		assert.Equal(t, w.minutes, settings[i].IntervalMinutes)
 		assert.Equal(t, w.escalationDay, settings[i].EscalationAfterDays)
-		assert.Equal(t, 2, settings[i].EscalationDays)
+		assert.Equal(t, 0, settings[i].EscalationDays, "эскалация по умолчанию выключена")
 		assert.True(t, settings[i].Enabled)
 		assert.Equal(t, models.OverdueReminderDefaultTitle, settings[i].Title)
 	}

@@ -32,6 +32,7 @@ export interface ReminderFormValue {
 	overdueConfigured: boolean
 	overdueEscalationAfterDays: number
 	overdueEscalationDays: number
+	overdueEscalationEnabled: boolean
 }
 
 export interface PriorityRemindersFormValue {

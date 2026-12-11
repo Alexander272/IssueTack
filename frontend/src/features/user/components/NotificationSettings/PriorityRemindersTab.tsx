@@ -51,7 +51,9 @@ const OVERDUE_ESCALATION_AFTER_DEFAULTS: Record<OverdueReminderPriority, number>
 	urgent: 7,
 }
 
-const OVERDUE_ESCALATION_DEFAULT_DAYS = 2
+// Эскалация по умолчанию выключена (зеркало бэкенда): менеджеры с opt-in
+// overdue не начнут получать эскалации после выкатки без явного включения.
+const OVERDUE_ESCALATION_DEFAULT_DAYS = 0
 
 const toFormValue = (
 	priority: OverdueReminderPriority,
@@ -79,6 +81,7 @@ const toFormValue = (
 		overdueEscalationAfterDays:
 			overdue?.escalationAfterDays ?? OVERDUE_ESCALATION_AFTER_DEFAULTS[priority],
 		overdueEscalationDays: overdue?.escalationDays ?? OVERDUE_ESCALATION_DEFAULT_DAYS,
+		overdueEscalationEnabled: (overdue?.escalationDays ?? OVERDUE_ESCALATION_DEFAULT_DAYS) > 0,
 	}
 }
 
@@ -117,7 +120,8 @@ const toOverduePayload = (values: PriorityRemindersFormValue): IOverdueReminderS
 		intervalMinutes: Math.round(reminder.overdueIntervalValue * UNIT_FACTORS[reminder.overdueIntervalUnit]),
 		title: reminder.overdueTitle.trim(),
 		escalationAfterDays: Math.round(reminder.overdueEscalationAfterDays),
-		escalationDays: Math.round(reminder.overdueEscalationDays),
+		// Выключенная эскалация кодируется нулём; включённая — валидируется на сохранении.
+		escalationDays: reminder.overdueEscalationEnabled ? Math.round(reminder.overdueEscalationDays) : 0,
 		configured: true,
 	})),
 })
@@ -164,14 +168,15 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 			return
 		}
 		if (
-			dto.overdueReminders.some(
+			values.reminders.some(
 				r =>
-					!Number.isFinite(r.escalationAfterDays) ||
-					r.escalationAfterDays < 0 ||
-					r.escalationAfterDays > 365 ||
-					!Number.isFinite(r.escalationDays) ||
-					r.escalationDays < 0 ||
-					r.escalationDays > 30,
+					r.overdueEscalationEnabled &&
+					(!Number.isFinite(r.overdueEscalationAfterDays) ||
+						r.overdueEscalationAfterDays < 0 ||
+						r.overdueEscalationAfterDays > 365 ||
+						!Number.isFinite(r.overdueEscalationDays) ||
+						r.overdueEscalationDays < 1 ||
+						r.overdueEscalationDays > 30),
 			)
 		) {
 			toast.error('Эскалация: порог от 0 до 365 дней, периодичность — от 0 до 30 дней')
