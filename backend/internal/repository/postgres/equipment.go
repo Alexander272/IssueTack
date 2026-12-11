@@ -340,6 +340,16 @@ func (r *EquipmentRepo) GetStats(ctx context.Context, realmID uuid.UUID) (*model
 	return stats, nil
 }
 
+// durationUnitOrYears приводит единицу длительности к допустимой CHECK
+// ('years'/'months'): пустая строка (прямые вызовы репозитория в обход
+// сервисной нормализации) не должна падать на ограничении.
+func durationUnitOrYears(unit string) string {
+	if unit == "months" {
+		return "months"
+	}
+	return "years"
+}
+
 func (r *EquipmentRepo) Create(ctx context.Context, tx Tx, dto *models.EquipmentDTO) (*models.Equipment, error) {
 	id := uuid.New()
 	dto.ID = &id
@@ -355,15 +365,18 @@ func (r *EquipmentRepo) Create(ctx context.Context, tx Tx, dto *models.Equipment
 		typeID = dto.TypeID
 	}
 	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, type_id, name, vendor, model, serial_number, inventory_number,
-			specs, shop, order_number, status, parent_id, site_id, holder_user_id, holder_name, location_id, purchase_date, warranty_until, notes, created_by, is_kit)
-		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''), $9::jsonb, NULLIF($10, ''), NULLIF($11, ''), $12, $13, $14, $15, NULLIF($16, ''), $17, $18::date, $19::date, $20, $21, $22)`,
+			specs, shop, order_number, status, parent_id, site_id, holder_user_id, holder_name, location_id, purchase_date, warranty_until, notes, created_by, is_kit,
+			commissioned_at, service_life_until, warranty_duration_value, warranty_duration_unit, service_life_duration_value, service_life_duration_unit)
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''), $9::jsonb, NULLIF($10, ''), NULLIF($11, ''), $12, $13, $14, $15, NULLIF($16, ''), $17, $18::date, $19::date, $20, $21, $22, $23::date, $24::date, $25, $26, $27, $28)`,
 		Tables.Equipment)
 
 	_, err := r.getExec(tx).Exec(ctx, query,
 		id, dto.RealmID, typeID, dto.Name, dto.Vendor, dto.Model,
 		dto.SerialNumber, dto.InventoryNumber, specs, dto.Shop, dto.OrderNumber, dto.Status, dto.ParentID, dto.SiteID,
 		dto.HolderUserID, dto.HolderName, dto.LocationID, dto.PurchaseDate, dto.WarrantyUntil,
-		dto.Notes, dto.CreatedBy, dto.IsKit)
+		dto.Notes, dto.CreatedBy, dto.IsKit,
+		dto.CommissionedAt, dto.ServiceLifeUntil, dto.WarrantyDurationValue, durationUnitOrYears(dto.WarrantyDurationUnit),
+		dto.ServiceLifeDurationValue, durationUnitOrYears(dto.ServiceLifeDurationUnit))
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -392,14 +405,20 @@ func (r *EquipmentRepo) Update(ctx context.Context, tx Tx, dto *models.Equipment
 	}
 	query := fmt.Sprintf(`UPDATE %s SET type_id=$2, name=$3, vendor=$4, model=$5, serial_number=$6, inventory_number=$7,
 			specs=$8::jsonb, shop=NULLIF($9, ''), order_number=NULLIF($10, ''), status=$11, parent_id=$12, site_id=$13, holder_user_id=$14, holder_name=$15, location_id=$16,
-			purchase_date=$17::date, warranty_until=$18::date, notes=$19, updated_at=NOW()
-		WHERE id=$1 AND realm_id=$20`, Tables.Equipment)
+			purchase_date=$17::date, warranty_until=$18::date, notes=$19,
+			commissioned_at=$20::date, service_life_until=$21::date,
+			warranty_duration_value=$22, warranty_duration_unit=$23,
+			service_life_duration_value=$24, service_life_duration_unit=$25,
+			updated_at=NOW()
+		WHERE id=$1 AND realm_id=$26`, Tables.Equipment)
 
 	res, err := r.getExec(tx).Exec(ctx, query,
 		dto.ID, typeID, dto.Name, dto.Vendor, dto.Model,
 		dto.SerialNumber, dto.InventoryNumber, specs, dto.Shop, dto.OrderNumber, dto.Status, dto.ParentID, dto.SiteID,
 		dto.HolderUserID, dto.HolderName, dto.LocationID, dto.PurchaseDate, dto.WarrantyUntil,
-		dto.Notes, dto.RealmID)
+		dto.Notes, dto.CommissionedAt, dto.ServiceLifeUntil,
+		dto.WarrantyDurationValue, durationUnitOrYears(dto.WarrantyDurationUnit),
+		dto.ServiceLifeDurationValue, durationUnitOrYears(dto.ServiceLifeDurationUnit), dto.RealmID)
 	if err != nil {
 		// Предварительная проверка merge_key в сервисе не защищает от гонки двух
 		// правок: вторую останавливает partial unique index. Отдаём доменную
