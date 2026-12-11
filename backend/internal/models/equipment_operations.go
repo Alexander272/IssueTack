@@ -49,10 +49,13 @@ type EquipmentOperationTask struct {
 	Priority    string                   `json:"priority" db:"priority"`
 	// DaysBefore — за сколько дней до события срабатывать (для time-based операций,
 	// например окончания срока эксплуатации). Для assign/unassign игнорируется.
-	DaysBefore int       `json:"daysBefore" db:"days_before"`
-	Enabled    bool      `json:"enabled" db:"enabled"`
-	CreatedAt  time.Time `json:"createdAt" db:"created_at"`
-	UpdatedAt  time.Time `json:"updatedAt" db:"updated_at"`
+	DaysBefore int `json:"daysBefore" db:"days_before"`
+	// DueDays — срок выполнения создаваемой заявки в днях от даты её создания;
+	// 0 — без срока.
+	DueDays   int       `json:"dueDays" db:"due_days"`
+	Enabled   bool      `json:"enabled" db:"enabled"`
+	CreatedAt time.Time `json:"createdAt" db:"created_at"`
+	UpdatedAt time.Time `json:"updatedAt" db:"updated_at"`
 	// Резолвленные подписи для списка.
 	CategoryName string `json:"categoryName" db:"category_name"`
 	GroupName    string `json:"groupName" db:"group_name"`
@@ -71,6 +74,7 @@ type EquipmentOperationTaskDTO struct {
 	CategoryID  uuid.UUID                `json:"categoryId" validate:"required" db:"category_id"`
 	Priority    string                   `json:"priority" db:"priority"`
 	DaysBefore  int                      `json:"daysBefore" db:"days_before"`
+	DueDays     int                      `json:"dueDays" db:"due_days"`
 	Enabled     bool                     `json:"enabled" db:"enabled"`
 }
 

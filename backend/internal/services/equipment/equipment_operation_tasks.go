@@ -2,6 +2,7 @@ package equipment
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -114,9 +115,11 @@ func (s *EquipmentOperationTaskService) RunForOperation(ctx context.Context, op 
 			}
 		}
 
+		// Пустой/невалидный приоритет правила — пустой у заявки: TicketService
+		// подставит дефолт категории.
 		priority := models.Priority(task.Priority)
 		if !priority.IsValid() {
-			priority = models.PriorityMedium
+			priority = ""
 		}
 		dto := &models.TicketDTO{
 			Title:       title,
@@ -134,8 +137,9 @@ func (s *EquipmentOperationTaskService) RunForOperation(ctx context.Context, op 
 			AssigneeID:  &actor.ID,
 			EquipmentID: &eq.ID,
 			Actor:       actor,
+			DueDate:     operationDueDate(task.DueDays),
 		}
-		if err := s.tickets.Create(ctx, dto); err != nil {
+		if err := s.createTicket(ctx, dto); err != nil {
 			error_bot.BestEffort("failed to create equipment operation ticket", err, map[string]string{
 				"equipment_id": equipmentID.String(),
 				"operation":    string(op),
@@ -209,10 +213,37 @@ func validateOperationTask(dto *models.EquipmentOperationTaskDTO) error {
 	if !dto.Action.IsValid() {
 		return models.ErrNotValid
 	}
-	if dto.Priority == "" {
-		dto.Priority = string(models.PriorityMedium)
+	// Пустой приоритет — легален: TicketService подставит дефолт категории.
+	// Невалидная строка — отказ, а не молчаливая замена на medium.
+	if dto.Priority != "" && !models.Priority(dto.Priority).IsValid() {
+		return models.ErrNotValid
+	}
+	if dto.DueDays < 0 {
+		return models.ErrNotValid
 	}
 	return nil
+}
+
+// operationDueDate — срок выполнения заявки по правилу: DueDays дней от
+// создания; 0 — без срока.
+func operationDueDate(days int) *time.Time {
+	if days <= 0 {
+		return nil
+	}
+	due := time.Now().UTC().AddDate(0, 0, days)
+	return &due
+}
+
+// createTicket создаёт заявку правила; если актор не вправе ставить срок,
+// повторяем без него (как периодические задачи): срок — необязательный
+// реквизит, его отсутствие не должно ронять создание всей заявки.
+func (s *EquipmentOperationTaskService) createTicket(ctx context.Context, dto *models.TicketDTO) error {
+	err := s.tickets.Create(ctx, dto)
+	if err == nil || dto.DueDate == nil || !errors.Is(err, models.ErrPermissionDenied) {
+		return err
+	}
+	dto.DueDate = nil
+	return s.tickets.Create(ctx, dto)
 }
 
 // ProcessServiceLifeExpiring создаёт заявки по правилам service_life_expiring
@@ -309,7 +340,7 @@ func (s *EquipmentOperationTaskService) createServiceLifeTicket(ctx context.Cont
 
 	priority := models.Priority(rule.Priority)
 	if !priority.IsValid() {
-		priority = models.PriorityMedium
+		priority = ""
 	}
 
 	var siteID uuid.UUID
@@ -330,8 +361,9 @@ func (s *EquipmentOperationTaskService) createServiceLifeTicket(ctx context.Cont
 		AssigneeID:  &actorID,
 		EquipmentID: &item.EquipmentID,
 		Actor:       &models.Actor{ID: actorID},
+		DueDate:     operationDueDate(rule.DueDays),
 	}
-	if err := s.tickets.Create(ctx, dto); err != nil {
+	if err := s.createTicket(ctx, dto); err != nil {
 		return err
 	}
 	return nil
@@ -443,7 +475,7 @@ func (s *EquipmentOperationTaskService) createReturnDueTicket(ctx context.Contex
 
 	priority := models.Priority(rule.Priority)
 	if !priority.IsValid() {
-		priority = models.PriorityMedium
+		priority = ""
 	}
 
 	var siteID uuid.UUID
@@ -464,6 +496,7 @@ func (s *EquipmentOperationTaskService) createReturnDueTicket(ctx context.Contex
 		AssigneeID:  &actorID,
 		EquipmentID: &item.EquipmentID,
 		Actor:       &models.Actor{ID: actorID},
+		DueDate:     operationDueDate(rule.DueDays),
 	}
-	return s.tickets.Create(ctx, dto)
+	return s.createTicket(ctx, dto)
 }

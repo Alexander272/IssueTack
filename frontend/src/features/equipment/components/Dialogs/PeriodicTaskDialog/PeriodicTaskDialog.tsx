@@ -11,14 +11,12 @@ import {
 	Autocomplete,
 	IconButton,
 } from '@mui/material'
-import { FormProvider, useForm, Controller } from 'react-hook-form'
+import { FormProvider, useForm, useWatch, Controller } from 'react-hook-form'
 import { InfoIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
 import type { IEquipmentTypePeriodicTaskDTO, IEquipmentType } from '../../../types/equipment'
-import type { Priority } from '@/features/tasks/types/task'
 import type { PeriodicTaskDialogProps } from './types'
-import { PRIORITY_MAP } from '@/features/tasks/constants/taskMaps'
 import { EMPTY_FORM } from './types'
 import { useAppSelector } from '@/hooks/redux'
 import {
@@ -61,6 +59,18 @@ export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose,
 	})
 	const { handleSubmit, control, formState, reset } = methods
 	const { isValid } = formState
+
+	// Футер перечисляет незаполненные обязательные поля по именам, а не
+	// ограничивается общим «Заполните обязательные поля».
+	const [titleValue, typeValue, categoryValue, yearsValue, monthsValue, daysValue] = useWatch({
+		control,
+		name: ['title', 'equipmentTypeId', 'categoryId', 'periodYears', 'periodMonths', 'periodDays'],
+	})
+	const missingFields: string[] = []
+	if (!titleValue?.trim()) missingFields.push('название')
+	if (!typeValue) missingFields.push('тип оборудования')
+	if (!categoryValue) missingFields.push('категория')
+	if (!Number(yearsValue) && !Number(monthsValue) && !Number(daysValue)) missingFields.push('период')
 
 	// Повторное открытие после успешного создания не должно показывать прежние
 	// значения: values-проп при совпадении содержимого форму не сбрасывает,
@@ -171,11 +181,13 @@ export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose,
 									)}
 								/>
 							</Field>
-							<Field
-								label='Тип оборудования'
-								required
-								hint='Задача будет создана для каждой единицы этого типа'
-							>
+							<Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5 }}>
+								<Field
+									label='Тип оборудования'
+									required
+									hint='Задача будет создана для каждой единицы этого типа'
+									sx={{ flex: 1 }}
+								>
 								<Controller
 									name='equipmentTypeId'
 									control={control}
@@ -201,7 +213,12 @@ export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose,
 										/>
 									)}
 								/>
-							</Field>
+								</Field>
+
+								<Field label='Категория заявки' required hint='Определяет исполнителей и срок по умолчанию' sx={{ flex: 1 }}>
+									<CategoryField name='categoryId' rules={{ required: 'Обязательное поле' }} />
+								</Field>
+							</Box>
 						</Box>
 
 						<SectionDivider />
@@ -227,48 +244,13 @@ export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose,
 						<ToggleField<IEquipmentTypePeriodicTaskDTO>
 							name='autoStartOnInstall'
 							title='Запускать автоматически после установки'
+							info='Установка — это ввод в эксплуатацию на месте, установка комплектующего в устройство или добавление оборудования в комплект. Для уже установленных единиц первые запуски запланируются от их дат установки при сохранении шаблона. Если дата установки + период уже в прошлом, заявка создастся на ближайшем запуске планировщика.'
 							description={checked =>
 								checked
-									? 'Отсчёт начнётся от даты установки: ввод в эксплуатацию на месте, установка комплектующего в устройство или добавление оборудования в комплект. Первый запуск = установка + период; для уже установленных единиц этого типа первые запуски запланируются от их дат установки при сохранении шаблона. Если дата установки + период уже в прошлом, заявка создастся на ближайшем запуске планировщика.'
+									? 'Отсчёт начнётся от даты установки: первый запуск = установка + период.'
 									: 'Первую заявку нужно будет запустить вручную или от даты выдачи, если включён автостарт после выдачи.'
 							}
 						/>
-						<PeriodSummary />
-
-						<SectionDivider />
-
-						{/* Параметры создаваемой заявки */}
-						<SectionLabel>Параметры создаваемой заявки</SectionLabel>
-						<Box
-							sx={{
-								display: 'flex',
-								flexDirection: { xs: 'column', sm: 'row' },
-								gap: 1.5,
-							}}
-						>
-							<Field label='Категория' required sx={{ flex: 1 }}>
-								<CategoryField name='categoryId' rules={{ required: 'Обязательное поле' }} />
-							</Field>
-
-							<Field label='Приоритет' sx={{ flex: 1 }}>
-								<Controller
-									name='priority'
-									control={control}
-									render={({ field }) => (
-										<Autocomplete
-											{...field}
-											fullWidth
-											options={Object.keys(PRIORITY_MAP) as Priority[]}
-											getOptionLabel={(value: Priority) => PRIORITY_MAP[value].label}
-											getOptionKey={(value: Priority) => value}
-											value={field.value || null}
-											onChange={(_e, val) => field.onChange(val || 'medium')}
-											renderInput={params => <TextField {...params} size='small' fullWidth />}
-										/>
-									)}
-								/>
-							</Field>
-						</Box>
 
 						<SectionDivider />
 						<ToggleField<IEquipmentTypePeriodicTaskDTO>
@@ -287,16 +269,24 @@ export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose,
 						sx={{
 							px: { xs: 1.5, sm: 3 },
 							py: 2,
-							gap: 1,
-							justifyContent: 'space-between',
+							gap: 1.5,
+							flexDirection: 'column',
+							alignItems: 'stretch',
 						}}
 					>
-						<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-							<InfoIcon sx={{ fontSize: 14, color: '#9ca3af' }} />
-							<Typography variant='caption' sx={{ color: '#6b7280', fontSize: '12px' }}>
-								{isValid ? 'Все обязательные поля заполнены' : 'Заполните обязательные поля'}
-							</Typography>
-						</Box>
+						<PeriodSummary />
+						<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+								<InfoIcon sx={{ fontSize: 14, color: '#9ca3af' }} />
+								<Typography
+									variant='caption'
+									sx={{ color: missingFields.length ? '#b45309' : '#1b7a4b', fontSize: '12px' }}
+								>
+									{missingFields.length
+										? `Не заполнено: ${missingFields.join(', ')}`
+										: 'Все обязательные поля заполнены'}
+								</Typography>
+							</Box>
 						<Box sx={{ display: 'flex', gap: 1 }}>
 							<Button
 								onClick={onClose}
@@ -324,6 +314,7 @@ export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose,
 							>
 								{isEditing ? 'Сохранить' : 'Создать'}
 							</Button>
+							</Box>
 						</Box>
 					</DialogActions>
 				</Box>

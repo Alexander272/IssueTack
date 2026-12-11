@@ -49,7 +49,7 @@ func (f *fakeOperationTaskRepo) GetByID(_ context.Context, _ *models.GetEquipmen
 func (f *fakeOperationTaskRepo) CreateOperationTask(_ context.Context, _ repository.Tx, dto *models.EquipmentOperationTaskDTO) (*models.EquipmentOperationTask, error) {
 	id := uuid.New()
 	return &models.EquipmentOperationTask{ID: id, RealmID: dto.RealmID, Name: dto.Name, Operation: dto.Operation,
-		Action: dto.Action, CategoryID: dto.CategoryID, Priority: dto.Priority, Enabled: dto.Enabled}, nil
+		Action: dto.Action, CategoryID: dto.CategoryID, Priority: dto.Priority, DueDays: dto.DueDays, Enabled: dto.Enabled}, nil
 }
 
 func (f *fakeOperationTaskRepo) UpdateOperationTask(_ context.Context, _ repository.Tx, _ *models.EquipmentOperationTaskDTO) error {
@@ -263,4 +263,81 @@ func TestOperationTask_CRUDValidate(t *testing.T) {
 
 	err = svc.DeleteOperationTask(ctx, &models.DelEquipmentOperationTaskDTO{ID: id, RealmID: realmID})
 	require.NoError(t, err)
+}
+
+// TestOperationTask_DueDays: срок из правила проставляется от создания заявки;
+// при отказе в праве на срок заявка создаётся без него, а не теряется.
+func TestOperationTask_DueDays(t *testing.T) {
+	ctx := context.Background()
+	realmID, equipmentID := uuid.New(), uuid.New()
+	actor := &models.Actor{ID: uuid.New()}
+	task := operationTaskFixture(models.EquipmentOperationAssign, true)
+	task.RealmID = realmID
+	task.DueDays = 4
+
+	makeSvc := func(creator *fakeTicketCreator) (*EquipmentOperationTaskService, *fakeOperationTaskRepo) {
+		repo := &fakeOperationTaskRepo{
+			tasks: []*models.EquipmentOperationTask{task},
+			unit:  &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук"},
+		}
+		return NewEquipmentOperationTaskService(repo, &mocks.MockTransactionManager{}, creator), repo
+	}
+
+	creator := &fakeTicketCreator{}
+	svc, _ := makeSvc(creator)
+	require.True(t, svc.RunForOperation(ctx, models.EquipmentOperationAssign, equipmentID, realmID, actor))
+	require.Len(t, creator.created, 1)
+	require.NotNil(t, creator.created[0].DueDate)
+	assert.WithinDuration(t, time.Now().UTC().AddDate(0, 0, 4), *creator.created[0].DueDate, time.Minute)
+
+	creator = &fakeTicketCreator{denyDue: true}
+	svc, _ = makeSvc(creator)
+	require.True(t, svc.RunForOperation(ctx, models.EquipmentOperationAssign, equipmentID, realmID, actor))
+	require.Len(t, creator.created, 1, "отказ по сроку не должен терять заявку")
+	assert.Nil(t, creator.created[0].DueDate)
+
+	// CRUD: DueDays сохраняется, отрицательный отклоняется.
+	svc, repo := makeSvc(&fakeTicketCreator{})
+	createdTask, err := svc.CreateOperationTask(ctx, &models.EquipmentOperationTaskDTO{
+		RealmID: realmID, Name: "Правило", Operation: models.EquipmentOperationAssign,
+		CategoryID: uuid.New(), Priority: "high", DueDays: 3, Enabled: true,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 3, createdTask.DueDays)
+	_ = repo
+	_, err = svc.CreateOperationTask(ctx, &models.EquipmentOperationTaskDTO{
+		RealmID: realmID, Name: "Правило", Operation: models.EquipmentOperationAssign,
+		CategoryID: uuid.New(), DueDays: -1, Enabled: true,
+	})
+	assert.ErrorIs(t, err, models.ErrNotValid)
+
+	// Невалидный приоритет в DTO — отказ, а не молчаливая замена на medium.
+	_, err = svc.CreateOperationTask(ctx, &models.EquipmentOperationTaskDTO{
+		RealmID: realmID, Name: "Правило", Operation: models.EquipmentOperationAssign,
+		CategoryID: uuid.New(), Priority: "bogus", Enabled: true,
+	})
+	assert.ErrorIs(t, err, models.ErrNotValid)
+}
+
+// TestOperationTask_EmptyPriorityUsesCategoryDefault: пустой приоритет правила
+// уходит в заявку пустым — TicketService подставит дефолт категории, а не
+// жёсткий medium.
+func TestOperationTask_EmptyPriorityUsesCategoryDefault(t *testing.T) {
+	ctx := context.Background()
+	realmID, equipmentID := uuid.New(), uuid.New()
+	actor := &models.Actor{ID: uuid.New()}
+	task := operationTaskFixture(models.EquipmentOperationAssign, true)
+	task.RealmID = realmID
+	task.Priority = ""
+
+	repo := &fakeOperationTaskRepo{
+		tasks: []*models.EquipmentOperationTask{task},
+		unit:  &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук"},
+	}
+	creator := &fakeTicketCreator{}
+	svc := NewEquipmentOperationTaskService(repo, &mocks.MockTransactionManager{}, creator)
+
+	require.True(t, svc.RunForOperation(ctx, models.EquipmentOperationAssign, equipmentID, realmID, actor))
+	require.Len(t, creator.created, 1)
+	assert.Equal(t, models.Priority(""), creator.created[0].Priority)
 }

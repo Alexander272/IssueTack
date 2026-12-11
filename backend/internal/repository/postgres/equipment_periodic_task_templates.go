@@ -17,7 +17,7 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplates(ctx context.Context, realmID uu
 		pt.period_years, pt.period_months, pt.period_days,
 		pt.category_id, pt.site_id,
 		pt.priority, pt.base_mode, pt.create_ahead_days,
-		pt.auto_start_on_first_assign, pt.auto_start_on_install, pt.enabled,
+		pt.auto_start_on_first_assign, pt.auto_start_on_install, pt.due_days, pt.sum_ahead_and_due, pt.enabled,
 		pt.created_at, pt.updated_at, pt.created_by,
 		COALESCE(et.name, '') AS type_name,
 		COALESCE(c.name, '') AS category_name,
@@ -50,7 +50,7 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplates(ctx context.Context, realmID uu
 			&t.PeriodYears, &t.PeriodMonths, &t.PeriodDays,
 			&t.CategoryID, &t.SiteID,
 			&t.Priority, &t.BaseMode, &t.CreateAheadDays,
-			&t.AutoStartOnFirstAssign, &t.AutoStartOnInstall, &t.Enabled,
+			&t.AutoStartOnFirstAssign, &t.AutoStartOnInstall, &t.DueDays, &t.SumAheadAndDue, &t.Enabled,
 			&t.CreatedAt, &t.UpdatedAt, &t.CreatedBy,
 			&t.EquipmentTypeName, &t.CategoryName, &t.SiteName,
 		); err != nil {
@@ -70,7 +70,7 @@ func (r *EquipmentRepo) GetEnabledInstallPeriodicTaskTemplates(ctx context.Conte
 		pt.period_years, pt.period_months, pt.period_days,
 		pt.category_id, pt.site_id,
 		pt.priority, pt.base_mode, pt.create_ahead_days,
-		pt.auto_start_on_first_assign, pt.auto_start_on_install, pt.enabled,
+		pt.auto_start_on_first_assign, pt.auto_start_on_install, pt.due_days, pt.sum_ahead_and_due, pt.enabled,
 		pt.created_at, pt.updated_at, pt.created_by,
 		COALESCE(et.name, '') AS type_name,
 		COALESCE(c.name, '') AS category_name,
@@ -97,7 +97,7 @@ func (r *EquipmentRepo) GetEnabledInstallPeriodicTaskTemplates(ctx context.Conte
 			&t.PeriodYears, &t.PeriodMonths, &t.PeriodDays,
 			&t.CategoryID, &t.SiteID,
 			&t.Priority, &t.BaseMode, &t.CreateAheadDays,
-			&t.AutoStartOnFirstAssign, &t.AutoStartOnInstall, &t.Enabled,
+			&t.AutoStartOnFirstAssign, &t.AutoStartOnInstall, &t.DueDays, &t.SumAheadAndDue, &t.Enabled,
 			&t.CreatedAt, &t.UpdatedAt, &t.CreatedBy,
 			&t.EquipmentTypeName, &t.CategoryName, &t.SiteName,
 		); err != nil {
@@ -115,7 +115,7 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplateByID(ctx context.Context, tx Tx, 
 		pt.period_years, pt.period_months, pt.period_days,
 		pt.category_id, pt.site_id,
 		pt.priority, pt.base_mode, pt.create_ahead_days,
-		pt.auto_start_on_first_assign, pt.auto_start_on_install, pt.enabled,
+		pt.auto_start_on_first_assign, pt.auto_start_on_install, pt.due_days, pt.sum_ahead_and_due, pt.enabled,
 		pt.created_at, pt.updated_at, pt.created_by,
 		COALESCE(et.name, '') AS type_name,
 		COALESCE(c.name, '') AS category_name,
@@ -133,7 +133,7 @@ func (r *EquipmentRepo) GetPeriodicTaskTemplateByID(ctx context.Context, tx Tx, 
 		&t.PeriodYears, &t.PeriodMonths, &t.PeriodDays,
 		&t.CategoryID, &t.SiteID,
 		&t.Priority, &t.BaseMode, &t.CreateAheadDays,
-		&t.AutoStartOnFirstAssign, &t.AutoStartOnInstall, &t.Enabled,
+		&t.AutoStartOnFirstAssign, &t.AutoStartOnInstall, &t.DueDays, &t.SumAheadAndDue, &t.Enabled,
 		&t.CreatedAt, &t.UpdatedAt, &t.CreatedBy,
 		&t.EquipmentTypeName, &t.CategoryName, &t.SiteName,
 	); err != nil {
@@ -151,8 +151,8 @@ func (r *EquipmentRepo) CreatePeriodicTaskTemplate(ctx context.Context, tx Tx, d
 		realm_id, equipment_type_id, title, description,
 		period_years, period_months, period_days,
 		category_id, site_id, priority, base_mode, create_ahead_days,
-		auto_start_on_first_assign, auto_start_on_install, enabled, created_by
-	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		auto_start_on_first_assign, auto_start_on_install, due_days, sum_ahead_and_due, enabled, created_by
+	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 	RETURNING id, created_at, updated_at`,
 		Tables.EquipmentTypePeriodicTasks)
 
@@ -161,7 +161,7 @@ func (r *EquipmentRepo) CreatePeriodicTaskTemplate(ctx context.Context, tx Tx, d
 		dto.RealmID, dto.EquipmentTypeID, dto.Title, dto.Description,
 		dto.PeriodYears, dto.PeriodMonths, dto.PeriodDays,
 		dto.CategoryID, dto.SiteID, dto.Priority, dto.BaseMode, dto.CreateAheadDays,
-		dto.AutoStartOnFirstAssign, dto.AutoStartOnInstall, dto.Enabled, dto.CreatedBy,
+		dto.AutoStartOnFirstAssign, dto.AutoStartOnInstall, dto.DueDays, dto.SumAheadAndDue, dto.Enabled, dto.CreatedBy,
 	).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt); err != nil {
 		return nil, MapError(fmt.Errorf("failed to create periodic task template: %w", err))
 	}
@@ -177,16 +177,16 @@ func (r *EquipmentRepo) UpdatePeriodicTaskTemplate(ctx context.Context, tx Tx, d
 		period_years = $5, period_months = $6, period_days = $7,
 		category_id = $8, site_id = $9, priority = $10,
 		base_mode = $11, create_ahead_days = $12,
-		auto_start_on_first_assign = $13, auto_start_on_install = $14, enabled = $15,
-		created_by = COALESCE($16, created_by), updated_at = NOW()
-		WHERE id = $1 AND realm_id = $17`,
+		auto_start_on_first_assign = $13, auto_start_on_install = $14, due_days = $15, sum_ahead_and_due = $16, enabled = $17,
+		created_by = COALESCE($18, created_by), updated_at = NOW()
+		WHERE id = $1 AND realm_id = $19`,
 		Tables.EquipmentTypePeriodicTasks)
 
 	result, err := r.getExec(tx).Exec(ctx, query,
 		*dto.ID, dto.EquipmentTypeID, dto.Title, dto.Description,
 		dto.PeriodYears, dto.PeriodMonths, dto.PeriodDays,
 		dto.CategoryID, dto.SiteID, dto.Priority, dto.BaseMode, dto.CreateAheadDays,
-		dto.AutoStartOnFirstAssign, dto.AutoStartOnInstall, dto.Enabled, dto.CreatedBy, dto.RealmID,
+		dto.AutoStartOnFirstAssign, dto.AutoStartOnInstall, dto.DueDays, dto.SumAheadAndDue, dto.Enabled, dto.CreatedBy, dto.RealmID,
 	)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to update periodic task template: %w", err))

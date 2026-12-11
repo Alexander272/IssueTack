@@ -204,11 +204,19 @@ func (s *EquipmentPeriodicTaskService) buildTicket(ctx context.Context, template
 		SiteID:      siteID,
 		EquipmentID: &eq.ID,
 	}
-	// Создание заранее: заявка появляется за N дней до плановой даты, а сама
-	// плановая дата — её срок. При N = 0 срок не проставляется (прежнее
-	// поведение: заявка создаётся «в срок», без дедлайна).
+	// Срок выполнения. «Создавать заранее» (аванс > 0) срок не перекрывается:
+	// сроком является плановая дата, как раньше. Исключение — тумблер
+	// SumAheadAndDue: срок = плановая дата + DueDays, то есть окно от создания
+	// заявки равно аванс + срок. Без аванса DueDays — срок в днях от создания;
+	// при DueDays=0 срок не задаём, и TicketService подставит дефолт категории.
 	if template.CreateAheadDays > 0 {
 		due := scheduledAt
+		if template.SumAheadAndDue && template.DueDays > 0 {
+			due = due.AddDate(0, 0, template.DueDays)
+		}
+		ticketDTO.DueDate = &due
+	} else if template.DueDays > 0 {
+		due := time.Now().UTC().AddDate(0, 0, template.DueDays)
 		ticketDTO.DueDate = &due
 	}
 	return ticketDTO, nil

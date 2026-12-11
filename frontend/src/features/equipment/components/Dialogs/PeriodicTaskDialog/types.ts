@@ -21,6 +21,8 @@ export const EMPTY_FORM: IEquipmentTypePeriodicTaskDTO = {
 	createAheadDays: 0,
 	autoStartOnFirstAssign: false,
 	autoStartOnInstall: false,
+	dueDays: 0,
+	sumAheadAndDue: false,
 	enabled: true,
 }
 

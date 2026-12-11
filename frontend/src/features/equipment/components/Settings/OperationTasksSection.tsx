@@ -75,6 +75,7 @@ export const OperationTasksSection: FC = () => {
 				categoryId: task.categoryId,
 				priority: task.priority as Priority,
 				daysBefore: task.daysBefore,
+				dueDays: task.dueDays ?? 0,
 				enabled: !task.enabled,
 			}).unwrap()
 		} catch {

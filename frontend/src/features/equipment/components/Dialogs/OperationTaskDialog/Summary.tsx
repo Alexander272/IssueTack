@@ -19,20 +19,17 @@ export const OperationSummary: FC = () => {
 	const timeBased = isTimeBasedOperation(operation)
 
 	let text = 'Заявка будет создаваться сразу после операции с оборудованием.'
-	if (operation === 'assign') {
-		text = 'Заявка будет создаваться сразу после выдачи оборудования сотруднику.'
-	} else if (operation === 'unassign') {
-		text = 'Заявка будет создаваться сразу после возврата оборудования на склад.'
-	} else if (operation === 'service_life_expiring') {
-		text = `Заявка появится за ${d} ${pluralize(d, ['день', 'дня', 'дней'])} до даты «Срок эксплуатации до».`
-	} else if (operation === 'return_due_expiring') {
-		text = `Заявка появится за ${d} ${pluralize(d, ['день', 'дня', 'дней'])} до срока возврата по открытой выдаче.`
+	if (option?.group === 'deadline') {
+		text = `Заявка появится за ${d} ${pluralize(d, ['день', 'дня', 'дней'])} ${option.daysLabel}.`
+	} else if (option?.when) {
+		text = `Заявка появится ${option.when}.`
 	}
 
 	const Icon = timeBased ? CalendarClockIcon : (option?.Icon ?? InfoIcon)
 
 	return (
 		<Box
+			aria-live='polite'
 			sx={{
 				mt: 1,
 				display: 'flex',

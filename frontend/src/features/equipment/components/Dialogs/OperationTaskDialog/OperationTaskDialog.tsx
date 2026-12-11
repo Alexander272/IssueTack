@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, type FC } from 'react'
 import {
-	Autocomplete,
 	Box,
 	Button,
 	Dialog,
@@ -8,7 +7,6 @@ import {
 	DialogContent,
 	DialogTitle,
 	IconButton,
-	InputAdornment,
 	TextField,
 	Typography,
 } from '@mui/material'
@@ -17,9 +15,7 @@ import { InfoIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
 import type { IEquipmentOperationTaskDTO } from '../../../types/equipment'
-import type { Priority } from '@/features/tasks/types/task'
 import type { OperationOption, OperationTaskDialogProps } from './types'
-import { PRIORITY_MAP } from '@/features/tasks/constants/taskMaps'
 import { CategoryField } from '@/components/FormFields'
 import { useAppSelector } from '@/hooks/redux'
 import { getRealm } from '@/features/realms/realmSlice'
@@ -30,8 +26,10 @@ import {
 } from '../../../equipmentApiSlice'
 import { Field, SectionDivider, SectionLabel } from '../PeriodicTaskDialog/Field'
 import { ToggleField } from '../PeriodicTaskDialog/ToggleField'
-import { EMPTY_FORM, OPERATION_OPTIONS, isTimeBasedOperation } from './types'
+import { EMPTY_FORM, isTimeBasedOperation } from './types'
+import { OperationCards } from './OperationCards'
 import { OperationSummary } from './Summary'
+import { ExtraSection } from './ExtraSection'
 import { buildPayload, validatePayload } from './submit'
 
 // Диалог правила автоматической задачи. Условия срабатывания и параметры заявки
@@ -61,6 +59,7 @@ export const OperationTaskDialog: FC<OperationTaskDialogProps> = ({ open, onClos
 				categoryId: task.categoryId,
 				priority: task.priority,
 				daysBefore: task.daysBefore ?? 30,
+				dueDays: task.dueDays ?? 0,
 				enabled: task.enabled,
 			}
 		}
@@ -78,7 +77,11 @@ export const OperationTaskDialog: FC<OperationTaskDialogProps> = ({ open, onClos
 	// useWatch подписывается на поле и остаётся мемоизируемым (в отличие от watch),
 	// поэтому React Compiler не пропускает мемоизацию компонента целиком.
 	const operation = useWatch({ control, name: 'operation' })
-	const timeBased = isTimeBasedOperation(operation)
+	const [nameValue, categoryValue] = useWatch({ control, name: ['name', 'categoryId'] })
+	const missingFields: string[] = []
+	if (!nameValue?.trim()) missingFields.push('название')
+	if (!operation) missingFields.push('когда создавать')
+	if (!categoryValue) missingFields.push('категория')
 
 	// Повторное открытие после успешного создания не должно показывать прежние
 	// значения: values-проп при совпадении содержимого форму не сбрасывает,
@@ -185,95 +188,21 @@ export const OperationTaskDialog: FC<OperationTaskDialogProps> = ({ open, onClos
 							<Field
 								label='Когда создавать заявку'
 								required
-								hint='Для событийных правил заявка появляется сразу после операции, для срочных — за указанное число дней до даты'
+								hint='Событийные правила создают заявку сразу после операции, срочные — за указанное в карточке число дней до даты'
 							>
 								<Controller
 									name='operation'
 									control={control}
 									rules={{ required: 'Выберите операцию' }}
-									render={({ field, fieldState }) => (
-										<Autocomplete
-											{...field}
-											fullWidth
-											size='small'
-											options={OPERATION_OPTIONS}
-											getOptionLabel={(option: OperationOption) => option.label}
-											getOptionKey={(option: OperationOption) => option.value}
-											value={OPERATION_OPTIONS.find(item => item.value === field.value) ?? null}
-											onChange={(_e, val) => handleOperationChange(val)}
-											renderOption={(props, option: OperationOption) => {
-												const { key, ...rest } = props
-												const Icon = option.Icon
-												return (
-													<Box
-														component='li'
-														key={key}
-														{...rest}
-														sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, py: 1 }}
-													>
-														<Icon sx={{ fontSize: 18, color: '#6b7280', mt: '2px', flexShrink: 0 }} />
-														<Box sx={{ minWidth: 0 }}>
-															<Typography sx={{ fontWeight: 500, fontSize: '13px', color: '#111827' }}>
-																{option.label}
-															</Typography>
-															<Typography sx={{ fontSize: '12px', color: '#6b7280', lineHeight: 1.4 }}>
-																{option.description}
-															</Typography>
-														</Box>
-													</Box>
-												)
-											}}
-											renderInput={params => (
-												<TextField
-													{...params}
-													error={Boolean(fieldState.error)}
-													helperText={fieldState.error?.message}
-												/>
-											)}
+									render={({ field }) => (
+										<OperationCards
+											value={field.value}
+											onChange={handleOperationChange}
+											control={control}
 										/>
 									)}
 								/>
 							</Field>
-
-							{timeBased && (
-								<Field
-									label='За сколько дней'
-									hint={
-										operation === 'return_due_expiring'
-											? 'Заявка создаётся, когда до срока возврата в открытой выдаче остаётся не больше этого числа дней'
-											: 'Заявка создаётся, когда до «Срока эксплуатации до» остаётся не больше этого числа дней'
-									}
-								>
-									<Controller
-										name='daysBefore'
-										control={control}
-										render={({ field }) => (
-											<TextField
-												{...field}
-												fullWidth
-												size='small'
-												type='number'
-												value={field.value ?? 0}
-												onChange={event =>
-													field.onChange(Math.max(0, Math.trunc(Number(event.target.value || 0))))
-												}
-												slotProps={{
-													htmlInput: { min: 0 },
-													input: {
-														endAdornment: (
-															<InputAdornment position='end'>
-																<Typography sx={{ fontSize: '12px', color: '#6b7280' }}>
-																	дн.
-																</Typography>
-															</InputAdornment>
-														),
-													},
-												}}
-											/>
-										)}
-									/>
-								</Field>
-							)}
 						</Box>
 
 						<SectionDivider />
@@ -313,42 +242,17 @@ export const OperationTaskDialog: FC<OperationTaskDialogProps> = ({ open, onClos
 								/>
 							</Field>
 
-							<Box
-								sx={{
-									display: 'flex',
-									flexDirection: { xs: 'column', sm: 'row' },
-									gap: 1.5,
-								}}
+							<Field
+								label='Категория'
+								required
+								hint='Группа заявки берётся из категории; приоритет по умолчанию — из неё же, если не задан ниже'
 							>
-								<Field
-									label='Категория'
-									required
-									hint='Группа заявки и приоритет по умолчанию берутся из категории'
-									sx={{ flex: 1 }}
-								>
-									<CategoryField name='categoryId' rules={{ required: 'Обязательное поле' }} />
-								</Field>
+								<CategoryField name='categoryId' rules={{ required: 'Обязательное поле' }} />
+							</Field>
+						</Box>
 
-								<Field label='Приоритет' sx={{ flex: 1 }}>
-									<Controller
-										name='priority'
-										control={control}
-										render={({ field }) => (
-											<Autocomplete
-												{...field}
-												fullWidth
-												size='small'
-												options={Object.keys(PRIORITY_MAP) as Priority[]}
-												getOptionLabel={(value: Priority) => PRIORITY_MAP[value].label}
-												getOptionKey={(value: Priority) => value}
-												value={field.value || null}
-												onChange={(_e, val) => field.onChange(val || 'medium')}
-												renderInput={params => <TextField {...params} size='small' fullWidth />}
-											/>
-										)}
-									/>
-								</Field>
-							</Box>
+						<Box sx={{ mt: 1.5 }}>
+							<ExtraSection />
 						</Box>
 
 						<SectionDivider />
@@ -363,24 +267,31 @@ export const OperationTaskDialog: FC<OperationTaskDialogProps> = ({ open, onClos
 									: 'Отключённое правило заявки не создаёт'
 							}
 						/>
-						<OperationSummary />
 					</DialogContent>
 
 					<DialogActions
 						sx={{
 							px: { xs: 1.5, sm: 3 },
 							py: 2,
-							gap: 1,
-							justifyContent: 'space-between',
+							gap: 1.5,
+							flexDirection: 'column',
+							alignItems: 'stretch',
 						}}
 					>
-						<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-							<InfoIcon sx={{ fontSize: 14, color: '#9ca3af' }} />
-							<Typography variant='caption' sx={{ color: '#6b7280', fontSize: '12px' }}>
-								{isValid ? 'Все обязательные поля заполнены' : 'Заполните обязательные поля'}
-							</Typography>
-						</Box>
-						<Box sx={{ display: 'flex', gap: 1 }}>
+						<OperationSummary />
+						<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+								<InfoIcon sx={{ fontSize: 14, color: '#9ca3af' }} />
+								<Typography
+									variant='caption'
+									sx={{ color: missingFields.length ? '#b45309' : '#1b7a4b', fontSize: '12px' }}
+								>
+									{missingFields.length
+										? `Не заполнено: ${missingFields.join(', ')}`
+										: 'Все обязательные поля заполнены'}
+								</Typography>
+							</Box>
+							<Box sx={{ display: 'flex', gap: 1 }}>
 							<Button
 								onClick={onClose}
 								variant='outlined'
@@ -407,6 +318,7 @@ export const OperationTaskDialog: FC<OperationTaskDialogProps> = ({ open, onClos
 							>
 								{isEditing ? 'Сохранить' : 'Создать'}
 							</Button>
+							</Box>
 						</Box>
 					</DialogActions>
 				</Box>

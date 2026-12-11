@@ -96,10 +96,17 @@ type EquipmentTypePeriodicTask struct {
 	// AutoStartOnInstall — стартовать цепочку после установки единицы:
 	// ввод в эксплуатацию на месте, установка комплектующего в устройство
 	// или добавление оборудования в комплект (один флаг на все три случая).
-	AutoStartOnInstall bool      `json:"autoStartOnInstall" db:"auto_start_on_install"`
-	Enabled            bool      `json:"enabled" db:"enabled"`
-	CreatedAt          time.Time `json:"createdAt" db:"created_at"`
-	UpdatedAt          time.Time `json:"updatedAt" db:"updated_at"`
+	AutoStartOnInstall bool `json:"autoStartOnInstall" db:"auto_start_on_install"`
+	// DueDays — срок выполнения создаваемой заявки в днях от даты её создания;
+	// 0 — без срока (или срок из create_ahead_days, как раньше).
+	DueDays int `json:"dueDays" db:"due_days"`
+	// SumAheadAndDue — суммировать ли аванс со сроком: срок = плановая дата +
+	// DueDays (окно от создания = аванс + срок). Без него при авансе срок
+	// равен плановой дате и DueDays не применяется.
+	SumAheadAndDue bool      `json:"sumAheadAndDue" db:"sum_ahead_and_due"`
+	Enabled        bool      `json:"enabled" db:"enabled"`
+	CreatedAt      time.Time `json:"createdAt" db:"created_at"`
+	UpdatedAt      time.Time `json:"updatedAt" db:"updated_at"`
 	// CreatedBy — автор шаблона (кто создал правило; заявки порождаются от него).
 	// NULL — шаблон, созданный до появления колонки (старые записи): они не должны
 	// стартовать автоматически, требуют ручного запуска.
@@ -130,6 +137,8 @@ type EquipmentTypePeriodicTaskDTO struct {
 	CreateAheadDays        int                           `json:"createAheadDays" db:"create_ahead_days"`
 	AutoStartOnFirstAssign bool                          `json:"autoStartOnFirstAssign" db:"auto_start_on_first_assign"`
 	AutoStartOnInstall     bool                          `json:"autoStartOnInstall" db:"auto_start_on_install"`
+	DueDays                int                           `json:"dueDays" db:"due_days"`
+	SumAheadAndDue         bool                          `json:"sumAheadAndDue" db:"sum_ahead_and_due"`
 	Enabled                bool                          `json:"enabled" db:"enabled"`
 	CreatedBy              *uuid.UUID                    `json:"-"`
 }

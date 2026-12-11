@@ -1323,3 +1323,88 @@ func TestEquipmentPeriodicTaskService_Reconcile_CancelsStaleInstallPending(t *te
 		assert.Empty(t, repo.cancelledReasons)
 	})
 }
+
+// TestEquipmentPeriodicTaskService_ProcessPendingTask_DueDaysWinsOverAhead:
+// срок из аванса (плановая дата) не перекрывается DueDays; без аванса срок —
+// DueDays дней от создания заявки.
+func TestEquipmentPeriodicTaskService_ProcessPendingTask_AheadWinsOverDueDays(t *testing.T) {
+	ctx := context.Background()
+	authorID := uuid.New()
+	realmID := uuid.New()
+	templateID := uuid.New()
+	categoryID := uuid.New()
+	equipmentID := uuid.New()
+
+	template := &models.EquipmentTypePeriodicTask{
+		ID:              templateID,
+		RealmID:         realmID,
+		EquipmentTypeID: uuid.New(),
+		Title:           "Проверка оборудования",
+		PeriodMonths:    1,
+		CategoryID:      categoryID,
+		Priority:        "medium",
+		CreateAheadDays: 3,
+		DueDays:         5,
+		Enabled:         true,
+		CreatedBy:       &authorID,
+	}
+	scheduledAt := time.Now().UTC().AddDate(0, 0, 2)
+	repo := &fakePeriodicRepo{
+		unit:      &models.Equipment{ID: equipmentID, RealmID: realmID, Name: "Ноутбук", InventoryNumber: mocks.StrPtr("000001")},
+		templates: map[uuid.UUID]*models.EquipmentTypePeriodicTask{templateID: template},
+		pending: []*models.EquipmentPeriodicTaskInstance{{
+			ID: uuid.New(), RealmID: realmID, TemplateID: templateID, EquipmentID: equipmentID,
+			Status: models.TaskInstancePending, ScheduledAt: scheduledAt, CreatedBy: &authorID,
+		}},
+		claimResult: true,
+	}
+	creator := &fakeTicketCreator{}
+	cats := &mocks.FakeCategoriesSvc{}
+	cats.GetByIDFn = func(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
+		return &models.Category{ID: req.ID, GroupID: uuid.New()}, nil
+	}
+	svc := NewEquipmentPeriodicTaskService(&EquipmentPeriodicTaskDeps{
+		Repo:       repo,
+		TxManager:  &mocks.MockTransactionManager{},
+		Tickets:    creator,
+		Categories: cats,
+	})
+
+	require.NoError(t, svc.ProcessPendingTasks(ctx))
+	require.Len(t, creator.created, 1)
+	require.NotNil(t, creator.created[0].DueDate)
+	assert.True(t, creator.created[0].DueDate.Equal(scheduledAt),
+		"при авансе срок — плановая дата, DueDays его не перекрывает")
+
+	// С тумблером суммирования: срок = плановая дата + DueDays
+	// (окно от создания = аванс + срок).
+	template.SumAheadAndDue = true
+	repo.pending = []*models.EquipmentPeriodicTaskInstance{{
+		ID: uuid.New(), RealmID: realmID, TemplateID: templateID, EquipmentID: equipmentID,
+		Status: models.TaskInstancePending, ScheduledAt: scheduledAt, CreatedBy: &authorID,
+	}}
+	require.NoError(t, svc.ProcessPendingTasks(ctx))
+	require.Len(t, creator.created, 2)
+	require.NotNil(t, creator.created[1].DueDate)
+	assert.True(t, creator.created[1].DueDate.Equal(scheduledAt.AddDate(0, 0, 5)),
+		"с тумблером срок = плановая дата + DueDays")
+
+	// Без аванса DueDays применяется от создания заявки.
+	template.CreateAheadDays = 0
+	repo.pending = []*models.EquipmentPeriodicTaskInstance{{
+		ID: uuid.New(), RealmID: realmID, TemplateID: templateID, EquipmentID: equipmentID,
+		Status: models.TaskInstancePending, ScheduledAt: time.Now().UTC().AddDate(0, 0, 10), CreatedBy: &authorID,
+	}}
+	require.NoError(t, svc.ProcessPendingTasks(ctx))
+	require.Len(t, creator.created, 3)
+	require.NotNil(t, creator.created[2].DueDate)
+	assert.WithinDuration(t, time.Now().UTC().AddDate(0, 0, 5), *creator.created[2].DueDate, time.Minute,
+		"без аванса срок — от создания + DueDays")
+
+	// Отрицательный DueDays в шаблоне отклоняется.
+	_, err := svc.CreatePeriodicTaskTemplate(ctx, &models.EquipmentTypePeriodicTaskDTO{
+		RealmID: realmID, EquipmentTypeID: uuid.New(), Title: "Проверка",
+		CategoryID: categoryID, PeriodMonths: 1, DueDays: -1, CreatedBy: &authorID,
+	})
+	assert.ErrorIs(t, err, models.ErrNotValid)
+}

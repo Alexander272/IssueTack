@@ -675,6 +675,10 @@ export interface IEquipmentTypePeriodicTask {
 	// Автостарт после установки единицы (ввод на месте, установка в устройство
 	// или в комплект).
 	autoStartOnInstall: boolean
+	// Срок выполнения создаваемой заявки в днях от даты её создания; 0 — без срока.
+	dueDays: number
+	// Суммировать ли аванс со сроком: срок = плановая дата + dueDays.
+	sumAheadAndDue: boolean
 	// Включено ли правило.
 	enabled: boolean
 	createdAt: string
@@ -697,6 +701,8 @@ export interface IEquipmentTypePeriodicTaskDTO {
 	createAheadDays: number
 	autoStartOnFirstAssign: boolean
 	autoStartOnInstall: boolean
+	dueDays: number
+	sumAheadAndDue: boolean
 	enabled: boolean
 }
 
@@ -771,8 +777,11 @@ export interface IEquipmentOperationTask {
 	title: string
 	description: string
 	categoryId: string
-	priority: Priority
+	// Пустой приоритет — приоритет из категории подставит TicketService.Create.
+	priority: string
 	daysBefore: number
+	// Срок выполнения создаваемой заявки в днях от даты её создания; 0 — срок из категории.
+	dueDays: number
 	enabled: boolean
 	createdAt: string
 	updatedAt: string
@@ -789,7 +798,9 @@ export interface IEquipmentOperationTaskDTO {
 	title?: string
 	description?: string
 	categoryId: string
-	priority: Priority
+	// Пустой — приоритет из категории.
+	priority: string
 	daysBefore?: number
+	dueDays: number
 	enabled: boolean
 }

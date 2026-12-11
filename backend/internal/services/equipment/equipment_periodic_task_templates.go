@@ -215,7 +215,7 @@ func templatePeriodMinDays(dto *models.EquipmentTypePeriodicTaskDTO) int {
 // Пустой base_mode (старый клиент/старые данные) трактуется как plan. Возвращает
 // копию DTO: тело запроса сервис не мутирует.
 func normalizePeriodicTemplateDTO(dto *models.EquipmentTypePeriodicTaskDTO) (*models.EquipmentTypePeriodicTaskDTO, error) {
-	if !dto.BaseMode.IsValid() || dto.CreateAheadDays < 0 {
+	if !dto.BaseMode.IsValid() || dto.CreateAheadDays < 0 || dto.DueDays < 0 {
 		return nil, models.ErrNotValid
 	}
 	if dto.PeriodYears < 0 || dto.PeriodMonths < 0 || dto.PeriodDays < 0 {

@@ -89,6 +89,7 @@ export const PeriodSummary: FC = () => {
 
 	return (
 		<Box
+			aria-live='polite'
 			sx={{
 				mt: 1,
 				display: 'flex',

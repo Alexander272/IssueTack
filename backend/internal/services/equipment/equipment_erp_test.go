@@ -17,9 +17,14 @@ import (
 type fakeTicketCreator struct {
 	created []*models.TicketDTO
 	err     error
+	// denyDue имитирует отказ TicketService на сроке: без срока создание проходит.
+	denyDue bool
 }
 
 func (f *fakeTicketCreator) Create(_ context.Context, dto *models.TicketDTO) error {
+	if f.denyDue && dto.DueDate != nil {
+		return models.ErrPermissionDenied
+	}
 	if f.err != nil {
 		return f.err
 	}

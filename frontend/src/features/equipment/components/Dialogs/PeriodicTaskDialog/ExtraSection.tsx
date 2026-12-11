@@ -4,6 +4,7 @@ import {
 	RadioGroup,
 	Radio,
 	FormControlLabel,
+	MenuItem,
 	TextField,
 	Collapse,
 	InputAdornment,
@@ -12,8 +13,11 @@ import { ChevronDownIcon } from 'lucide-mui'
 import { useState, type FC } from 'react'
 import { Controller, useFormContext, useWatch } from 'react-hook-form'
 import type { IEquipmentTypePeriodicTaskDTO } from '../../../types/equipment'
+import type { Priority } from '@/features/tasks/types/task'
+import { PRIORITY_MAP } from '@/features/tasks/constants/taskMaps'
 import { baseModeLabel, createAheadLabel } from '../../../utils/period'
 import { minPeriodDays, FIELD_LABEL_SX } from './types'
+import { ToggleField } from './ToggleField'
 
 // Секция «Дополнительно»: базовая дата отсчёта следующего запуска
 // (plan/completion) и аванс — за сколько дней до срока появляется заявка.
@@ -25,6 +29,9 @@ export const ExtraSection: FC = () => {
 
 	const baseMode = useWatch({ control, name: 'baseMode' })
 	const ahead = useWatch({ control, name: 'createAheadDays' })
+	const priority = useWatch({ control, name: 'priority' })
+	const dueDays = useWatch({ control, name: 'dueDays' })
+	const sumAheadAndDue = useWatch({ control, name: 'sumAheadAndDue' })
 	const years = useWatch({ control, name: 'periodYears' })
 	const months = useWatch({ control, name: 'periodMonths' })
 	const days = useWatch({ control, name: 'periodDays' })
@@ -34,7 +41,13 @@ export const ExtraSection: FC = () => {
 	const periodDaysMin = minPeriodDays(Number(years) || 0, Number(months) || 0, Number(days) || 0)
 	const maxAhead = Math.max(0, periodDaysMin - 1)
 
-	const summary = [baseModeLabel({ baseMode: mode }), createAheadLabel({ createAheadDays: aheadDays })]
+	const due = Number(dueDays) || 0
+	const summary = [
+		baseModeLabel({ baseMode: mode }),
+		createAheadLabel({ createAheadDays: aheadDays }),
+		priority ? PRIORITY_MAP[priority as Priority].label : '',
+		due > 0 && sumAheadAndDue && aheadDays > 0 ? `срок ${aheadDays + due} дн.` : due > 0 ? `срок ${due} дн.` : '',
+	]
 		.filter(Boolean)
 		.join(', ')
 
@@ -175,7 +188,7 @@ export const ExtraSection: FC = () => {
 											type='number'
 											size='small'
 											disabled={periodDaysMin <= 1}
-											sx={{ width: 140 }}
+											sx={{ width: 240 }}
 											slotProps={{
 												htmlInput: { min: 0, max: maxAhead },
 												input: {
@@ -207,6 +220,82 @@ export const ExtraSection: FC = () => {
 							)}
 						/>
 					</Box>
+
+					<Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5 }}>
+						<Box sx={{ flex: 1 }}>
+							<Typography variant='caption' sx={FIELD_LABEL_SX}>
+								Приоритет создаваемой заявки
+							</Typography>
+							<Controller
+								name='priority'
+								control={control}
+								render={({ field }) => (
+									<TextField
+										{...field}
+										select
+										fullWidth
+										value={field.value || 'medium'}
+										onChange={e => field.onChange(e.target.value)}
+									>
+										{(Object.keys(PRIORITY_MAP) as Priority[]).map(value => (
+											<MenuItem key={value} value={value}>
+												{PRIORITY_MAP[value].label}
+											</MenuItem>
+										))}
+									</TextField>
+								)}
+							/>
+						</Box>
+
+						<Box sx={{ flex: 1 }}>
+							<Typography variant='caption' sx={FIELD_LABEL_SX}>
+								Срок выполнения, дней
+							</Typography>
+							<Controller
+								name='dueDays'
+								control={control}
+								render={({ field }) => (
+									<TextField
+										{...field}
+										fullWidth
+										type='number'
+										placeholder='Из категории'
+										value={Number(field.value) === 0 ? '' : field.value}
+										onChange={event =>
+											field.onChange(Math.max(0, Math.trunc(Number(event.target.value || 0))))
+										}
+										slotProps={{
+											htmlInput: { min: 0 },
+											input: {
+												endAdornment: (
+													<InputAdornment position='end'>
+														<Typography sx={{ fontSize: '12px', color: '#6b7280' }}>
+															дн.
+														</Typography>
+													</InputAdornment>
+												),
+											},
+										}}
+									/>
+								)}
+							/>
+						</Box>
+					</Box>
+
+					<ToggleField<IEquipmentTypePeriodicTaskDTO>
+						name='sumAheadAndDue'
+						title='Суммировать аванс и срок'
+						description={checked => {
+							if (checked) {
+								return aheadDays > 0 && due > 0
+									? `Включено. Заявка создаётся за ${aheadDays} дн. до плана и получает срок ${due} дн. сверх этого, итого ${aheadDays + due} дн. от создания.`
+									: 'Срок = плановая дата + срок выше: окно от создания заявки равно аванс + срок.'
+							}
+							return aheadDays > 0 && due > 0
+								? `Сейчас срок заявки — плановая дата, срок ${due} дн. не применяется. Включите, чтобы срок отсчитывался после аванса.`
+								: 'Если заявка создаётся заранее, срок выполнения будет плановой датой, а не «создание + срок»'
+						}}
+					/>
 				</Box>
 			</Collapse>
 		</Box>
