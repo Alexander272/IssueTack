@@ -71,7 +71,7 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 	subtasks.Register(secure, h.services.Subtasks, h.middleware)
 	attachments.Register(secure, h.services.Attachments, h.services.Tickets, h.conf.FileServer.MaxSize, h.middleware)
 	checklists.Register(secure, h.services.Checklists)
-	comments.Register(secure, h.services.Comments, h.middleware)
+	comments.Register(secure, h.services.Comments, h.conf.FileServer.MaxSize, h.middleware)
 
 	groups.Register(secure, h.services.Groups, h.middleware)
 	categories.Register(secure, h.services.Categories, h.services.CategoryModifiers, h.middleware)

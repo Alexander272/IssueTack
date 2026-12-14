@@ -17,18 +17,24 @@ import (
 	"github.com/google/uuid"
 )
 
+// maxCommentFiles — кап числа файлов одного комментария: без него можно было
+// attach-ить десятки файлов по maxSize каждый (лимит только на файл, не на тело).
+const maxCommentFiles = 10
+
 type Handler struct {
 	service tickets.Comments
+	maxSize int64
 }
 
-func NewHandler(service tickets.Comments) *Handler {
+func NewHandler(service tickets.Comments, maxSize int64) *Handler {
 	return &Handler{
 		service: service,
+		maxSize: maxSize,
 	}
 }
 
-func Register(api *gin.RouterGroup, service tickets.Comments, middleware *middleware.Middleware) {
-	h := NewHandler(service)
+func Register(api *gin.RouterGroup, service tickets.Comments, maxSize int64, middleware *middleware.Middleware) {
+	h := NewHandler(service, maxSize)
 
 	comments := api.Group("/tickets/:id/comments", middleware.CheckPermissions(access.Reg.R(access.ResourceTicket).Read()))
 	{
@@ -77,6 +83,13 @@ func (h *Handler) create(c *gin.Context) {
 
 	realm := utils.GetRealmString(c)
 
+	// Лимит тела до разбора multipart: без него ParseMultipartForm бесконечно
+	// пишет тело во временные файлы (per-file проверки в сервисе срабатывают
+	// уже после парсинга). Как в attachments: maxSize на файл × кап файлов + запас.
+	if h.maxSize > 0 {
+		limit := h.maxSize*maxCommentFiles + (1 << 20)
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+	}
 	if err := c.Request.ParseMultipartForm(32 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
 		response.SendError(c, fmt.Errorf("%w: %v", models.ErrInvalidInput, err))
 		return
@@ -102,6 +115,10 @@ func (h *Handler) create(c *gin.Context) {
 	}
 
 	if files := c.Request.MultipartForm.File["files"]; len(files) > 0 {
+		if len(files) > maxCommentFiles {
+			response.SendError(c, fmt.Errorf("%w: не более %d файлов в комментарии", models.ErrInvalidInput, maxCommentFiles))
+			return
+		}
 		dto.Files = make([]*models.UploadAttachmentDTO, 0, len(files))
 		for _, fh := range files {
 			f, openErr := fh.Open()

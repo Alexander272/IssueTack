@@ -60,7 +60,9 @@ func (h *Handler) Init(conf *config.Config) *gin.Engine {
 		securityHeaders(),
 	)
 
-	if err := router.SetTrustedProxies([]string{"192.168.5.0/24", "192.168.4.0/24"}); err != nil {
+	// Доверенные прокси — только из конфига (http.trusted_proxies): пустой
+	// список отключает доверие к X-Forwarded-For (ClientIP = RemoteAddr).
+	if err := router.SetTrustedProxies(conf.Http.TrustedProxies); err != nil {
 		logger.Warn("invalid trusted proxies config", logger.ErrAttr(err))
 	}
 
