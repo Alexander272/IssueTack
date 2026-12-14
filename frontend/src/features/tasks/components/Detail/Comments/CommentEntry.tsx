@@ -64,7 +64,7 @@ export const CommentEntry = ({ comment, currentUserId, onDelete }: Props) => {
 						{displayName}
 					</Typography>
 					{comment.isInternal && (
-						<Tooltip title='Внутренний комментарий — виден исполнителю и менеджерам группы'>
+						<Tooltip title='Внутренний комментарий — виден участникам группы и начальникам области'>
 							<Box
 								sx={{
 									display: 'inline-flex',

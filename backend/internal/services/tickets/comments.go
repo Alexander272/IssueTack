@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -70,10 +71,10 @@ func (s *CommentService) GetByTicket(ctx context.Context, ticketID uuid.UUID, us
 		return nil, err
 	}
 
-	showAllInternal := s.ticketAccess.CheckInternalAssigneeAccess(ctx, &models.AccessCheckDTO{
+	showAllInternal := s.ticketAccess.CanSeeInternalComments(ctx, &models.AccessCheckDTO{
 		TicketID: ticketID,
 		UserID:   userID,
-	}) == nil
+	})
 
 	data, err := s.repo.GetByTicket(ctx, ticketID, userID, showAllInternal)
 	if err != nil {
@@ -97,7 +98,7 @@ func (s *CommentService) GetByTicket(ctx context.Context, ticketID uuid.UUID, us
 // (при work-доступе); внешний комментарий дополнительно разрешён заказчику (owner)
 // даже без work-доступа — это его способ общаться по заявке. Для «замороженных»
 // (resolved/closed/cancelled) внешние комментарии запрещены — допустимы только
-// внутренние, и только от исполнителя/менеджера группы (CheckInternalAssigneeAccess).
+// внутренние, и только от исполнителя/менеджера группы/начальника области (CheckInternalAssigneeAccess).
 // Если транзакция не передана, открывает собственную (owner-tx), чтобы
 // запись комментария была атомарной; side-эффекты (Mattermost, уведомления)
 // выполняются уже после фикса транзакции.
@@ -118,6 +119,9 @@ func (s *CommentService) Create(ctx context.Context, tx repository.Tx, dto *mode
 			return nil, models.ErrTicketFrozen
 		}
 		if err := s.ticketAccess.CheckInternalAssigneeAccess(ctx, check); err != nil {
+			if errors.Is(err, models.ErrPermissionDenied) {
+				return nil, denyTicketAccess("comment_create", "internal_on_frozen", dto.UserID, dto.TicketID)
+			}
 			return nil, err
 		}
 	} else {
@@ -131,6 +135,9 @@ func (s *CommentService) Create(ctx context.Context, tx repository.Tx, dto *mode
 			isOwner := ticket.Owner != nil && ticket.Owner.ID == dto.UserID && !ticket.OwnerMuted
 			isNotifier := ticket.HasNotifier(dto.UserID)
 			if dto.IsInternal || (!isOwner && !isNotifier) {
+				if errors.Is(err, models.ErrPermissionDenied) {
+					return nil, denyTicketAccess("comment_create", "work_access", dto.UserID, dto.TicketID)
+				}
 				return nil, err
 			}
 		}
@@ -285,7 +292,7 @@ func (s *CommentService) Delete(ctx context.Context, tx repository.Tx, dto *mode
 	}
 
 	if comment.UserID == nil || *comment.UserID != dto.ActorID {
-		return models.ErrPermissionDenied
+		return denyTicketAccess("comment_delete", "not_author", dto.ActorID, comment.TicketID)
 	}
 	if time.Since(comment.CreatedAt) > commentDeleteWindow {
 		return models.ErrCommentExpired

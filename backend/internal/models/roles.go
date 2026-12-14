@@ -83,6 +83,10 @@ type RolePermissionDTO struct {
 	ActorID      uuid.UUID `json:"actorId" db:"actor_id"`
 	RoleID       uuid.UUID `json:"roleId" db:"role_id"`
 	PermissionID uuid.UUID `json:"permissionId" db:"permission_id"`
+	// RealmID — realm, под которым запрос авторизован (заполняется сервером):
+	// без него Assign/DeletePermission выдавали бы права роли чужого реалма.
+	// Как в SetPermissionsDTO.
+	RealmID *uuid.UUID `json:"-" db:"-"`
 }
 
 // SetPermissionsDTO — замена набора прав роли. RealmID заполняется сервером:

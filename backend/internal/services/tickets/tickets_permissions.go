@@ -24,7 +24,10 @@ func (s *TicketService) isCreatorOrManager(ctx context.Context, ticket *models.T
 // Политика Casbin write сама по себе права на смену статуса не даёт — участник группы
 // с realm-wide write-правом (не admin) менять статус не может. Закрытие/отмена дополнительно
 // гейтятся isCreatorOrManager/владельцем (строгая проверка), терминальные статусы — ErrTicketFrozen.
-func (s *TicketService) canChangeStatus(ctx context.Context, ticket *models.Ticket, userID uuid.UUID, realm string) (bool, error) {
+// Реалм для supervisor-проверки берётся из тикета, а не из клиентского заголовка:
+// иначе начальник чужого реалма со своим realm-заголовком проходил бы сюда, а
+// начальник реалма тикета с чужим активным заголовком — нет.
+func (s *TicketService) canChangeStatus(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) (bool, error) {
 	if ticket.Creator.ID == userID {
 		return true, nil
 	}
@@ -41,7 +44,7 @@ func (s *TicketService) canChangeStatus(ctx context.Context, ticket *models.Tick
 	if isManager {
 		return true, nil
 	}
-	return s.access.IsRealmSupervisor(ctx, userID, realm)
+	return s.access.IsRealmSupervisor(ctx, userID, ticketRealm(ticket))
 }
 
 // isManagerOfGroup проверяет, является ли пользователь менеджером указанной группы тикета.
@@ -215,7 +218,14 @@ var activeStatuses = []models.TicketStatus{
 // TicketAccessService.CheckAccessOnTicket), поэтому клиентский realm-заголовок
 // не может расширить набор прав.
 func (s *TicketService) GetAccessFlags(ctx context.Context, ticket *models.Ticket, userID uuid.UUID) (*models.AccessFlags, error) {
-	flags := &models.AccessFlags{CanRead: true}
+	flags := &models.AccessFlags{}
+
+	// CanRead считается по-настоящему, а не предполагается: GetByID зовёт
+	// GetAccessFlags уже после своей read-проверки, но сам метод проверки не
+	// имеет и обязан отвечать правду для любого вызывающего (иначе флаги
+	// показывали кнопки действий по недоступной заявке).
+	readErr := s.access.CheckAccessOnTicket(ctx, ticket, userID, string(access.Read))
+	flags.CanRead = readErr == nil
 
 	writeErr := s.access.CheckAccessOnTicket(ctx, ticket, userID, string(access.Write))
 	flags.CanWrite = writeErr == nil
@@ -225,11 +235,27 @@ func (s *TicketService) GetAccessFlags(ctx context.Context, ticket *models.Ticke
 
 	flags.CanWork = flags.CanWrite || (ticket.Assignee != nil && ticket.Assignee.ID == userID)
 
-	// CanTake — заявку можно «взять в работу»: она активна (не resolved/closed/cancelled)
-	// и «забираема» — исполнителя нет совсем, либо исполнитель — другой пользователь,
-	// а заявка ещё в статусе open (см. Take). Кнопка не показывается «не-рабочим»:
-	// чистому заказчику (OwnerReadOnly), наблюдателю (NotifierReadOnly) и
-	// автору-без-групп (IsCustomer) — их роль просмотр/комментарий/решения, а не работа.
+	// IsAdmin — начальник области (realm supervisor): пользователь с realm-wide
+	// правами управления областью. Такому пользователю разрешены смена группы
+	// заявки и передача исполнителя мимо менеджера группы. Намеренно не через
+	// ticket:write — это право есть у рядовых сотрудников, и по нему фронт
+	// разблокировал бы смену группы на чужих заявках. Считается до CanTake:
+	// supervisor-исключение в «взять в работу» опирается на него же.
+	isAdmin, err := s.access.CanAdministerTickets(ctx, userID, ticket)
+	if err != nil {
+		return nil, err
+	}
+	flags.IsAdmin = isAdmin
+
+	// CanTake — заявку можно «взять в работу»: пользователь имеет read-доступ
+	// (зеркало гейта Take — раньше флаг read не учитывал и мог показать кнопку,
+	// на которую сервер отвечал AU002), она активна (не resolved/closed/
+	// cancelled) и «забираема» — исполнителя нет совсем, либо исполнитель —
+	// другой пользователь, а заявка ещё в статусе open; начальник области
+	// может забрать и ведущуюся другим заявку (см. Take). Кнопка не
+	// показывается «не-рабочим»: чистому заказчику (OwnerReadOnly),
+	// наблюдателю (NotifierReadOnly) и автору-без-групп (IsCustomer) — их роль
+	// просмотр/комментарий/решения, а не работа.
 	ownerReadOnly, err := s.access.OwnerReadOnly(ctx, ticket, userID)
 	if err != nil {
 		return nil, err
@@ -247,10 +273,10 @@ func (s *TicketService) GetAccessFlags(ctx context.Context, ticket *models.Ticke
 		}
 		nonWorker = isCustomer
 	}
-	flags.CanTake = !nonWorker &&
+	flags.CanTake = flags.CanRead && !nonWorker &&
 		!ticket.Status.IsInactive() &&
 		(ticket.Assignee == nil ||
-			(ticket.Assignee.ID != userID && ticket.Status == models.StatusOpen))
+			(ticket.Assignee.ID != userID && (ticket.Status == models.StatusOpen || isAdmin)))
 
 	// CanEditFields — право правки не-статусных полей (заголовок/описание и т.п.):
 	// создатель или менеджер группы всегда, владелец — пока заявка в статусе open.
@@ -261,18 +287,7 @@ func (s *TicketService) GetAccessFlags(ctx context.Context, ticket *models.Ticke
 	}
 	flags.CanEditFields = canEdit
 
-	// IsAdmin — начальник области (realm supervisor): пользователь с realm-wide
-	// правами управления областью. Такому пользователю разрешены смена группы
-	// заявки и передача исполнителя мимо менеджера группы. Намеренно не через
-	// ticket:write — это право есть у рядовых сотрудников, и по нему фронт
-	// разблокировал бы смену группы на чужих заявках.
-	isAdmin, err := s.access.CanAdministerTickets(ctx, userID, ticket)
-	if err != nil {
-		return nil, err
-	}
-	flags.IsAdmin = isAdmin
-
-	// IsManager — менеджер группы, к которой относится тикет (across-check never fails
+	// IsManager — менеджер группы, к której относится тикет (across-check never fails
 	// для тикета без группы — false). Такому пользователю разрешена смена исполнителя.
 	isManager, err := s.isManagerOfGroup(ctx, ticket.Group, userID)
 	if err != nil {
@@ -392,16 +407,10 @@ func (s *TicketService) computeAllowedStatuses(ctx context.Context, ticket *mode
 
 	switch {
 	case current == models.StatusClosed || current == models.StatusCancelled:
-		// Закрытая/отменённая заявка — «замороженная»: вернуть её в активные статусы
-		// нельзя никому (даже исполнителю с work-доступом). Разрешён лишь взаимообмен
-		// closed⇄cancelled автору/менеджеру группы/владельцу.
-		if isOwner || (ticket.Owner == nil && isCreatorOrMgr) {
-			if current == models.StatusClosed {
-				add(models.StatusCancelled)
-			} else {
-				add(models.StatusClosed)
-			}
-		}
+		// Закрытая/отменённая заявка — терминальна и неизменяема: Update
+		// отклоняет любую смену статуса с TK003 (ErrTicketFrozen). Предлагать
+		// здесь взаимообмен closed⇄cancelled нельзя — меню показывало переход,
+		// который сервер всегда отклонял.
 
 	case current == models.StatusResolved:
 		// Подтверждение решения — только владелец или (если нет владельца) автор/менеджер.

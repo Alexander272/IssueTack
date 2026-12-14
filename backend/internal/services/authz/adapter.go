@@ -82,11 +82,25 @@ func (s *adapterService) LoadPolicy(model model.Model) error {
 	if err != nil {
 		return err
 	}
+	// Root — глобальный суперпользователь: привязка роли root в любом одном
+	// реалме даёт те же права во всех реалмах (policy "p, root, *, *, *" выше).
+	// Группировка с wildcard-доменом "*" матчится Casbin в любом запрошенном
+	// домене, поэтому IsRealmSupervisor и мидлвара Enforce видят root
+	// начальником любого реалма без хардкода id пользователей. Дедуп — на
+	// случай привязок root в нескольких реалмах.
+	rootUsers := map[string]bool{}
 	for _, u := range users {
 		line := fmt.Sprintf("g, %s, %s, %s", u.UserID, u.RoleName, u.Realm)
 		// logger.Debug("permissions", logger.StringAttr("group", line))
 		if err := persist.LoadPolicyLine(line, model); err != nil {
 			return fmt.Errorf("failed to load group policy. error: %w", err)
+		}
+		if u.RoleName == "root" && !rootUsers[u.UserID.String()] {
+			rootUsers[u.UserID.String()] = true
+			line := fmt.Sprintf("g, %s, root, *", u.UserID)
+			if err := persist.LoadPolicyLine(line, model); err != nil {
+				return fmt.Errorf("failed to load root group policy. error: %w", err)
+			}
 		}
 	}
 

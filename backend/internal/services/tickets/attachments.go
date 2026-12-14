@@ -115,10 +115,10 @@ func (s *AttachmentService) GetByEntity(ctx context.Context, dto *models.EntityA
 		return data, nil
 	}
 
-	showInternal := s.ticketAccess.CheckInternalAssigneeAccess(ctx, &models.AccessCheckDTO{
+	showInternal := s.ticketAccess.CanSeeInternalComments(ctx, &models.AccessCheckDTO{
 		TicketID: dto.EntityID,
 		UserID:   dto.ActorID,
-	}) == nil
+	})
 	if showInternal {
 		return data, nil
 	}

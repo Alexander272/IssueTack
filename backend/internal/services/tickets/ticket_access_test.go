@@ -547,6 +547,129 @@ func TestTicketAccessService_CanCreateSubtask_NotifierOnlyDenied(t *testing.T) {
 	assert.False(t, ok)
 }
 
+// TestTicketAccessService_CanSeeInternalComments — круг видимости внутренних
+// комментариев шире круга создания: assignee, участник группы, менеджер группы
+// и начальник области видят все внутренние; создатель сам по себе — только
+// свои (здесь: чужие не видит), посторонний — ничего.
+func TestTicketAccessService_CanSeeInternalComments(t *testing.T) {
+	ctx := context.Background()
+
+	newSvc := func() (*mocks.MockTicketsRepo, *mocks.MockGroupsRepo, *mocks.MockAccessPolicies, *TicketAccessService) {
+		mockRepo := new(mocks.MockTicketsRepo)
+		mockGroups := new(mocks.MockGroupsRepo)
+		mockPolicies := new(mocks.MockAccessPolicies)
+		return mockRepo, mockGroups, mockPolicies, NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
+	}
+
+	t.Run("исполнитель видит", func(t *testing.T) {
+		mockRepo, _, _, svc := newSvc()
+		userID, ticketID := uuid.New(), uuid.New()
+		mockRepo.On("GetByID", mock.Anything, &models.GetTicketByIdDTO{ID: ticketID}).
+			Return(&models.Ticket{ID: ticketID, Assignee: &models.UserShort{ID: userID}}, nil)
+
+		assert.True(t, svc.CanSeeInternalComments(ctx, &models.AccessCheckDTO{TicketID: ticketID, UserID: userID}))
+	})
+
+	t.Run("участник группы видит", func(t *testing.T) {
+		mockRepo, mockGroups, _, svc := newSvc()
+		userID, ticketID, groupID := uuid.New(), uuid.New(), uuid.New()
+		mockRepo.On("GetByID", mock.Anything, &models.GetTicketByIdDTO{ID: ticketID}).
+			Return(&models.Ticket{ID: ticketID, Group: &models.GroupShort{ID: groupID}}, nil)
+		mockGroups.On("IsMember", mock.Anything, groupID, userID).Return(true, nil)
+
+		assert.True(t, svc.CanSeeInternalComments(ctx, &models.AccessCheckDTO{TicketID: ticketID, UserID: userID}))
+	})
+
+	t.Run("менеджер группы видит", func(t *testing.T) {
+		mockRepo, mockGroups, _, svc := newSvc()
+		userID, ticketID, groupID := uuid.New(), uuid.New(), uuid.New()
+		mockRepo.On("GetByID", mock.Anything, &models.GetTicketByIdDTO{ID: ticketID}).
+			Return(&models.Ticket{ID: ticketID, Group: &models.GroupShort{ID: groupID}}, nil)
+		mockGroups.On("IsMember", mock.Anything, groupID, userID).Return(false, nil)
+		mockGroups.On("GetManagedGroups", mock.Anything, userID, (*uuid.UUID)(nil)).Return([]uuid.UUID{groupID}, nil)
+
+		assert.True(t, svc.CanSeeInternalComments(ctx, &models.AccessCheckDTO{TicketID: ticketID, UserID: userID}))
+	})
+
+	t.Run("начальник области видит", func(t *testing.T) {
+		mockRepo, _, mockPolicies, svc := newSvc()
+		userID, ticketID, realmID := uuid.New(), uuid.New(), uuid.New()
+		mockRepo.On("GetByID", mock.Anything, &models.GetTicketByIdDTO{ID: ticketID}).
+			Return(&models.Ticket{ID: ticketID, RealmID: &realmID}, nil)
+		mockPolicies.On("Enforce", userID.String(), realmID.String(), string(access.ResourceCategory), string(access.Write)).Return(true, nil)
+
+		assert.True(t, svc.CanSeeInternalComments(ctx, &models.AccessCheckDTO{TicketID: ticketID, UserID: userID}))
+	})
+
+	t.Run("создатель без ролей чужие не видит", func(t *testing.T) {
+		mockRepo, _, mockPolicies, svc := newSvc()
+		userID, ticketID := uuid.New(), uuid.New()
+		mockRepo.On("GetByID", mock.Anything, &models.GetTicketByIdDTO{ID: ticketID}).
+			Return(&models.Ticket{
+				ID:       ticketID,
+				Creator:  models.UserShort{ID: userID},
+				Assignee: &models.UserShort{ID: uuid.New()},
+			}, nil)
+		mockPolicies.On("Enforce", userID.String(), "", string(access.ResourceCategory), string(access.Write)).Return(false, nil)
+		mockPolicies.On("Enforce", userID.String(), "", string(access.ResourceSite), string(access.Write)).Return(false, nil)
+
+		assert.False(t, svc.CanSeeInternalComments(ctx, &models.AccessCheckDTO{TicketID: ticketID, UserID: userID}))
+	})
+
+	t.Run("посторонний в группе не видит", func(t *testing.T) {
+		mockRepo, mockGroups, mockPolicies, svc := newSvc()
+		userID, ticketID, groupID, realmID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+		mockRepo.On("GetByID", mock.Anything, &models.GetTicketByIdDTO{ID: ticketID}).
+			Return(&models.Ticket{ID: ticketID, RealmID: &realmID, Group: &models.GroupShort{ID: groupID}}, nil)
+		mockGroups.On("IsMember", mock.Anything, groupID, userID).Return(false, nil)
+		mockGroups.On("GetManagedGroups", mock.Anything, userID, (*uuid.UUID)(nil)).Return([]uuid.UUID{}, nil)
+		mockPolicies.On("Enforce", userID.String(), realmID.String(), string(access.ResourceCategory), string(access.Write)).Return(false, nil)
+		mockPolicies.On("Enforce", userID.String(), realmID.String(), string(access.ResourceSite), string(access.Write)).Return(false, nil)
+
+		assert.False(t, svc.CanSeeInternalComments(ctx, &models.AccessCheckDTO{TicketID: ticketID, UserID: userID}))
+	})
+}
+
+// TestTicketAccessService_CheckInternalAssigneeAccess_Supervisor — создание
+// внутреннего комментария на замороженной заявке доступно начальнику области,
+// но не рядовому участнику группы (круг создания уже круга видимости).
+func TestTicketAccessService_CheckInternalAssigneeAccess_Supervisor(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("начальник области пишет внутренний", func(t *testing.T) {
+		mockRepo := new(mocks.MockTicketsRepo)
+		mockGroups := new(mocks.MockGroupsRepo)
+		mockPolicies := new(mocks.MockAccessPolicies)
+		svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
+
+		userID, ticketID, groupID, realmID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+		mockRepo.On("GetByID", mock.Anything, &models.GetTicketByIdDTO{ID: ticketID}).
+			Return(&models.Ticket{ID: ticketID, RealmID: &realmID, Group: &models.GroupShort{ID: groupID}}, nil)
+		mockGroups.On("GetManagedGroups", mock.Anything, userID, (*uuid.UUID)(nil)).Return([]uuid.UUID{}, nil)
+		mockPolicies.On("Enforce", userID.String(), realmID.String(), string(access.ResourceCategory), string(access.Write)).Return(true, nil)
+
+		err := svc.CheckInternalAssigneeAccess(ctx, &models.AccessCheckDTO{TicketID: ticketID, UserID: userID})
+		assert.NoError(t, err)
+	})
+
+	t.Run("участник группы внутренний на замороженной не пишет", func(t *testing.T) {
+		mockRepo := new(mocks.MockTicketsRepo)
+		mockGroups := new(mocks.MockGroupsRepo)
+		mockPolicies := new(mocks.MockAccessPolicies)
+		svc := NewTicketAccessService(mockRepo, mockGroups, mockPolicies)
+
+		userID, ticketID, groupID, realmID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+		mockRepo.On("GetByID", mock.Anything, &models.GetTicketByIdDTO{ID: ticketID}).
+			Return(&models.Ticket{ID: ticketID, RealmID: &realmID, Group: &models.GroupShort{ID: groupID}}, nil)
+		mockGroups.On("GetManagedGroups", mock.Anything, userID, (*uuid.UUID)(nil)).Return([]uuid.UUID{}, nil)
+		mockPolicies.On("Enforce", userID.String(), realmID.String(), string(access.ResourceCategory), string(access.Write)).Return(false, nil)
+		mockPolicies.On("Enforce", userID.String(), realmID.String(), string(access.ResourceSite), string(access.Write)).Return(false, nil)
+
+		err := svc.CheckInternalAssigneeAccess(ctx, &models.AccessCheckDTO{TicketID: ticketID, UserID: userID})
+		assert.ErrorIs(t, err, models.ErrPermissionDenied)
+	})
+}
+
 func TestTicketAccessService_NotifierReadOnly(t *testing.T) {
 	mockRepo := new(mocks.MockTicketsRepo)
 	mockGroups := new(mocks.MockGroupsRepo)

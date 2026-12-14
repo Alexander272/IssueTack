@@ -9,11 +9,11 @@ import (
 	"github.com/google/uuid"
 )
 
-// CheckInternalAssigneeAccess — узкая "ролевая" проверка без Casbin-домена (realm)
-// и без учёта создателя: пользователь должен быть исполнителем (assignee) тикета или
-// менеджером его группы. Используется там, где важно именно членство роли, а не write-права —
-// например, чтобы решить, показывать ли пользователю внутренние комментарии
-// (см. CommentService.GetByTicket).
+// CheckInternalAssigneeAccess — гейт создания внутреннего комментария на
+// замороженной заявке: исполнитель (assignee) тикета, менеджер его группы или
+// начальник области (supervisor, в т.ч. глобальный root) в реалме тикета.
+// Видимость уже включённых комментариев — CanSeeInternalComments ниже, круг там
+// шире (добавлены участники группы).
 func (s *TicketAccessService) CheckInternalAssigneeAccess(ctx context.Context, dto *models.AccessCheckDTO) error {
 	ticket, err := s.repo.GetByID(ctx, &models.GetTicketByIdDTO{ID: dto.TicketID})
 	if err != nil {
@@ -36,7 +36,54 @@ func (s *TicketAccessService) CheckInternalAssigneeAccess(ctx context.Context, d
 		}
 	}
 
+	supervisor, err := s.IsRealmSupervisor(ctx, dto.UserID, ticketRealm(ticket))
+	if err != nil {
+		return err
+	}
+	if supervisor {
+		return nil
+	}
+
 	return models.ErrPermissionDenied
+}
+
+// CanSeeInternalComments сообщает, видны ли пользователю внутренние комментарии
+// тикета (и их вложения): исполнитель, менеджер или участник группы тикета,
+// либо начальник области (supervisor, в т.ч. глобальный root) в реалме тикета.
+// Создатель сам по себе чужие внутренние не видит — только свои (фильтр
+// репозитория по user_id при showAllInternal=false). Ошибки зависимостей —
+// fail-closed (false): скрытое остаётся скрытым.
+func (s *TicketAccessService) CanSeeInternalComments(ctx context.Context, dto *models.AccessCheckDTO) bool {
+	ticket, err := s.repo.GetByID(ctx, &models.GetTicketByIdDTO{ID: dto.TicketID})
+	if err != nil {
+		return false
+	}
+
+	if ticket.Assignee != nil && ticket.Assignee.ID == dto.UserID {
+		return true
+	}
+
+	if ticket.Group != nil {
+		member, err := s.groups.IsMember(ctx, ticket.Group.ID, dto.UserID)
+		if err != nil {
+			return false
+		}
+		if member {
+			return true
+		}
+		managed, err := s.groups.GetManagedGroups(ctx, dto.UserID, nil)
+		if err != nil {
+			return false
+		}
+		for _, gid := range managed {
+			if gid == ticket.Group.ID {
+				return true
+			}
+		}
+	}
+
+	supervisor, err := s.IsRealmSupervisor(ctx, dto.UserID, ticketRealm(ticket))
+	return err == nil && supervisor
 }
 
 // IsRealmSupervisor определяет, является ли пользователь «начальником области» в реалме:

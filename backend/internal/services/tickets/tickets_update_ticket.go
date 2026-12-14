@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -22,11 +23,6 @@ func (s *TicketService) updateTicket(
 	opts *ticketUpdateOptions,
 ) (changes []*models.FieldChange, err error) {
 	err = func() error {
-		realmStr := ""
-		if dto.RealmID != nil {
-			realmStr = dto.RealmID.String()
-		}
-
 		assignedOnly := false
 		adminOnlyEdit := false
 		ownerOnly := false
@@ -41,6 +37,9 @@ func (s *TicketService) updateTicket(
 				// ownerTransitionAllowed. Автор без владельца остаётся «заказчиком»
 				// своей заявки (см. canEditFields ниже).
 				if !isOwnerOnlyOrCreatorWithoutOwner(old, dto.Actor.ID) {
+					if errors.Is(err, models.ErrPermissionDenied) {
+						return denyTicketAccess("update", "write_or_work_access", dto.Actor.ID, *dto.ID)
+					}
 					return err
 				}
 				ownerOnly = true
@@ -112,7 +111,7 @@ func (s *TicketService) updateTicket(
 					return fmt.Errorf("failed to check owner mute access: %w", err)
 				}
 				if !okManage {
-					return models.ErrPermissionDenied
+					return denyTicketAccess("update", "owner_muted_requires_manager", dto.Actor.ID, *dto.ID)
 				}
 			}
 			if resultOwnerMuted != oldTicket.OwnerMuted || (dto.HasField("ownerMuted") && dto.OwnerMuted != resultOwnerMuted) {
@@ -122,17 +121,17 @@ func (s *TicketService) updateTicket(
 		}
 
 		if dto.HasField("status") && dto.Status != oldTicket.Status {
-			ok, err := s.canChangeStatus(ctx, oldTicket, dto.Actor.ID, realmStr)
+			ok, err := s.canChangeStatus(ctx, oldTicket, dto.Actor.ID)
 			if err != nil {
 				return fmt.Errorf("failed to check status access: %w", err)
 			}
 			if !ok {
-				return models.ErrPermissionDenied
+				return denyTicketAccess("update", "status_change", dto.Actor.ID, *dto.ID)
 			}
 		}
 
 		if ownerOnly && dto.HasField("status") && dto.Status != oldTicket.Status && !s.ownerTransitionAllowed(oldTicket, dto) {
-			return models.ErrPermissionDenied
+			return denyTicketAccess("update", "owner_transition", dto.Actor.ID, *dto.ID)
 		}
 
 		// Закрытая/отменённая заявка — терминальна: её статус изменить нельзя
@@ -152,7 +151,7 @@ func (s *TicketService) updateTicket(
 				ok = true
 			}
 			if !ok {
-				return models.ErrPermissionDenied
+				return denyTicketAccess("update", "close_or_cancel", dto.Actor.ID, *dto.ID)
 			}
 		}
 
@@ -221,7 +220,7 @@ func (s *TicketService) updateTicket(
 			(modifierID(oldTicket) != nil || dto.CategoryModifierID != nil) {
 			for _, change := range changes {
 				if change.Tag == models.ActionDueDateChanged || change.Tag == models.ActionPriorityChanged {
-					return models.ErrPermissionDenied
+					return denyTicketAccess("update", "modifier_due_priority", dto.Actor.ID, *dto.ID)
 				}
 			}
 		}
@@ -268,14 +267,14 @@ func (s *TicketService) updateTicket(
 					continue
 				}
 				if oldTicket.RealmID == nil {
-					return models.ErrPermissionDenied
+					return denyTicketAccess("update", "group_change_no_realm", dto.Actor.ID, *dto.ID)
 				}
 				memberGroups, mgrErr := s.groups.GetMemberGroups(ctx, dto.Actor.ID, oldTicket.RealmID)
 				if mgrErr != nil {
 					return fmt.Errorf("failed to get member groups: %w", mgrErr)
 				}
 				if len(memberGroups) == 0 {
-					return models.ErrPermissionDenied
+					return denyTicketAccess("update", "group_change_not_member", dto.Actor.ID, *dto.ID)
 				}
 			case models.ActionAssigned, models.ActionAssignChanged:
 				if isAdmin {
@@ -289,20 +288,20 @@ func (s *TicketService) updateTicket(
 					continue
 				}
 				if oldTicket.RealmID == nil || dto.AssigneeID == nil {
-					return models.ErrPermissionDenied
+					return denyTicketAccess("update", "assignee_change_no_realm", dto.Actor.ID, *dto.ID)
 				}
 				memberGroups, mgrErr := s.groups.GetMemberGroups(ctx, dto.Actor.ID, oldTicket.RealmID)
 				if mgrErr != nil {
 					return fmt.Errorf("failed to get member groups: %w", mgrErr)
 				}
 				if len(memberGroups) == 0 {
-					return models.ErrPermissionDenied
+					return denyTicketAccess("update", "assignee_change_not_member", dto.Actor.ID, *dto.ID)
 				}
 				if err := s.validateRealmExecutor(ctx, *dto.AssigneeID, *oldTicket.RealmID); err != nil {
 					return err
 				}
 			case models.ActionManagerChanged:
-				return models.ErrPermissionDenied
+				return denyTicketAccess("update", "manager_change_forbidden", dto.Actor.ID, *dto.ID)
 			}
 		}
 
@@ -354,10 +353,10 @@ func (s *TicketService) updateTicket(
 					// сгенерированы сервером в prepareUpdateModifier. Произвольную
 					// правку срока/приоритета исполнитель-не-создатель не получает.
 					if !modifierResult.Applied {
-						return models.ErrPermissionDenied
+						return denyTicketAccess("update", "assigned_only_due_priority", dto.Actor.ID, *dto.ID)
 					}
 				default:
-					return models.ErrPermissionDenied
+					return denyTicketAccess("update", "assigned_only_field:"+string(change.Tag), dto.Actor.ID, *dto.ID)
 				}
 			}
 		}
@@ -370,7 +369,7 @@ func (s *TicketService) updateTicket(
 			for _, change := range changes {
 				switch change.Tag {
 				case models.ActionTitleChanged, models.ActionDescriptionChanged:
-					return models.ErrPermissionDenied
+					return denyTicketAccess("update", "admin_title_description", dto.Actor.ID, *dto.ID)
 				}
 			}
 		}
@@ -389,7 +388,7 @@ func (s *TicketService) updateTicket(
 					return editErr
 				}
 				if !ownerEdit {
-					return models.ErrPermissionDenied
+					return denyTicketAccess("update", "owner_fields", dto.Actor.ID, *dto.ID)
 				}
 			}
 		}

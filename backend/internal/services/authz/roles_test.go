@@ -352,6 +352,82 @@ func TestRoleService_SetPermissions_NotEditableRole(t *testing.T) {
 
 // Системная роль (is_system=true) прав и создаётся как обычная: система нужна
 // только чтобы её нельзя было удалить. Регресс на возврат IsSystem в гвард
+// AssignPermission/DeletePermission несут тот же safeguard, что и
+// SetPermissions (editableRoleInRealm): роль ищется в авторизованном реалме,
+// неприкасаемую (is_editable=false) трогать нельзя, без реалма запрос
+// отклоняется до репозитория. HTTP-роутов у этих методов нет, но в интерфейсе
+// они есть — без safeguard первый же будущий роут открыл бы выдачу прав
+// чужого реалма в обход SetPermissions.
+func TestRoleService_AssignPermission_ForeignRealm(t *testing.T) {
+	mockRepo, _, _, _, svc := roleServiceFixtures()
+
+	roleID := uuid.New()
+	realmID := uuid.New()
+	mockRepo.On("GetOne", mock.Anything, &models.GetRoleDTO{ID: roleID, RealmID: &realmID}).
+		Return(nil, models.ErrNotFound)
+
+	err := svc.AssignPermission(context.Background(), &models.RolePermissionDTO{
+		RoleID: roleID, PermissionID: uuid.New(), RealmID: &realmID,
+	})
+	assert.ErrorIs(t, err, models.ErrNotFound)
+	mockRepo.AssertNotCalled(t, "AssignPermission", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestRoleService_AssignPermission_NotEditableRole(t *testing.T) {
+	mockRepo, _, _, _, svc := roleServiceFixtures()
+
+	roleID := uuid.New()
+	realmID := uuid.New()
+	mockRepo.On("GetOne", mock.Anything, &models.GetRoleDTO{ID: roleID, RealmID: &realmID}).
+		Return(&models.Role{ID: roleID, IsSystem: true, IsEditable: false}, nil)
+
+	err := svc.AssignPermission(context.Background(), &models.RolePermissionDTO{
+		RoleID: roleID, PermissionID: uuid.New(), RealmID: &realmID,
+	})
+	assert.ErrorIs(t, err, models.ErrRoleNotEditable)
+	mockRepo.AssertNotCalled(t, "AssignPermission", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestRoleService_AssignPermission_NoRealm(t *testing.T) {
+	mockRepo, _, _, _, svc := roleServiceFixtures()
+
+	err := svc.AssignPermission(context.Background(), &models.RolePermissionDTO{
+		RoleID: uuid.New(), PermissionID: uuid.New(),
+	})
+	assert.ErrorIs(t, err, models.ErrPermissionDenied)
+	mockRepo.AssertNotCalled(t, "GetOne", mock.Anything, mock.Anything)
+}
+
+func TestRoleService_DeletePermission_NotEditableRole(t *testing.T) {
+	mockRepo, _, _, _, svc := roleServiceFixtures()
+
+	roleID := uuid.New()
+	realmID := uuid.New()
+	mockRepo.On("GetOne", mock.Anything, &models.GetRoleDTO{ID: roleID, RealmID: &realmID}).
+		Return(&models.Role{ID: roleID, IsSystem: true, IsEditable: false}, nil)
+
+	err := svc.DeletePermission(context.Background(), &models.RolePermissionDTO{
+		RoleID: roleID, PermissionID: uuid.New(), RealmID: &realmID,
+	})
+	assert.ErrorIs(t, err, models.ErrRoleNotEditable)
+	mockRepo.AssertNotCalled(t, "DeletePermission", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestRoleService_AssignPermission_Success(t *testing.T) {
+	mockRepo, _, _, _, svc := roleServiceFixtures()
+
+	roleID := uuid.New()
+	realmID := uuid.New()
+	dto := &models.RolePermissionDTO{RoleID: roleID, PermissionID: uuid.New(), RealmID: &realmID}
+	mockRepo.On("GetOne", mock.Anything, &models.GetRoleDTO{ID: roleID, RealmID: &realmID}).
+		Return(&models.Role{ID: roleID, IsEditable: true}, nil)
+	mockRepo.On("AssignPermission", mock.Anything, nil, dto).Return(nil)
+
+	err := svc.AssignPermission(context.Background(), dto)
+	assert.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+}
+
 // SetPermissions — именно это ломало настройку прав chief/admin/user.
 func TestRoleService_SetPermissions_SystemButEditableRole(t *testing.T) {
 	mockPerms := new(mocks.MockPermissionsRepo)

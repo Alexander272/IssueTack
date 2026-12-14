@@ -9,6 +9,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
+	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
 
@@ -22,9 +23,16 @@ type TicketAccessChecker interface {
 	// CheckWorkAccess проверяет право на "рабочий" доступ к тикету:
 	// write-доступ или пользователь является исполнителем (assignee).
 	CheckWorkAccess(ctx context.Context, dto *models.AccessCheckDTO) error
-	// CheckInternalAssigneeAccess проверяет, что пользователь является исполнителем (assignee)
-	// тикета или менеджером его группы.
+	// CheckInternalAssigneeAccess проверяет право писать внутренние комментарии
+	// на замороженной заявке: исполнитель (assignee) тикета, менеджер его группы
+	// или начальник области (supervisor, в т.ч. root) в реалме тикета.
 	CheckInternalAssigneeAccess(ctx context.Context, dto *models.AccessCheckDTO) error
+	// CanSeeInternalComments проверяет видимость внутренних комментариев и их
+	// вложений: исполнитель, менеджер или участник группы тикета, либо
+	// начальник области в реалме тикета. Круг видимости шире круга создания
+	// (CheckInternalAssigneeAccess): участник группы видит внутренние заметки,
+	// но писать внутренние на замороженной заявке не может.
+	CanSeeInternalComments(ctx context.Context, dto *models.AccessCheckDTO) bool
 	// CheckAccessOnTicket выполняет проверку доступа по уже загруженному тикету —
 	// общая основа для CheckAccess и логики статусов. Атрибуты тикета решают всегда,
 	// а отказ по ним компенсирует только IsRealmSupervisor; realm-wide
@@ -154,6 +162,23 @@ func (s *TicketAccessService) CheckAccessOnTicket(ctx context.Context, ticket *m
 		return nil
 	}
 
+	return models.ErrPermissionDenied
+}
+
+// denyTicketAccess логирует причину отказа в доступе к тикету и возвращает
+// единый ErrPermissionDenied: наружу отказы одинаковы (AU002), но без причины
+// разбор инцидентов вида «почему 403 у root» невозможен. reason — короткий
+// машинный код гейта (read_access, owner_readonly, assigned_to_other, ...).
+func denyTicketAccess(operation, reason string, actorID, ticketID uuid.UUID) error {
+	args := []any{
+		logger.StringAttr("operation", operation),
+		logger.StringAttr("reason", reason),
+		logger.StringAttr("actor_id", actorID.String()),
+	}
+	if ticketID != uuid.Nil {
+		args = append(args, logger.StringAttr("ticket_id", ticketID.String()))
+	}
+	logger.Warn("ticket access denied", args...)
 	return models.ErrPermissionDenied
 }
 

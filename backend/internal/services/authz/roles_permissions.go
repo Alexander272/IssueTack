@@ -56,8 +56,31 @@ func (s *RoleService) Delete(ctx context.Context, dto *models.DeleteRoleDTO) err
 	return nil
 }
 
-// AssignPermission назначает право роли.
+// editableRoleInRealm загружает роль и проверяет, что запрос авторизован
+// именно в её реалме и что роль вообще можно менять (is_editable): без
+// проверки реалма можно было бы выдать права роли чужого реалма (в т.ч. своей,
+// получив realm-wide category:write и став начальником области), а без
+// is_editable — править неприкасаемую root. Общий safeguard SetPermissions,
+// AssignPermission и DeletePermission.
+func (s *RoleService) editableRoleInRealm(ctx context.Context, roleID uuid.UUID, realmID *uuid.UUID) (*models.Role, error) {
+	if realmID == nil || *realmID == uuid.Nil {
+		return nil, fmt.Errorf("%w: роль должна принадлежать realm запроса", models.ErrPermissionDenied)
+	}
+	role, err := s.repo.GetOne(ctx, &models.GetRoleDTO{ID: roleID, RealmID: realmID})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get role: %w", err)
+	}
+	if !role.IsEditable {
+		return nil, models.ErrRoleNotEditable
+	}
+	return role, nil
+}
+
+// AssignPermission назначает право роли (роль — в авторизованном реалме и редактируема).
 func (s *RoleService) AssignPermission(ctx context.Context, dto *models.RolePermissionDTO) error {
+	if _, err := s.editableRoleInRealm(ctx, dto.RoleID, dto.RealmID); err != nil {
+		return err
+	}
 	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		err := s.repo.AssignPermission(ctx, tx, dto)
 		if err != nil {
@@ -67,8 +90,11 @@ func (s *RoleService) AssignPermission(ctx context.Context, dto *models.RolePerm
 	})
 }
 
-// DeletePermission отзывает право у роли.
+// DeletePermission отзывает право у роли (роль — в авторизованном реалме и редактируема).
 func (s *RoleService) DeletePermission(ctx context.Context, dto *models.RolePermissionDTO) error {
+	if _, err := s.editableRoleInRealm(ctx, dto.RoleID, dto.RealmID); err != nil {
+		return err
+	}
 	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		err := s.repo.DeletePermission(ctx, tx, dto)
 		if err != nil {
@@ -89,13 +115,8 @@ func (s *RoleService) DeletePermission(ctx context.Context, dto *models.RolePerm
 // is_editable=false — любую правку, и такой флаг имеет только root. Системные, но
 // редактируемые роли (chief/admin/user) правятся как обычные.
 func (s *RoleService) SetPermissions(ctx context.Context, dto *models.SetPermissionsDTO) error {
-	role, err := s.repo.GetOne(ctx, &models.GetRoleDTO{ID: dto.RoleID, RealmID: dto.RealmID})
-	if err != nil {
-		return fmt.Errorf("failed to get role: %w", err)
-	}
-
-	if !role.IsEditable {
-		return models.ErrRoleNotEditable
+	if _, err := s.editableRoleInRealm(ctx, dto.RoleID, dto.RealmID); err != nil {
+		return err
 	}
 
 	perms, err := parseUUIDs(dto.PermissionIDs)

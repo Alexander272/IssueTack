@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -15,8 +16,14 @@ import (
 // (assignee) и переводит заявку в статус in_progress. Разрешено, если заявка
 // активна (не resolved/closed/cancelled), пользователь имеет read-доступ и заявка
 // «забираема» — не имеет исполнителя вовсе, либо исполнитель — другой пользователь,
-// а заявка ещё в статусе open. Если исполнитель уже является текущим пользователем —
-// отказ (нет смысла брать собственную заявку).
+// а заявка ещё в статусе open. Начальник области (в т.ч. root в реалме тикета)
+// может забрать и уже ведущуюся другим заявку: он и так вправе переназначить её
+// через Update (adminOnlyEdit). Если исполнитель уже является текущим
+// пользователем — отказ (нет смысла брать собственную заявку).
+//
+// Все отказы по правам возвращают один ErrPermissionDenied (AU002), поэтому
+// причина отказа пишется в Warn-лог (denied): без неё разбор «почему root
+// получил 403» упирался в одинаковые строки логов.
 func (s *TicketService) Take(ctx context.Context, dto *models.TakeTicketDTO) error {
 	ticket, err := s.repo.GetByID(ctx, &models.GetTicketByIdDTO{ID: dto.ID})
 	if err != nil {
@@ -27,7 +34,14 @@ func (s *TicketService) Take(ctx context.Context, dto *models.TakeTicketDTO) err
 		return models.ErrTicketFrozen
 	}
 
+	denied := func(reason string) error {
+		return denyTicketAccess("take", reason, dto.Actor.ID, dto.ID)
+	}
+
 	if err := s.access.CheckAccessOnTicket(ctx, ticket, dto.Actor.ID, string(access.Read)); err != nil {
+		if errors.Is(err, models.ErrPermissionDenied) {
+			return denied("read_access")
+		}
 		return err
 	}
 
@@ -39,14 +53,14 @@ func (s *TicketService) Take(ctx context.Context, dto *models.TakeTicketDTO) err
 		return err
 	}
 	if ownerReadOnly {
-		return models.ErrPermissionDenied
+		return denied("owner_readonly")
 	}
 	notifierReadOnly, err := s.access.NotifierReadOnly(ctx, ticket, dto.Actor.ID)
 	if err != nil {
 		return err
 	}
 	if notifierReadOnly {
-		return models.ErrPermissionDenied
+		return denied("notifier_readonly")
 	}
 	if ticket.Creator.ID == dto.Actor.ID {
 		customer, err := s.access.IsCustomer(ctx, ticket, dto.Actor.ID)
@@ -54,16 +68,22 @@ func (s *TicketService) Take(ctx context.Context, dto *models.TakeTicketDTO) err
 			return err
 		}
 		if customer {
-			return models.ErrPermissionDenied
+			return denied("customer_creator")
 		}
 	}
 
 	if ticket.Assignee != nil {
 		if ticket.Assignee.ID == dto.Actor.ID {
-			return models.ErrPermissionDenied
+			return denied("already_assignee")
 		}
 		if ticket.Status != models.StatusOpen {
-			return models.ErrPermissionDenied
+			supervisor, err := s.access.IsRealmSupervisor(ctx, dto.Actor.ID, ticketRealm(ticket))
+			if err != nil {
+				return err
+			}
+			if !supervisor {
+				return denied("assigned_to_other")
+			}
 		}
 	}
 

@@ -1524,6 +1524,11 @@ func (m *MockTicketAccessChecker) CheckInternalAssigneeAccess(ctx context.Contex
 	return args.Error(0)
 }
 
+func (m *MockTicketAccessChecker) CanSeeInternalComments(ctx context.Context, dto *models.AccessCheckDTO) bool {
+	args := m.Called(ctx, dto)
+	return args.Bool(0)
+}
+
 func (m *MockTicketAccessChecker) CheckAccessOnTicket(ctx context.Context, ticket *models.Ticket, userID uuid.UUID, action string) error {
 	args := m.Called(ctx, ticket, userID, action)
 	return args.Error(0)

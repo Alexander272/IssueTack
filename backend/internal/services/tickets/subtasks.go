@@ -146,7 +146,7 @@ func (s *SubtaskService) Create(ctx context.Context, tx repository.Tx, dto *mode
 		return fmt.Errorf("failed to check subtask create access: %w", err)
 	}
 	if !canCreate {
-		return models.ErrPermissionDenied
+		return denyTicketAccess("subtask_create", "cannot_create", dto.Actor.ID, dto.TicketID)
 	}
 	if err := s.repo.Create(ctx, tx, dto); err != nil {
 		return fmt.Errorf("failed to create subtask: %w", err)
@@ -182,7 +182,7 @@ func (s *SubtaskService) CreateSeveral(ctx context.Context, tx repository.Tx, dt
 			return fmt.Errorf("failed to check subtask create access: %w", err)
 		}
 		if !canCreate {
-			return models.ErrPermissionDenied
+			return denyTicketAccess("subtask_create", "cannot_create", dto[0].Actor.ID, dto[0].TicketID)
 		}
 	}
 	if err := s.repo.CreateSeveral(ctx, tx, dto); err != nil {
@@ -275,6 +275,9 @@ func (s *SubtaskService) Update(ctx context.Context, tx repository.Tx, dto *mode
 		return models.ErrPermissionDenied
 	}
 	if err := s.ticketAccess.CheckWorkAccess(ctx, &models.AccessCheckDTO{TicketID: old.TicketID, UserID: dto.Actor.ID}); err != nil {
+		if errors.Is(err, models.ErrPermissionDenied) {
+			return denyTicketAccess("subtask_update", "work_access", dto.Actor.ID, old.TicketID)
+		}
 		return err
 	}
 
@@ -287,7 +290,7 @@ func (s *SubtaskService) Update(ctx context.Context, tx repository.Tx, dto *mode
 			return fmt.Errorf("failed to check subtask edit access: %w", err)
 		}
 		if !canEdit {
-			return models.ErrPermissionDenied
+			return denyTicketAccess("subtask_update", "edit_fields", dto.Actor.ID, old.TicketID)
 		}
 		break
 	}
@@ -354,9 +357,15 @@ func (s *SubtaskService) Delete(ctx context.Context, tx repository.Tx, dto *mode
 		return models.ErrPermissionDenied
 	}
 	if err := s.ticketAccess.CheckWorkAccess(ctx, &models.AccessCheckDTO{TicketID: old.TicketID, UserID: dto.Actor.ID}); err != nil {
+		if errors.Is(err, models.ErrPermissionDenied) {
+			return denyTicketAccess("subtask_delete", "work_access", dto.Actor.ID, old.TicketID)
+		}
 		return err
 	}
 	if err := s.ticketAccess.CheckAccess(ctx, &models.AccessCheckDTO{TicketID: old.TicketID, UserID: dto.Actor.ID, Action: string(access.Delete)}); err != nil {
+		if errors.Is(err, models.ErrPermissionDenied) {
+			return denyTicketAccess("subtask_delete", "delete_access", dto.Actor.ID, old.TicketID)
+		}
 		return err
 	}
 

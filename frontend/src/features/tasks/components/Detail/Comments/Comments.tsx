@@ -179,7 +179,7 @@ export const Comments = ({ taskId, isInactive, canWork }: Props) => {
 								rows={3}
 								placeholder={
 									isInternal
-										? 'Внутренний комментарий (виден исполнителю и менеджерам)...'
+										? 'Внутренний комментарий (виден группе и начальникам)...'
 										: 'Напишите комментарий...'
 								}
 								value={text}
@@ -272,7 +272,7 @@ export const Comments = ({ taskId, isInactive, canWork }: Props) => {
 											{/* разделитель между «прикрепить» и «внутренний» */}
 											<Box sx={{ width: '1px', height: 20, bgcolor: '#e5e7eb', mx: 0.5 }} />
 
-											<Tooltip title='Внутренний комментарий — виден исполнителю и менеджерам заявки'>
+											<Tooltip title='Внутренний комментарий — виден участникам группы и начальникам области'>
 												<span style={{ display: 'inline-flex' }}>
 													<EyeOff
 														sx={{

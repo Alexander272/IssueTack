@@ -43,7 +43,7 @@ func TestAttachmentService_GetByEntity_Success(t *testing.T) {
 
 	dto := &models.EntityAccessDTO{EntityType: "ticket", EntityID: entityID, ActorID: actorID, Realm: ""}
 	mockAccess.On("CheckAccess", mock.Anything, &models.AccessCheckDTO{TicketID: entityID, UserID: actorID, Action: string(access.Read)}).Return(nil)
-	mockAccess.On("CheckInternalAssigneeAccess", mock.Anything, mock.AnythingOfType("*models.AccessCheckDTO")).Return(nil)
+	mockAccess.On("CanSeeInternalComments", mock.Anything, mock.AnythingOfType("*models.AccessCheckDTO")).Return(true)
 	mockRepo.On("GetByEntity", mock.Anything, "ticket", entityID).Return(expected, nil)
 
 	got, err := svc.GetByEntity(context.Background(), dto)
@@ -264,7 +264,7 @@ func TestAttachmentService_GetByEntity_HidesInternalCommentFiles(t *testing.T) {
 
 	dto := &models.EntityAccessDTO{EntityType: "ticket", EntityID: entityID, ActorID: actorID, Realm: ""}
 	mockAccess.On("CheckAccess", mock.Anything, &models.AccessCheckDTO{TicketID: entityID, UserID: actorID, Action: string(access.Read)}).Return(nil)
-	mockAccess.On("CheckInternalAssigneeAccess", mock.Anything, mock.AnythingOfType("*models.AccessCheckDTO")).Return(models.ErrPermissionDenied)
+	mockAccess.On("CanSeeInternalComments", mock.Anything, mock.AnythingOfType("*models.AccessCheckDTO")).Return(false)
 	mockRepo.On("GetByEntity", mock.Anything, "ticket", entityID).Return(expected, nil)
 	mockRepo.On("GetByComments", mock.Anything, entityID).Return(map[uuid.UUID]bool{internalCID: true}, nil, nil)
 
@@ -288,7 +288,7 @@ func TestAttachmentService_GetByEntity_ShowAllForInternalUser(t *testing.T) {
 
 	dto := &models.EntityAccessDTO{EntityType: "ticket", EntityID: entityID, ActorID: actorID, Realm: ""}
 	mockAccess.On("CheckAccess", mock.Anything, &models.AccessCheckDTO{TicketID: entityID, UserID: actorID, Action: string(access.Read)}).Return(nil)
-	mockAccess.On("CheckInternalAssigneeAccess", mock.Anything, mock.AnythingOfType("*models.AccessCheckDTO")).Return(nil)
+	mockAccess.On("CanSeeInternalComments", mock.Anything, mock.AnythingOfType("*models.AccessCheckDTO")).Return(true)
 	mockRepo.On("GetByEntity", mock.Anything, "ticket", entityID).Return(expected, nil)
 
 	got, err := svc.GetByEntity(context.Background(), dto)

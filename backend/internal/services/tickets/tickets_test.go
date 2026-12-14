@@ -2944,6 +2944,40 @@ func TestTicketService_Take_OtherAssignee_NotOpen_Denied(t *testing.T) {
 	assert.ErrorIs(t, err, models.ErrPermissionDenied)
 }
 
+// TestTicketService_Take_SupervisorOtherAssigneeNotOpen_Success — начальник
+// области (в т.ч. root в реалме тикета: тот же Enforce category:write) может
+// забрать ведущуюся другим заявку: он и так вправе переназначить её через
+// Update (adminOnlyEdit), гейт «не украсть in_progress» — для рядовых рабочих.
+func TestTicketService_Take_SupervisorOtherAssigneeNotOpen_Success(t *testing.T) {
+	mockRepo, mockLogs, _, _, mockNotifications, _, mockPolicies, svc := ticketServiceFixtures()
+
+	actorID := uuid.New()
+	otherID := uuid.New()
+	ticketID := uuid.New()
+	dto := &models.TakeTicketDTO{ID: ticketID, Actor: &models.Actor{ID: actorID, Name: "test"}}
+
+	oldTicket := &models.Ticket{
+		ID:       ticketID,
+		Title:    "Ticket",
+		Status:   models.StatusInProgress,
+		Creator:  models.UserShort{ID: uuid.New()},
+		Assignee: &models.UserShort{ID: otherID},
+	}
+
+	mockPolicies.On("Enforce", actorID.String(), "", string(access.ResourceCategory), string(access.Write)).Return(true, nil)
+	mockRepo.On("GetByID", mock.Anything, &models.GetTicketByIdDTO{ID: ticketID}).Return(oldTicket, nil)
+	mockRepo.On("Update", mock.Anything, nil, mock.Anything).Return(nil)
+	mockLogs.On("Create", mock.Anything, nil, mock.Anything).Return(nil)
+	mockNotifications.On("TicketUpdated", mock.Anything, mock.AnythingOfType("*models.Ticket"), actorID, mock.Anything).Return(nil)
+	mockUsers := svc.users.(*mocks.MockUserService)
+	mockUsers.On("GetByID", mock.Anything, actorID).Return(&models.UserData{ID: actorID, IsActive: true}, nil)
+	mockUsers.On("GetByID", mock.Anything, otherID).Return(&models.UserData{ID: otherID, IsActive: true}, nil)
+
+	err := svc.Take(context.Background(), dto)
+	assert.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+}
+
 func TestTicketService_Take_AlreadyAssignee_Denied(t *testing.T) {
 	mockRepo, _, _, _, _, mockGroups, mockPolicies, svc := ticketServiceFixtures()
 
@@ -3315,6 +3349,7 @@ func TestTicketService_GetAccessFlags_IsAdmin(t *testing.T) {
 	mockPolicies.On("Enforce", adminID.String(), mock.Anything, string(access.ResourceTicket), string(access.Delete)).Return(false, nil)
 	// IsAdmin = начальник области, а не обладатель ticket:write.
 	mockPolicies.On("Enforce", adminID.String(), mock.Anything, string(access.ResourceCategory), string(access.Write)).Return(true, nil)
+	mockGroups.On("IsMember", mock.Anything, groupID, adminID).Return(false, nil)
 	mockGroups.On("GetManagedGroups", mock.Anything, adminID, (*uuid.UUID)(nil)).Return([]uuid.UUID{}, nil)
 	mockSubtasks.On("GetUnresolvedCount", mock.Anything, mock.Anything).Return(0, nil)
 
@@ -3342,6 +3377,7 @@ func TestTicketService_GetAccessFlags_IsManager(t *testing.T) {
 	mockPolicies.On("Enforce", managerID.String(), mock.Anything, string(access.ResourceTicket), string(access.Delete)).Return(false, nil)
 	mockPolicies.On("Enforce", managerID.String(), mock.Anything, string(access.ResourceCategory), string(access.Write)).Return(false, nil)
 	mockPolicies.On("Enforce", managerID.String(), mock.Anything, string(access.ResourceSite), string(access.Write)).Return(false, nil)
+	mockGroups.On("IsMember", mock.Anything, groupID, managerID).Return(false, nil)
 	mockGroups.On("GetManagedGroups", mock.Anything, managerID, (*uuid.UUID)(nil)).Return([]uuid.UUID{groupID}, nil)
 	mockSubtasks.On("GetUnresolvedCount", mock.Anything, mock.Anything).Return(0, nil)
 
@@ -3369,6 +3405,7 @@ func TestTicketService_GetAccessFlags_NoRoles(t *testing.T) {
 	mockPolicies.On("Enforce", userID.String(), mock.Anything, string(access.ResourceTicket), string(access.Delete)).Return(false, nil)
 	mockPolicies.On("Enforce", userID.String(), mock.Anything, string(access.ResourceCategory), string(access.Write)).Return(false, nil)
 	mockPolicies.On("Enforce", userID.String(), mock.Anything, string(access.ResourceSite), string(access.Write)).Return(false, nil)
+	mockGroups.On("IsMember", mock.Anything, groupID, userID).Return(false, nil)
 	mockGroups.On("GetManagedGroups", mock.Anything, userID, (*uuid.UUID)(nil)).Return([]uuid.UUID{}, nil)
 	mockSubtasks.On("GetUnresolvedCount", mock.Anything, mock.Anything).Return(0, nil)
 
@@ -3382,6 +3419,8 @@ func TestTicketService_GetAccessFlags_NoRoles(t *testing.T) {
 
 	flags, err := svc.GetAccessFlags(context.Background(), ticket, userID)
 	assert.NoError(t, err)
+	assert.False(t, flags.CanRead, "без атрибутов и без supervisor read-доступа нет")
+	assert.False(t, flags.CanTake, "без read-доступа «взять в работу» недоступно")
 	assert.False(t, flags.IsAdmin)
 	assert.False(t, flags.IsManager)
 }
@@ -3422,6 +3461,31 @@ func TestTicketService_GetAccessFlags_Customer(t *testing.T) {
 	assert.False(t, flags.IsAdmin)
 	assert.False(t, flags.IsManager)
 	assert.ElementsMatch(t, []models.TicketStatus{models.StatusCancelled}, flags.AllowedStatuses)
+}
+
+// TestTicketService_GetAccessFlags_TerminalTicket — терминальная заявка
+// (closed/cancelled) не предлагает никаких переходов статусов: Update её
+// морозит (TK003), и флаг, предлагавший взаимообмен closed⇄cancelled,
+// расходился с сервером. Supervisor здесь для read/write/delete через fallback.
+func TestTicketService_GetAccessFlags_TerminalTicket(t *testing.T) {
+	_, _, _, _, _, _, mockPolicies, svc := ticketServiceFixtures()
+
+	userID := uuid.New()
+
+	mockPolicies.On("Enforce", userID.String(), "", string(access.ResourceCategory), string(access.Write)).Return(true, nil)
+
+	ticket := &models.Ticket{
+		ID:      uuid.New(),
+		Title:   "Ticket",
+		Status:  models.StatusClosed,
+		Creator: models.UserShort{ID: uuid.New()},
+	}
+
+	flags, err := svc.GetAccessFlags(context.Background(), ticket, userID)
+	assert.NoError(t, err)
+	assert.True(t, flags.CanRead)
+	assert.False(t, flags.CanTake, "терминальную заявку взять нельзя")
+	assert.Empty(t, flags.AllowedStatuses, "терминальная заявка не предлагает переходов")
 }
 
 // TestTicketService_GetAccessFlags_OwnerDecisions — трио «решений владельца»
