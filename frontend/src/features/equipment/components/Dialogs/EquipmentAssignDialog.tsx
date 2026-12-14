@@ -398,8 +398,7 @@ export const EquipmentAssignDialog: FC<Props> = ({ open, onClose, unit }) => {
 							/>
 						</Field>
 
-						{/* Опции — как в макете: строка с чекбоксом и пояснением.
-						    Уведомление получателю пока не реализовано. */}
+						{/* Опции выдачи: строка с чекбоксом и пояснением. */}
 						<Box sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 2.5 }}>
 							<Box
 								sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, cursor: 'pointer' }}

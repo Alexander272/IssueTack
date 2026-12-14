@@ -935,9 +935,8 @@ func TestEquipmentPeriodicTaskService_OnTicketCompleted_Idempotent(t *testing.T)
 }
 
 // TestEquipmentPeriodicTaskService_AuthorName фиксирует подпись автора
-// периодической задачи: «Фамилия Имя (username)», без скобок при пустом логине.
-// Пустое ФИО с логином сейчас даёт " (username)" — ведущий пробел подозрителен,
-// но поведение сохраняется до отдельного решения (см. TODO.md).
+// периодической задачи: «Фамилия Имя (username)», без скобок при пустом логине;
+// пустое ФИО с логином даёт только логин (без скобок и ведущего пробела).
 func TestEquipmentPeriodicTaskService_AuthorName(t *testing.T) {
 	userID := uuid.New()
 
@@ -961,11 +960,11 @@ func TestEquipmentPeriodicTaskService_AuthorName(t *testing.T) {
 		mockUsers.AssertExpectations(t)
 	})
 
-	t.Run("только логин — ведущий пробел", func(t *testing.T) {
+	t.Run("только логин", func(t *testing.T) {
 		mockUsers := new(mocks.MockUserService)
 		mockUsers.On("GetByID", mock.Anything, userID).
 			Return(&models.UserData{ID: userID, Username: "iivanov"}, nil).Once()
-		assert.Equal(t, " (iivanov)", newSvc(mockUsers).authorName(context.Background(), userID))
+		assert.Equal(t, "iivanov", newSvc(mockUsers).authorName(context.Background(), userID))
 		mockUsers.AssertExpectations(t)
 	})
 

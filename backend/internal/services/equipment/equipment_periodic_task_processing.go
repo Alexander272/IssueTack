@@ -234,6 +234,9 @@ func (s *EquipmentPeriodicTaskService) authorName(ctx context.Context, userID uu
 	}
 	name := models.PersonName(user.LastName, user.FirstName)
 	if user.Username != "" {
+		if name == "" {
+			return user.Username
+		}
 		name = fmt.Sprintf("%s (%s)", name, user.Username)
 	}
 	return name
