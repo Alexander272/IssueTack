@@ -12,15 +12,15 @@ import (
 )
 
 type testDeps struct {
-	svc       *LicenseService
-	repo      *fakeLicenseRepo
-	tickets   *fakeTicketCreator
-	cats      *fakeCategories
+	svc        *LicenseService
+	repo       *fakeLicenseRepo
+	tickets    *fakeTicketCreator
+	cats       *fakeCategories
 	supervisor *fakeSupervisor
-	policies  *fakePolicies
-	logs      *fakeLogs
-	realmID   uuid.UUID
-	actorID   uuid.UUID
+	policies   *fakePolicies
+	logs       *fakeLogs
+	realmID    uuid.UUID
+	actorID    uuid.UUID
 }
 
 func newTestService() *testDeps {
@@ -275,6 +275,97 @@ func TestLicenseService_ManualRun(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Len(t, d.tickets.created, 2)
+}
+
+func TestLicenseService_KeyHistoryAndPasswordMasking(t *testing.T) {
+	d := newTestService()
+	created, err := d.svc.Create(context.Background(), &models.LicenseDTO{
+		RealmID: d.realmID, Name: "Windows 11", LicenseKey: "OLD-KEY", Password: "secret-pass",
+		Login: "user@corp.local", ExternalID: "LIC-123", Edition: "Home & Business", Version: "Office 2021",
+		TotalSeats: 1, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+
+	// Без license:write скрыты и ключ, и пароль; логин и прочие поля видны.
+	d.policies.write = false
+	byID, err := d.svc.GetByID(context.Background(), d.actorID, &models.GetLicenseByIdDTO{ID: created.ID, RealmID: d.realmID})
+	require.NoError(t, err)
+	assert.Empty(t, byID.Password)
+	assert.True(t, byID.PasswordMasked)
+	assert.Equal(t, "user@corp.local", byID.Login)
+	assert.Equal(t, "LIC-123", byID.ExternalID)
+
+	// Продление со сменой ключа: прежний ключ уходит в историю.
+	d.policies.write = true
+	_, err = d.svc.Update(context.Background(), &models.LicenseDTO{
+		ID: &created.ID, RealmID: d.realmID, Name: "Windows 11", LicenseKey: "NEW-KEY",
+		Password: "", TotalSeats: 1, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+
+	history, err := d.svc.GetKeyHistory(context.Background(), d.actorID, d.realmID, created.ID)
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	assert.Equal(t, "OLD-KEY", history[0].OldKey)
+	assert.Equal(t, "NEW-KEY", history[0].NewKey)
+
+	// Пустой пароль при правке не сбрасывает сохранённый.
+	byID, err = d.svc.GetByID(context.Background(), d.actorID, &models.GetLicenseByIdDTO{ID: created.ID, RealmID: d.realmID})
+	require.NoError(t, err)
+	assert.Equal(t, "secret-pass", byID.Password)
+
+	// Без права на запись история тоже маскируется.
+	d.policies.write = false
+	history, err = d.svc.GetKeyHistory(context.Background(), d.actorID, d.realmID, created.ID)
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	assert.Equal(t, maskedKeyPlaceholder, history[0].OldKey)
+	assert.Equal(t, maskedKeyPlaceholder, history[0].NewKey)
+}
+
+func TestLicenseService_TransferAssignment(t *testing.T) {
+	d := newTestService()
+	created := d.createLicense(t, 1, nil)
+	fromUser, toUser := uuid.New(), uuid.New()
+	got, err := d.svc.Assign(context.Background(), &models.AssignLicenseDTO{
+		LicenseID: created.ID, RealmID: d.realmID, Seats: 1, Actor: d.actor(),
+		Holders: []models.LicenseHolderInput{{HolderUserID: &fromUser}},
+	})
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+
+	// Лицензия занята полностью, но перенос с теми же местами разрешён (нетто).
+	transferred, err := d.svc.TransferAssignment(context.Background(), &models.TransferLicenseDTO{
+		AssignmentID: got[0].ID, RealmID: d.realmID, Actor: d.actor(),
+		HolderUserID: &toUser, Comment: "уволился",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, transferred.TransferredFromID)
+	assert.Equal(t, got[0].ID, *transferred.TransferredFromID)
+	assert.Equal(t, toUser, *transferred.HolderUserID)
+
+	assignments, err := d.svc.GetAssignments(context.Background(), d.realmID, created.ID)
+	require.NoError(t, err)
+	require.Len(t, assignments, 2)
+	var oldRow, newRow *models.LicenseAssignment
+	for _, a := range assignments {
+		if a.ID == got[0].ID {
+			oldRow = a
+		}
+		if a.ID == transferred.ID {
+			newRow = a
+		}
+	}
+	require.NotNil(t, oldRow)
+	require.NotNil(t, newRow)
+	assert.NotNil(t, oldRow.ReturnedAt, "прежняя выдача закрыта переносом")
+	assert.Nil(t, newRow.ReturnedAt)
+
+	// Повторный перенос закрытой выдачи — конфликт.
+	_, err = d.svc.TransferAssignment(context.Background(), &models.TransferLicenseDTO{
+		AssignmentID: got[0].ID, RealmID: d.realmID, Actor: d.actor(), HolderName: "Кто-то",
+	})
+	assert.ErrorIs(t, err, models.ErrLicenseAssignmentClosed)
 }
 
 func TestLicenseService_ManualRunPerpetualRejected(t *testing.T) {

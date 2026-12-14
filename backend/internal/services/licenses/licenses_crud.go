@@ -58,8 +58,18 @@ func normalizeDates(dto *models.LicenseDTO) error {
 	return nil
 }
 
+// trimLicenseFields приводит текстовые реквизиты из Excel-реестра к виду
+// без краевых пробелов (пустые строки остаются пустыми: колонки NOT NULL DEFAULT ”).
+func trimLicenseFields(dto *models.LicenseDTO) {
+	dto.ExternalID = strings.TrimSpace(dto.ExternalID)
+	dto.Version = strings.TrimSpace(dto.Version)
+	dto.Edition = strings.TrimSpace(dto.Edition)
+	dto.Login = strings.TrimSpace(dto.Login)
+}
+
 func (s *LicenseService) Create(ctx context.Context, dto *models.LicenseDTO) (*models.License, error) {
 	dto.Name = strings.TrimSpace(dto.Name)
+	trimLicenseFields(dto)
 	if dto.Name == "" {
 		return nil, models.ErrInvalidInput
 	}
@@ -94,6 +104,7 @@ func (s *LicenseService) Update(ctx context.Context, dto *models.LicenseDTO) (*m
 		return nil, models.ErrInvalidInput
 	}
 	dto.Name = strings.TrimSpace(dto.Name)
+	trimLicenseFields(dto)
 	if dto.Name == "" {
 		return nil, models.ErrInvalidInput
 	}
@@ -114,6 +125,9 @@ func (s *LicenseService) Update(ctx context.Context, dto *models.LicenseDTO) (*m
 	if dto.LicenseKey == "" || dto.LicenseKey == maskedKeyPlaceholder {
 		dto.LicenseKey = previous.LicenseKey
 	}
+	if dto.Password == "" || dto.Password == maskedKeyPlaceholder {
+		dto.Password = previous.Password
+	}
 	if dto.RenewalTaskEnabled == nil {
 		dto.RenewalTaskEnabled = &previous.RenewalTaskEnabled
 	}
@@ -128,6 +142,18 @@ func (s *LicenseService) Update(ctx context.Context, dto *models.LicenseDTO) (*m
 		updated, txErr = s.repo.Update(ctx, tx, dto)
 		if txErr != nil {
 			return txErr
+		}
+		// При продлении ключ может смениться — прежнее значение фиксируем в
+		// истории ключей в той же транзакции (журнал ключ не содержит).
+		if dto.LicenseKey != previous.LicenseKey {
+			changedBy := actorID(dto.Actor)
+			if err := s.repo.CreateKeyHistory(ctx, tx, &models.LicenseKeyHistory{
+				RealmID: dto.RealmID, LicenseID: *dto.ID,
+				OldKey: previous.LicenseKey, NewKey: dto.LicenseKey,
+				ChangedBy: &changedBy,
+			}); err != nil {
+				return err
+			}
 		}
 		return s.logActivity(ctx, tx, dto.Actor, updated, "updated", licenseSnapshot(previous), licenseSnapshot(updated))
 	})

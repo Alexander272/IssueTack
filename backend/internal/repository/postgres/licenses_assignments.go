@@ -19,26 +19,36 @@ func licenseAssignmentSelectBase() string {
 			a.equipment_id, COALESCE(eq.name, '') AS equipment_name,
 			a.site_id, COALESCE(s.name, '') AS site_name,
 			a.seats, a.assigned_at, a.returned_at, a.assigned_by,
-			%s AS assigned_by_name, a.comment
+			%s AS assigned_by_name, a.comment,
+			a.transferred_from_id,
+			COALESCE(NULLIF(%s, ''), NULLIF(prev.holder_name, ''), COALESCE(peq.name, '')) AS transferred_from_holder_name
 		FROM %s a
 		LEFT JOIN %s hu ON hu.id = a.holder_user_id
 		LEFT JOIN %s eq ON eq.id = a.equipment_id
 		LEFT JOIN %s s ON s.id = a.site_id
-		LEFT JOIN %s ab ON ab.id = a.assigned_by`,
-		fullNameSQL("hu"), fullNameSQL("ab"),
-		Tables.LicenseAssignments, Tables.Users, Tables.Equipment, Tables.Sites, Tables.Users)
+		LEFT JOIN %s ab ON ab.id = a.assigned_by
+		LEFT JOIN %s prev ON prev.id = a.transferred_from_id
+		LEFT JOIN %s pu ON pu.id = prev.holder_user_id
+		LEFT JOIN %s peq ON peq.id = prev.equipment_id`,
+		fullNameSQL("hu"), fullNameSQL("ab"), fullNameSQL("pu"),
+		Tables.LicenseAssignments, Tables.Users, Tables.Equipment, Tables.Sites, Tables.Users,
+		Tables.LicenseAssignments, Tables.Users, Tables.Equipment)
 }
 
 func scanLicenseAssignment(row rowScanner) (*models.LicenseAssignment, error) {
 	a := &models.LicenseAssignment{}
-	var holderFullName, equipmentName, siteName, assignedByName *string
+	var holderFullName, equipmentName, siteName, assignedByName, transferredFromName *string
 	if err := row.Scan(&a.ID, &a.RealmID, &a.LicenseID, &a.HolderUserID, &a.HolderName,
 		&holderFullName,
 		&a.EquipmentID, &equipmentName,
 		&a.SiteID, &siteName,
 		&a.Seats, &a.AssignedAt, &a.ReturnedAt, &a.AssignedBy,
-		&assignedByName, &a.Comment); err != nil {
+		&assignedByName, &a.Comment,
+		&a.TransferredFromID, &transferredFromName); err != nil {
 		return nil, err
+	}
+	if transferredFromName != nil {
+		a.TransferredFromHolderName = *transferredFromName
 	}
 	if holderFullName != nil {
 		a.HolderFullName = *holderFullName
@@ -162,6 +172,137 @@ func (r *LicenseRepo) GetAssignments(ctx context.Context, realmID, licenseID uui
 			return nil, MapError(fmt.Errorf("scan row error: %w", err))
 		}
 		data = append(data, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, MapError(fmt.Errorf("rows iteration error: %w", err))
+	}
+	return data, nil
+}
+
+func (r *LicenseRepo) GetAssignmentByID(ctx context.Context, realmID, assignmentID uuid.UUID) (*models.LicenseAssignment, error) {
+	row := r.db.QueryRow(ctx, licenseAssignmentSelectBase()+` WHERE a.id = $1 AND a.realm_id = $2`, assignmentID, realmID)
+	a, err := scanLicenseAssignment(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, models.ErrNotFound
+	}
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	return a, nil
+}
+
+// TransferAssignment переносит лицензию другому держателю атомарно: строка
+// лицензии блокируется, места прежней выдачи освобождаются под новую
+// (проверка лимита — по нетто), прежняя строка закрывается, новая ссылается
+// на неё через transferred_from_id.
+func (r *LicenseRepo) TransferAssignment(ctx context.Context, tx Tx, dto *models.TransferLicenseDTO) (*models.LicenseAssignment, error) {
+	exec := r.getExec(tx)
+
+	// Лицензия прежней выдачи и её места — под блокировкой строки лицензии.
+	var licenseID uuid.UUID
+	var oldSiteID *uuid.UUID
+	var oldSeats int
+	var oldReturnedAt *time.Time
+	err := exec.QueryRow(ctx, fmt.Sprintf(`SELECT license_id, site_id, seats, returned_at
+		FROM %s WHERE id = $1 AND realm_id = $2 FOR UPDATE`, Tables.LicenseAssignments),
+		dto.AssignmentID, dto.RealmID).Scan(&licenseID, &oldSiteID, &oldSeats, &oldReturnedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, models.ErrNotFound
+	}
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to lock assignment: %w", err))
+	}
+	if oldReturnedAt != nil {
+		return nil, models.ErrLicenseAssignmentClosed
+	}
+
+	var totalSeats, usedSeats int
+	err = exec.QueryRow(ctx, fmt.Sprintf(`SELECT l.total_seats,
+			COALESCE((SELECT SUM(a.seats) FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL), 0)
+		FROM %s l WHERE l.id = $1 AND l.realm_id = $2 FOR UPDATE OF l`,
+		Tables.LicenseAssignments, Tables.Licenses), licenseID, dto.RealmID).Scan(&totalSeats, &usedSeats)
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to lock license: %w", err))
+	}
+	newSeats := dto.Seats
+	if newSeats <= 0 {
+		newSeats = oldSeats
+	}
+	if totalSeats > 0 && usedSeats-oldSeats+newSeats > totalSeats {
+		return nil, models.ErrLicenseSeatsExceeded
+	}
+	siteID := dto.SiteID
+	if siteID == nil {
+		siteID = oldSiteID
+	}
+	at := time.Now().UTC()
+	if dto.TransferredAt != nil {
+		at = *dto.TransferredAt
+	}
+	var assignedBy *uuid.UUID
+	if dto.Actor != nil {
+		assignedBy = &dto.Actor.ID
+	}
+
+	// Закрываем прежнюю выдачу моментом переноса.
+	if _, err := exec.Exec(ctx, fmt.Sprintf(`UPDATE %s SET returned_at = $3 WHERE id = $1 AND realm_id = $2 AND returned_at IS NULL`,
+		Tables.LicenseAssignments), dto.AssignmentID, dto.RealmID, at); err != nil {
+		return nil, MapError(fmt.Errorf("failed to close transferred assignment: %w", err))
+	}
+
+	id := uuid.New()
+	_, err = exec.Exec(ctx, fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, holder_user_id, holder_name,
+			equipment_id, site_id, seats, assigned_at, assigned_by, comment, transferred_from_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, Tables.LicenseAssignments),
+		id, dto.RealmID, licenseID, dto.HolderUserID, dto.HolderName, dto.EquipmentID,
+		siteID, newSeats, at, assignedBy, dto.Comment, dto.AssignmentID)
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to create transferred assignment: %w", err))
+	}
+
+	row := exec.QueryRow(ctx, licenseAssignmentSelectBase()+` WHERE a.id = $1`, id)
+	return scanLicenseAssignment(row)
+}
+
+// ===== История ключей (смена при продлении) =====
+
+func (r *LicenseRepo) CreateKeyHistory(ctx context.Context, tx Tx, h *models.LicenseKeyHistory) error {
+	if h.ID == uuid.Nil {
+		h.ID = uuid.New()
+	}
+	_, err := r.getExec(tx).Exec(ctx, fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, old_key, new_key, changed_by)
+		VALUES ($1, $2, $3, $4, $5, $6)`, Tables.LicenseKeyHistory),
+		h.ID, h.RealmID, h.LicenseID, h.OldKey, h.NewKey, h.ChangedBy)
+	if err != nil {
+		return MapError(fmt.Errorf("failed to create key history: %w", err))
+	}
+	return nil
+}
+
+func (r *LicenseRepo) GetKeyHistory(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseKeyHistory, error) {
+	query := fmt.Sprintf(`SELECT h.id, h.realm_id, h.license_id, h.old_key, h.new_key, h.changed_by,
+			%s AS changed_by_name, h.created_at
+		FROM %s h
+		LEFT JOIN %s u ON u.id = h.changed_by
+		WHERE h.license_id = $1 AND h.realm_id = $2
+		ORDER BY h.created_at DESC`, fullNameSQL("u"), Tables.LicenseKeyHistory, Tables.Users)
+	rows, err := r.db.Query(ctx, query, licenseID, realmID)
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	defer rows.Close()
+
+	data := []*models.LicenseKeyHistory{}
+	for rows.Next() {
+		h := &models.LicenseKeyHistory{}
+		var name *string
+		if err := rows.Scan(&h.ID, &h.RealmID, &h.LicenseID, &h.OldKey, &h.NewKey, &h.ChangedBy, &name, &h.CreatedAt); err != nil {
+			return nil, MapError(fmt.Errorf("scan row error: %w", err))
+		}
+		if name != nil {
+			h.ChangedByName = *name
+		}
+		data = append(data, h)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, MapError(fmt.Errorf("rows iteration error: %w", err))

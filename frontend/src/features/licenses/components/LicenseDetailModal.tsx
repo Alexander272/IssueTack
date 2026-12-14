@@ -2,10 +2,13 @@ import { type FC, useState } from 'react'
 import {
 	Box,
 	Button,
-	Chip,
 	Dialog,
 	DialogContent,
 	IconButton,
+	ListItemIcon,
+	ListItemText,
+	Menu,
+	MenuItem,
 	Stack,
 	Tab,
 	Tabs,
@@ -13,7 +16,7 @@ import {
 	useMediaQuery,
 	useTheme,
 } from '@mui/material'
-import { FileKeyIcon, PencilIcon, UserPlusIcon, XIcon } from 'lucide-mui'
+import { FileKeyIcon, MoreVerticalIcon, PencilIcon, UserPlusIcon, XIcon } from 'lucide-mui'
 
 import { Loader } from '@/components/Fallback/Loader'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
@@ -21,14 +24,50 @@ import { PermRules } from '@/features/access/constants/permissions'
 import { getDate } from '@/utils/date'
 import type { ILicense } from '../types/license'
 import { useGetLicenseAssignmentsQuery, useGetLicenseQuery } from '../licensesApiSlice'
-import { licenseDaysLeft, licenseHolderLabel } from '../utils/licenseStatus'
+import { LICENSE_STATUS_LABELS, licenseDaysLeft, licenseStatusOf } from '../utils/licenseStatus'
 import { AssignLicenseDialog } from './AssignLicenseDialog'
-import { LICENSE_ACCENT, softButtonSx, solidButtonSx } from './detailConsts'
+import { LICENSE_ACCENT } from './detailConsts'
 import { DetailCard } from './DetailCard'
 import { LicenseAssignmentsTab } from './LicenseAssignmentsTab'
 import { LicenseDialog } from './LicenseDialog'
+import { LicenseHoldersCard } from './LicenseHoldersCard'
+import { LicenseKeyHistoryTab } from './LicenseKeyHistoryTab'
 import { LicenseRenewalTab } from './LicenseRenewalTab'
-import { LicenseStatusBadge, SeatsProgress } from './LicenseStatusBadge'
+
+// Статус-чип шапки — как StatusChip в DetailHeader оборудования: прямоугольный,
+// тонированный, без точки (пилюля с точкой остаётся в таблицах).
+const HEADER_STATUS_COLORS: Record<string, string> = {
+	active: '#16a34a',
+	expiring: '#d97706',
+	expired: '#dc2626',
+	perpetual: '#64748b',
+}
+
+const HeaderStatusChip: FC<{ license: ILicense }> = ({ license }) => {
+	const status = licenseStatusOf(license)
+	const color = HEADER_STATUS_COLORS[status]
+	const days = licenseDaysLeft(license)
+	let label = LICENSE_STATUS_LABELS[status]
+	if (status === 'expiring' && days !== null) label += ` · через ${days} дн.`
+	if (status === 'expired' && days !== null) label += ` · ${-days} дн. назад`
+	return (
+		<Box
+			component='span'
+			sx={{
+				px: 1,
+				py: 0.25,
+				borderRadius: '6px',
+				fontSize: 12,
+				fontWeight: 600,
+				bgcolor: `${color}1a`,
+				color,
+				whiteSpace: 'nowrap',
+			}}
+		>
+			{label}
+		</Box>
+	)
+}
 
 type Props = {
 	open: boolean
@@ -36,13 +75,21 @@ type Props = {
 	onClose: () => void
 }
 
-type TabKey = 'overview' | 'assignments' | 'renewal'
+type TabKey = 'overview' | 'assignments' | 'renewal' | 'keys'
 
 const fmtDate = (d: string | null) => (d ? getDate(d) : '—')
 
 // Характеристики лицензии — плоский список пар для сетки, как specsOf у оборудования.
 const specsOf = (license: ILicense) => [
 	{ label: 'Производитель', value: license.vendor || '—' },
+	{ label: 'Идентификатор', value: license.externalId || '—', mono: Boolean(license.externalId) },
+	{ label: 'Версия', value: license.version || '—' },
+	{ label: 'Редакция / вид', value: license.edition || '—' },
+	{ label: 'Логин', value: license.login || '—' },
+	{
+		label: 'Пароль',
+		value: license.passwordMasked ? 'скрыт (нет права на запись)' : license.password ? 'указан' : 'не указан',
+	},
 	{
 		label: 'Ключ лицензии',
 		value: license.keyMasked ? 'скрыт (нет права на запись)' : license.licenseKey || 'не указан',
@@ -68,6 +115,8 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 	const [tab, setTab] = useState<TabKey>('overview')
 	const [editOpen, setEditOpen] = useState(false)
 	const [assignOpen, setAssignOpen] = useState(false)
+	const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null)
+	const closeMenu = () => setMenuAnchor(null)
 	const canWrite = useCheckPermissions({ anyOf: [PermRules.Licenses.Write] })
 	const canDelete = useCheckPermissions({ anyOf: [PermRules.Licenses.Delete] })
 
@@ -132,35 +181,80 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 									<Typography variant='h6' sx={{ fontWeight: 'bold', color: '#1f2937' }}>
 										{license.name}
 									</Typography>
-									<LicenseStatusBadge license={license} />
+									<HeaderStatusChip license={license} />
 								</Stack>
-								<Typography variant='body2' sx={{ color: '#6b7280' }}>
-									{[license.vendor, license.siteName].filter(Boolean).join(' · ')}
+								{/* Подпись на телефоне скрыта (как в DetailHeader): строку
+								    отжимает название, а реквизиты есть в характеристиках. */}
+								<Typography
+									variant='body2'
+									sx={{ color: '#6b7280', mt: 0.25, display: { xs: 'none', sm: 'block' } }}
+								>
+									{[license.vendor, license.version, license.edition, license.siteName]
+										.filter(Boolean)
+										.join(' · ')}
 								</Typography>
 							</Box>
 
 							{canWrite && (
-								<Stack direction='row' spacing={1} sx={{ flexShrink: 0 }}>
+								<Stack
+									direction='row'
+									spacing={1}
+									sx={{
+										flexWrap: 'wrap',
+										gap: 1,
+										alignItems: 'center',
+										order: { xs: 3, sm: 0 },
+										flexBasis: { xs: '100%', sm: 'auto' },
+									}}
+								>
+									{/* Действия — как в DetailHeader оборудования: одно меню
+									    под тремя точками, а не ряд кнопок в шапке. */}
 									<Button
+										variant='outlined'
 										size='small'
-										startIcon={<UserPlusIcon sx={{ fontSize: 14 }} />}
-										sx={solidButtonSx}
-										onClick={() => setAssignOpen(true)}
+										onClick={e => setMenuAnchor(e.currentTarget)}
+										sx={{ borderRadius: '8px', textTransform: 'none', gap: 0.5 }}
 									>
-										Выдать
+										<MoreVerticalIcon sx={{ fontSize: 16 }} />
+										Действия
 									</Button>
-									<Button
-										size='small'
-										startIcon={<PencilIcon sx={{ fontSize: 14 }} />}
-										sx={softButtonSx}
-										onClick={() => setEditOpen(true)}
+									<Menu
+										anchorEl={menuAnchor}
+										open={Boolean(menuAnchor)}
+										onClose={closeMenu}
+										slotProps={{ paper: { sx: { minWidth: 200 } } }}
 									>
-										Изменить
-									</Button>
+										<MenuItem
+											onClick={() => {
+												closeMenu()
+												setAssignOpen(true)
+											}}
+										>
+											<ListItemIcon>
+												<UserPlusIcon sx={{ fontSize: 18 }} />
+											</ListItemIcon>
+											<ListItemText>Выдать лицензию</ListItemText>
+										</MenuItem>
+										<MenuItem
+											onClick={() => {
+												closeMenu()
+												setEditOpen(true)
+											}}
+										>
+											<ListItemIcon>
+												<PencilIcon sx={{ fontSize: 18 }} />
+											</ListItemIcon>
+											<ListItemText>Редактировать</ListItemText>
+										</MenuItem>
+									</Menu>
 								</Stack>
 							)}
-							<IconButton size='small' onClick={onClose} aria-label='Закрыть' sx={{ flexShrink: 0 }}>
-								<XIcon sx={{ fontSize: 20 }} />
+							<IconButton
+								size='large'
+								onClick={onClose}
+								sx={{ color: '#9ca3af', order: { xs: 2, sm: 0 }, flexShrink: 0 }}
+							>
+								<XIcon sx={{ fontSize: 18 }} />
 							</IconButton>
 						</Box>
 
@@ -174,9 +268,10 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 							allowScrollButtonsMobile
 							sx={{ mt: { xs: 1.5, sm: 2 }, borderBottom: '1px solid #eef2f6' }}
 						>
-							<Tab label='Обзор' sx={{ textTransform: 'none' }} />
-							<Tab label={`Выдачи (${openHolders.length})`} sx={{ textTransform: 'none' }} />
-							<Tab label='Задачи на продление' sx={{ textTransform: 'none' }} />
+							<Tab label='Обзор' />
+							<Tab label={`Выдачи (${openHolders.length})`} />
+							<Tab label='Задачи на продление' />
+							<Tab label='История ключей' />
 						</Tabs>
 					</Box>
 
@@ -191,56 +286,15 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 					>
 						{tab === 'overview' && (
 							<Stack spacing={2}>
-								<DetailCard
-									title='Места и держатели'
-									action={
-										canWrite ? (
-											<Button
-												size='small'
-												startIcon={<UserPlusIcon sx={{ fontSize: 14 }} />}
-												sx={softButtonSx}
-												onClick={() => setAssignOpen(true)}
-											>
-												Выдать
-											</Button>
-										) : undefined
-									}
-								>
-									<Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
-										<Typography sx={{ fontSize: 28, fontWeight: 700, color: '#0f172a' }}>
-											{license.usedSeats}
-										</Typography>
-										<Typography sx={{ fontSize: 14, color: '#64748b' }}>
-											{license.totalSeats > 0
-												? `из ${license.totalSeats} мест занято`
-												: 'выдач (лимит не задан)'}
-										</Typography>
-									</Box>
-									<Box sx={{ maxWidth: 360, mt: 1.5 }}>
-										<SeatsProgress license={license} />
-									</Box>
-									<Box sx={{ mt: 2 }}>
-										<Typography variant='caption' sx={{ color: '#94a3b8', fontWeight: 600, display: 'block', mb: 0.75 }}>
-											ПОЛЬЗУЮТСЯ СЕЙЧАС
-										</Typography>
-										{openHolders.length === 0 ? (
-											<Typography variant='body2' sx={{ color: '#6b7280' }}>
-												никто не пользуется
-											</Typography>
-										) : (
-											<Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
-												{openHolders.map(a => (
-													<Chip
-														key={a.id}
-														size='small'
-														label={`${licenseHolderLabel(a)}${a.seats > 1 ? ` · ${a.seats} мест` : ''}`}
-														sx={{ bgcolor: '#eff6ff', color: '#2563eb', fontWeight: 500 }}
-													/>
-												))}
-											</Box>
-										)}
-									</Box>
-								</DetailCard>
+								{/* Держатели — карточка в духе HolderCard оборудования:
+								    плитка, подпись, все пользователи строкой, бейдж
+								    доступности и мягкая кнопка «Выдать» справа. */}
+								<LicenseHoldersCard
+									license={license}
+									assignments={assignments}
+									canWrite={canWrite}
+									onAssign={() => setAssignOpen(true)}
+								/>
 
 								<DetailCard title='Характеристики' divided>
 									<Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, columnGap: 4 }}>
@@ -286,7 +340,7 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 
 						{tab === 'assignments' && (
 							<LicenseAssignmentsTab
-								licenseId={license.id}
+								license={license}
 								assignments={assignments}
 								isLoading={false}
 								canWrite={canWrite}
@@ -295,6 +349,8 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 						)}
 
 						{tab === 'renewal' && <LicenseRenewalTab license={license} canWrite={canWrite} />}
+
+						{tab === 'keys' && <LicenseKeyHistoryTab licenseId={license.id} />}
 					</DialogContent>
 				</>
 			)}

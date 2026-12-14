@@ -12,9 +12,11 @@ import {
 	Switch,
 	TextField,
 	Typography,
+	useMediaQuery,
+	useTheme,
 } from '@mui/material'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
-import { CheckIcon, Trash2Icon, XIcon } from 'lucide-mui'
+import { CheckIcon, FileKeyIcon, Trash2Icon, XIcon } from 'lucide-mui'
 import { Controller, FormProvider, useForm } from 'react-hook-form'
 import { toast } from 'react-toastify'
 import dayjs from 'dayjs'
@@ -41,6 +43,11 @@ type Props = {
 type FormValues = {
 	name: string
 	vendor: string
+	externalId: string
+	version: string
+	edition: string
+	login: string
+	password: string
 	licenseKey: string
 	totalSeats: number
 	purchaseDate: string | null
@@ -58,6 +65,11 @@ const toFormValues = (license: ILicense | null): FormValues =>
 		? {
 				name: license.name,
 				vendor: license.vendor,
+				externalId: license.externalId,
+				version: license.version,
+				edition: license.edition,
+				login: license.login,
+				password: license.password,
 				licenseKey: license.licenseKey,
 				totalSeats: license.totalSeats,
 				purchaseDate: license.purchaseDate,
@@ -72,6 +84,11 @@ const toFormValues = (license: ILicense | null): FormValues =>
 		: {
 				name: '',
 				vendor: '',
+				externalId: '',
+				version: '',
+				edition: '',
+				login: '',
+				password: '',
 				licenseKey: '',
 				totalSeats: 0,
 				purchaseDate: null,
@@ -89,6 +106,8 @@ const dateString = (value: dayjs.Dayjs | null): string | null =>
 	value && value.isValid() ? value.format('YYYY-MM-DD') : null
 
 export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, onDeleted }) => {
+	const theme = useTheme()
+	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const isEdit = Boolean(license)
 	const [createLicense, { isLoading: creating }] = useCreateLicenseMutation()
 	const [updateLicense, { isLoading: updating }] = useUpdateLicenseMutation()
@@ -115,6 +134,11 @@ export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, on
 			id: license?.id ?? null,
 			name: form.name.trim(),
 			vendor: form.vendor.trim(),
+			externalId: form.externalId.trim(),
+			version: form.version.trim(),
+			edition: form.edition.trim(),
+			login: form.login.trim(),
+			password: form.password,
 			licenseKey: form.licenseKey.trim(),
 			totalSeats: Math.max(0, Number(form.totalSeats) || 0),
 			purchaseDate: form.purchaseDate || null,
@@ -174,40 +198,48 @@ export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, on
 		<Dialog
 			open={open}
 			onClose={onClose}
-			maxWidth='md'
 			fullWidth
-			slotProps={{ paper: { sx: { borderRadius: { xs: 0, sm: '12px' } } } }}
+			fullScreen={isMobile}
+			maxWidth='md'
+			slotProps={{
+				paper: {
+					sx: {
+						borderRadius: { xs: 0, sm: '16px' },
+						maxHeight: { xs: 'none', sm: '90vh' },
+					},
+				},
+			}}
 		>
 			<FormProvider {...methods}>
 				<Box component='form' onSubmit={onSubmit} noValidate>
 					<DialogTitle
+						component='div'
 						sx={{
-							display: 'flex',
-							alignItems: 'flex-start',
-							justifyContent: 'space-between',
-							bgcolor: '#f8fafc',
-							borderBottom: '1px solid #e5e7eb',
+							m: 0,
+							px: { xs: 1.5, sm: 2 },
 							py: 2,
+							display: 'flex',
+							justifyContent: 'space-between',
+							alignItems: 'flex-start',
 						}}
 					>
 						<Box>
-							<Typography variant='h6' sx={{ fontWeight: 700 }}>
+							<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 								{isEdit ? 'Редактирование лицензии' : 'Новая лицензия'}
 							</Typography>
-							<Typography variant='body2' sx={{ color: '#6b7280' }}>
-								{isEdit ? 'Обновите реквизиты лицензии' : 'Заполните реквизиты продукта'}
+							<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+								{isEdit ? 'Обновите реквизиты лицензии' : 'Лицензия будет добавлена в реестр'}
 							</Typography>
 						</Box>
-						<IconButton size='small' onClick={onClose} aria-label='Закрыть'>
-							<XIcon sx={{ fontSize: 20 }} />
+						<IconButton onClick={onClose} sx={{ color: 'text.secondary' }}>
+							<XIcon sx={{ fontSize: 18 }} />
 						</IconButton>
 					</DialogTitle>
 
-					<DialogContent sx={{ py: 3 }}>
+					<DialogContent dividers sx={{ px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 3 } }}>
 						<Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-							<Box>
-								<SectionLabel>Основное</SectionLabel>
-								<Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+							{/* Первая группа полей — без подписи, как в форме оборудования. */}
+							<Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
 									<Field label='Название' required>
 										<TextField size='small' fullWidth {...register('name', { required: true })} placeholder='Microsoft 365 Business' />
 									</Field>
@@ -231,11 +263,46 @@ export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, on
 									<Field label='Всего мест (0 — без лимита)'>
 										<TextField size='small' fullWidth type='number' {...register('totalSeats')} />
 									</Field>
+									<Field label='Идентификатор лицензии'>
+										<TextField size='small' fullWidth {...register('externalId')} placeholder='Номер/ID у поставщика' />
+									</Field>
+									<Field label='Версия продукта'>
+										<TextField size='small' fullWidth {...register('version')} placeholder='Office 2021, Windows 11…' />
+									</Field>
+									<Field label='Редакция / вид лицензии'>
+										<TextField size='small' fullWidth {...register('edition')} placeholder='Home & Business, Professional, OEM…' />
+									</Field>
+								</Box>
+
+							<Divider />
+
+							<Box>
+								<SectionLabel>Учётные данные аккаунта</SectionLabel>
+								<Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+									<Field label='Логин'>
+										<TextField size='small' fullWidth autoComplete='off' {...register('login')} placeholder='user@corp.local' />
+									</Field>
+									<Field label='Пароль'>
+										<TextField
+											size='small'
+											fullWidth
+											type='password'
+											autoComplete='new-password'
+											{...register('password')}
+											placeholder={license?.passwordMasked ? 'Пароль скрыт' : ''}
+											helperText={
+												license?.passwordMasked
+													? 'Пароль виден только при праве на запись. Оставьте пустым, чтобы не менять.'
+													: undefined
+											}
+										/>
+									</Field>
 								</Box>
 							</Box>
 
+							<Divider />
+
 							<Box>
-								<Divider sx={{ mb: 2 }} />
 								<SectionLabel>Сроки и покупка</SectionLabel>
 								<Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
 									{dateField('purchaseDate', 'Дата покупки')}
@@ -249,8 +316,9 @@ export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, on
 								</Box>
 							</Box>
 
+							<Divider />
+
 							<Box>
-								<Divider sx={{ mb: 2 }} />
 								<SectionLabel>Дополнительно</SectionLabel>
 								<Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
 									<Field label='Площадка'>
@@ -293,28 +361,42 @@ export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, on
 
 					<DialogActions
 						sx={{
-							display: 'flex',
 							justifyContent: 'space-between',
-							bgcolor: '#f8fafc',
-							borderTop: '1px solid #e5e7eb',
-							px: 3,
+							bgcolor: 'grey.50',
+							px: { xs: 1.5, sm: 2 },
 							py: 2,
 						}}
 					>
-						{isEdit && canDelete ? (
-							<Button
-								color='error'
-								variant='text'
-								startIcon={<Trash2Icon sx={{ fontSize: 16 }} />}
-								onClick={() => setDeleteOpen(true)}
-							>
-								Удалить
-							</Button>
+						{isEdit ? (
+							canDelete ? (
+								<Button
+									type='button'
+									variant='outlined'
+									color='error'
+									onClick={() => setDeleteOpen(true)}
+									disabled={deleting}
+									startIcon={<Trash2Icon sx={{ fontSize: 18 }} />}
+									sx={{ textTransform: 'none' }}
+								>
+									Удалить
+								</Button>
+							) : (
+								<Box />
+							)
 						) : (
-							<Box />
+							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
+								<FileKeyIcon sx={{ fontSize: 16, color: 'primary.main' }} />
+								<Typography variant='body2'>Лицензия будет добавлена в реестр</Typography>
+							</Box>
 						)}
+
 						<Box sx={{ display: 'flex', gap: 1 }}>
-							<Button onClick={onClose} variant='outlined' sx={{ textTransform: 'none' }}>
+							<Button
+								type='button'
+								onClick={onClose}
+								variant='outlined'
+								sx={{ textTransform: 'none', color: 'text.primary', borderColor: 'grey.300' }}
+							>
 								Отмена
 							</Button>
 							<Button

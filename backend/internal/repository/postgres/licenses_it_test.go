@@ -42,7 +42,7 @@ func TestLicenseRepo_IT(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		_, err := repo.Assign(ctx, nil, &models.AssignLicenseDTO{
 			LicenseID: created.ID, RealmID: realmID, Seats: 1, Actor: actor,
-			Holders: []models.LicenseHolderInput{{HolderName: fmt.Sprintf("User %d", i)}},
+			Holders:    []models.LicenseHolderInput{{HolderName: fmt.Sprintf("User %d", i)}},
 			HolderName: fmt.Sprintf("User %d", i),
 		})
 		require.NoError(t, err)
@@ -108,6 +108,25 @@ func TestLicenseRepo_IT(t *testing.T) {
 	for _, item := range expiring {
 		assert.NotEqual(t, created.ID, item.LicenseID)
 	}
+
+	// Перенос: одна открытая выдача (вторая возвращена выше) уходит новому
+	// держателю, новая строка ссылается на прежнюю.
+	transferred, err := repo.TransferAssignment(ctx, nil, &models.TransferLicenseDTO{
+		AssignmentID: assignments[1].ID, RealmID: realmID, HolderName: "Новый держатель",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, transferred.TransferredFromID)
+	assert.Equal(t, assignments[1].ID, *transferred.TransferredFromID)
+
+	// История ключей: запись + выборка с именем автора.
+	require.NoError(t, repo.CreateKeyHistory(ctx, nil, &models.LicenseKeyHistory{
+		RealmID: realmID, LicenseID: created.ID, OldKey: "KEY-1", NewKey: "KEY-2",
+	}))
+	history, err := repo.GetKeyHistory(ctx, realmID, created.ID)
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	assert.Equal(t, "KEY-1", history[0].OldKey)
+	assert.Equal(t, "KEY-2", history[0].NewKey)
 
 	// Статистика реалма.
 	stats, err := repo.GetStats(ctx, realmID)

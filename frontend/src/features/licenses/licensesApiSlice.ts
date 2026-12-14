@@ -4,10 +4,12 @@ import type {
 	ILicenseAssignment,
 	ILicenseDTO,
 	ILicenseFilter,
+	ILicenseKeyHistory,
 	ILicenseList,
 	ILicenseRenewalTask,
 	ILicenseStats,
 	IReturnLicenseDTO,
+	ITransferLicenseDTO,
 } from './types/license'
 
 import { apiSlice } from '@/app/apiSlice'
@@ -64,6 +66,8 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 			invalidatesTags: (_result, _err, body) => [
 				{ type: 'Licenses', id: 'ALL' },
 				{ type: 'Licenses', id: body.id! },
+				// Ключ мог смениться при продлении — история ключей устарела.
+				{ type: 'Licenses', id: `key-history-${body.id!}` },
 			],
 			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
 		}),
@@ -120,6 +124,32 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
 		}),
 
+		transferLicenseAssignment: builder.mutation<
+			{ data: ILicenseAssignment },
+			{ id: string; assignmentId: string; body: ITransferLicenseDTO }
+		>({
+			query: ({ id, assignmentId, body }) => ({
+				url: API.licenses.transferAssignment(id, assignmentId),
+				method: 'POST',
+				body,
+			}),
+			invalidatesTags: (_result, _err, { id }) => [
+				{ type: 'Licenses', id: 'ALL' },
+				{ type: 'Licenses', id },
+				{ type: 'Licenses', id: `assignments-${id}` },
+			],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		getLicenseKeyHistory: builder.query<{ data: ILicenseKeyHistory[] }, string>({
+			query: id => ({
+				url: API.licenses.keyHistory(id),
+				method: 'GET',
+			}),
+			providesTags: (_result, _err, id) => [{ type: 'Licenses', id: `key-history-${id}` }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
 		getLicenseRenewalTasks: builder.query<{ data: ILicenseRenewalTask[] }, string>({
 			query: id => ({
 				url: API.licenses.renewalTasks(id),
@@ -154,6 +184,8 @@ export const {
 	useGetLicenseAssignmentsQuery,
 	useAssignLicenseMutation,
 	useReturnLicenseAssignmentMutation,
+	useTransferLicenseAssignmentMutation,
+	useGetLicenseKeyHistoryQuery,
 	useGetLicenseRenewalTasksQuery,
 	useRunLicenseRenewalMutation,
 } = licensesApiSlice

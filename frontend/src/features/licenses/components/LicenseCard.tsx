@@ -16,7 +16,7 @@ type Props = {
 // на всю ширину (до двух строк), подпись и ряд чипов снизу.
 export const LicenseCard: FC<Props> = ({ license, onOpen }) => {
 	const expired = licenseStatusOf(license) === 'expired'
-	const subtitle = [license.vendor, license.siteName].filter(Boolean).join(' · ')
+	const subtitle = [license.vendor, license.version, license.edition, license.siteName].filter(Boolean).join(' · ')
 
 	return (
 		<Box

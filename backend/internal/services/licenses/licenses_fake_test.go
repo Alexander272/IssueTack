@@ -27,6 +27,7 @@ type fakeLicenseRepo struct {
 	assignments    map[uuid.UUID]*models.LicenseAssignment
 	settings       map[uuid.UUID]*models.LicenseTaskSettings
 	renewals       []*models.LicenseRenewalTask
+	keyHistory     []*models.LicenseKeyHistory
 	ticketStatuses map[uuid.UUID]string
 	expiring       []*models.LicenseExpiring
 }
@@ -65,8 +66,13 @@ func (f *fakeLicenseRepo) snapshot() func() {
 	for k, v := range f.ticketStatuses {
 		statuses[k] = v
 	}
+	history := make([]*models.LicenseKeyHistory, len(f.keyHistory))
+	for i, v := range f.keyHistory {
+		cp := *v
+		history[i] = &cp
+	}
 	return func() {
-		f.licenses, f.assignments, f.settings, f.renewals, f.ticketStatuses = licenses, assignments, settings, renewals, statuses
+		f.licenses, f.assignments, f.settings, f.renewals, f.ticketStatuses, f.keyHistory = licenses, assignments, settings, renewals, statuses, history
 	}
 }
 
@@ -111,7 +117,9 @@ func (f *fakeLicenseRepo) Create(_ context.Context, _ repository.Tx, dto *models
 		enabled = *dto.RenewalTaskEnabled
 	}
 	l := &models.License{
-		ID: id, RealmID: dto.RealmID, Name: dto.Name, Vendor: dto.Vendor, LicenseKey: dto.LicenseKey,
+		ID: id, RealmID: dto.RealmID, Name: dto.Name, Vendor: dto.Vendor,
+		ExternalID: dto.ExternalID, Version: dto.Version, Edition: dto.Edition,
+		Login: dto.Login, Password: dto.Password, LicenseKey: dto.LicenseKey,
 		TotalSeats: dto.TotalSeats, PurchaseDate: dto.PurchaseDate, ExpiresAt: dto.ExpiresAt,
 		AutoRenew: dto.AutoRenew, Supplier: dto.Supplier, PurchasePrice: dto.PurchasePrice,
 		SiteID: dto.SiteID, RenewalTaskEnabled: enabled, Notes: dto.Notes, CreatedBy: dto.CreatedBy,
@@ -130,6 +138,7 @@ func (f *fakeLicenseRepo) Update(_ context.Context, _ repository.Tx, dto *models
 		enabled = *dto.RenewalTaskEnabled
 	}
 	l.Name, l.Vendor, l.LicenseKey, l.TotalSeats = dto.Name, dto.Vendor, dto.LicenseKey, dto.TotalSeats
+	l.ExternalID, l.Version, l.Edition, l.Login, l.Password = dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password
 	l.PurchaseDate, l.ExpiresAt, l.AutoRenew = dto.PurchaseDate, dto.ExpiresAt, dto.AutoRenew
 	l.Supplier, l.PurchasePrice, l.SiteID, l.RenewalTaskEnabled, l.Notes = dto.Supplier, dto.PurchasePrice, dto.SiteID, enabled, dto.Notes
 	return f.withUsed(l), nil
@@ -203,6 +212,82 @@ func (f *fakeLicenseRepo) GetAssignmentLicenseID(_ context.Context, realmID, ass
 		return uuid.Nil, models.ErrNotFound
 	}
 	return a.LicenseID, nil
+}
+
+func (f *fakeLicenseRepo) GetAssignmentByID(_ context.Context, realmID, assignmentID uuid.UUID) (*models.LicenseAssignment, error) {
+	a, ok := f.assignments[assignmentID]
+	if !ok || a.RealmID != realmID {
+		return nil, models.ErrNotFound
+	}
+	cp := *a
+	return &cp, nil
+}
+
+func (f *fakeLicenseRepo) TransferAssignment(_ context.Context, _ repository.Tx, dto *models.TransferLicenseDTO) (*models.LicenseAssignment, error) {
+	old, ok := f.assignments[dto.AssignmentID]
+	if !ok || old.RealmID != dto.RealmID {
+		return nil, models.ErrNotFound
+	}
+	if old.ReturnedAt != nil {
+		return nil, models.ErrLicenseAssignmentClosed
+	}
+	license := f.licenses[old.LicenseID]
+	newSeats := dto.Seats
+	if newSeats <= 0 {
+		newSeats = old.Seats
+	}
+	if license != nil && license.TotalSeats > 0 && f.usedSeats(license.ID)-old.Seats+newSeats > license.TotalSeats {
+		return nil, models.ErrLicenseSeatsExceeded
+	}
+	at := time.Now().UTC()
+	if dto.TransferredAt != nil {
+		at = *dto.TransferredAt
+	}
+	old.ReturnedAt = &at
+	siteID := dto.SiteID
+	if siteID == nil {
+		siteID = old.SiteID
+	}
+	var by *uuid.UUID
+	if dto.Actor != nil {
+		by = &dto.Actor.ID
+	}
+	label := old.HolderFullName
+	if label == "" {
+		label = old.HolderName
+	}
+	if label == "" {
+		label = old.EquipmentName
+	}
+	a := &models.LicenseAssignment{
+		ID: uuid.New(), RealmID: dto.RealmID, LicenseID: old.LicenseID,
+		HolderUserID: dto.HolderUserID, HolderName: dto.HolderName, EquipmentID: dto.EquipmentID,
+		SiteID: siteID, Seats: newSeats, AssignedAt: at, AssignedBy: by, Comment: dto.Comment,
+		TransferredFromID: &old.ID, TransferredFromHolderName: label,
+	}
+	f.assignments[a.ID] = a
+	cp := *a
+	return &cp, nil
+}
+
+func (f *fakeLicenseRepo) CreateKeyHistory(_ context.Context, _ repository.Tx, h *models.LicenseKeyHistory) error {
+	if h.ID == uuid.Nil {
+		h.ID = uuid.New()
+	}
+	cp := *h
+	f.keyHistory = append(f.keyHistory, &cp)
+	return nil
+}
+
+func (f *fakeLicenseRepo) GetKeyHistory(_ context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseKeyHistory, error) {
+	data := []*models.LicenseKeyHistory{}
+	for _, h := range f.keyHistory {
+		if h.LicenseID == licenseID && h.RealmID == realmID {
+			cp := *h
+			data = append(data, &cp)
+		}
+	}
+	return data, nil
 }
 
 func (f *fakeLicenseRepo) GetTaskSettings(_ context.Context, realmID uuid.UUID) (*models.LicenseTaskSettings, error) {
@@ -321,7 +406,9 @@ func (f *fakeTicketCreator) Create(_ context.Context, dto *models.TicketDTO) err
 	return nil
 }
 
-type fakeCategories struct{ byID map[uuid.UUID]*models.Category }
+type fakeCategories struct {
+	byID map[uuid.UUID]*models.Category
+}
 
 func (f *fakeCategories) GetByID(_ context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error) {
 	c, ok := f.byID[req.ID]

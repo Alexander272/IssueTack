@@ -33,8 +33,16 @@ type Licenses interface {
 	Assign(ctx context.Context, tx Tx, dto *models.AssignLicenseDTO) (*models.LicenseAssignment, error)
 	ReturnAssignment(ctx context.Context, tx Tx, dto *models.ReturnLicenseDTO) error
 	GetAssignments(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseAssignment, error)
+	// GetAssignmentByID возвращает одну выдачу (для переноса).
+	GetAssignmentByID(ctx context.Context, realmID, assignmentID uuid.UUID) (*models.LicenseAssignment, error)
+	// TransferAssignment закрывает прежнюю выдачу и открывает новую со
+	// ссылкой transferred_from_id в той же транзакции под блокировкой
+	// строки лицензии (места прежней выдачи освобождаются под эту же операцию).
+	TransferAssignment(ctx context.Context, tx Tx, dto *models.TransferLicenseDTO) (*models.LicenseAssignment, error)
 	// GetAssignmentLicenseID возвращает лицензию выдачи (для журнала возврата).
 	GetAssignmentLicenseID(ctx context.Context, realmID, assignmentID uuid.UUID) (uuid.UUID, error)
+	CreateKeyHistory(ctx context.Context, tx Tx, h *models.LicenseKeyHistory) error
+	GetKeyHistory(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseKeyHistory, error)
 
 	GetTaskSettings(ctx context.Context, realmID uuid.UUID) (*models.LicenseTaskSettings, error)
 	UpsertTaskSettings(ctx context.Context, tx Tx, settings *models.LicenseTaskSettings) error
@@ -63,7 +71,8 @@ type Licenses interface {
 // сервис по праву вызывающего, а не репозиторий.
 func licenseSelectBase() string {
 	return fmt.Sprintf(`SELECT
-			l.id, l.realm_id, l.name, l.vendor, l.license_key,
+			l.id, l.realm_id, l.name, l.vendor, l.external_id, l.version, l.edition,
+			l.login, l.password, l.license_key,
 			l.total_seats,
 			COALESCE((SELECT SUM(a.seats) FROM %s a
 				WHERE a.license_id = l.id AND a.returned_at IS NULL), 0) AS used_seats,
@@ -114,9 +123,11 @@ func (r *LicenseRepo) Get(ctx context.Context, filter *models.LicenseFilter) ([]
 	if filter.Search != nil && *filter.Search != "" {
 		pattern := "%" + *filter.Search + "%"
 		w.idx++
-		w.add(fmt.Sprintf(`(l.name ILIKE $%d OR l.vendor ILIKE $%d OR l.supplier ILIKE $%d)`, w.idx, w.idx+1, w.idx+2))
-		w.args = append(w.args, pattern, pattern, pattern)
-		w.idx += 2
+		w.add(fmt.Sprintf(`(l.name ILIKE $%d OR l.vendor ILIKE $%d OR l.supplier ILIKE $%d
+			OR l.external_id ILIKE $%d OR l.version ILIKE $%d OR l.edition ILIKE $%d OR l.login ILIKE $%d)`,
+			w.idx, w.idx+1, w.idx+2, w.idx+3, w.idx+4, w.idx+5, w.idx+6))
+		w.args = append(w.args, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
+		w.idx += 6
 	}
 	if filter.Vendor != nil && *filter.Vendor != "" {
 		w.idx++
@@ -234,14 +245,14 @@ func (r *LicenseRepo) Create(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 		enabled = *dto.RenewalTaskEnabled
 	}
 
-	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, name, vendor, license_key, total_seats,
+	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, name, vendor, external_id, version, edition, login, password, license_key, total_seats,
 			purchase_date, expires_at, auto_renew, supplier, purchase_price, site_id,
 			renewal_task_enabled, notes, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')::date, NULLIF($8, '')::date, $9, $10, NULLIF($11, '')::numeric, $12, $13, $14, $15)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::date, NULLIF($13, '')::date, $14, $15, NULLIF($16, '')::numeric, $17, $18, $19, $20)`,
 		Tables.Licenses)
 
 	_, err := r.getExec(tx).Exec(ctx, query,
-		id, dto.RealmID, dto.Name, dto.Vendor, dto.LicenseKey, dto.TotalSeats,
+		id, dto.RealmID, dto.Name, dto.Vendor, dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password, dto.LicenseKey, dto.TotalSeats,
 		dto.PurchaseDate, dto.ExpiresAt, dto.AutoRenew, dto.Supplier, dto.PurchasePrice, dto.SiteID,
 		enabled, dto.Notes, dto.CreatedBy)
 	if err != nil {
@@ -256,14 +267,15 @@ func (r *LicenseRepo) Update(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 		enabled = *dto.RenewalTaskEnabled
 	}
 
-	query := fmt.Sprintf(`UPDATE %s SET name=$2, vendor=$3, license_key=$4, total_seats=$5,
-			purchase_date=NULLIF($6, '')::date, expires_at=NULLIF($7, '')::date, auto_renew=$8,
-			supplier=$9, purchase_price=NULLIF($10, '')::numeric, site_id=$11,
-			renewal_task_enabled=$12, notes=$13, updated_at=NOW()
-		WHERE id=$1 AND realm_id=$14`, Tables.Licenses)
+	query := fmt.Sprintf(`UPDATE %s SET name=$2, vendor=$3, external_id=$4, version=$5, edition=$6,
+			login=$7, password=$8, license_key=$9, total_seats=$10,
+			purchase_date=NULLIF($11, '')::date, expires_at=NULLIF($12, '')::date, auto_renew=$13,
+			supplier=$14, purchase_price=NULLIF($15, '')::numeric, site_id=$16,
+			renewal_task_enabled=$17, notes=$18, updated_at=NOW()
+		WHERE id=$1 AND realm_id=$19`, Tables.Licenses)
 
 	res, err := r.getExec(tx).Exec(ctx, query,
-		dto.ID, dto.Name, dto.Vendor, dto.LicenseKey, dto.TotalSeats,
+		dto.ID, dto.Name, dto.Vendor, dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password, dto.LicenseKey, dto.TotalSeats,
 		dto.PurchaseDate, dto.ExpiresAt, dto.AutoRenew, dto.Supplier, dto.PurchasePrice, dto.SiteID,
 		enabled, dto.Notes, dto.RealmID)
 	if err != nil {

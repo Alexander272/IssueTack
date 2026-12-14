@@ -5,6 +5,15 @@ export interface ILicense {
 	realmId: string
 	name: string
 	vendor: string
+	/** Идентификатор лицензии у поставщика (MS License ID и т.п.). */
+	externalId: string
+	version: string
+	/** Редакция/вид: Home & Business, Professional, OEM, Retail… */
+	edition: string
+	login: string
+	/** Пароль аккаунта активации. Пуст и passwordMasked=true без license:write. */
+	password: string
+	passwordMasked: boolean
 	/** Ключ продукта. Пуст и keyMasked=true, если нет license:write. */
 	licenseKey: string
 	keyMasked: boolean
@@ -28,6 +37,11 @@ export interface ILicenseDTO {
 	id?: string | null
 	name: string
 	vendor: string
+	externalId: string
+	version: string
+	edition: string
+	login: string
+	password: string
 	licenseKey: string
 	totalSeats: number
 	purchaseDate: string | null
@@ -80,6 +94,30 @@ export interface ILicenseAssignment {
 	assignedBy: string | null
 	assignedByName: string
 	comment: string
+	/** Прежняя выдача, из которой перенесена эта (null — обычная выдача). */
+	transferredFromId: string | null
+	transferredFromHolderName: string
+}
+
+export interface ITransferLicenseDTO {
+	holderUserId?: string | null
+	holderName?: string
+	equipmentId?: string | null
+	siteId?: string | null
+	seats?: number
+	transferredAt?: string | null
+	comment: string
+}
+
+export interface ILicenseKeyHistory {
+	id: string
+	licenseId: string
+	/** Старый и новый ключи; без license:write оба — маска «••••••••». */
+	oldKey: string
+	newKey: string
+	changedBy: string | null
+	changedByName: string
+	createdAt: string
 }
 
 export interface ILicenseHolderInput {

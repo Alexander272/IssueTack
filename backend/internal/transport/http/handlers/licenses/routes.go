@@ -27,12 +27,14 @@ func Register(api *gin.RouterGroup, deps Deps) {
 	read.GET("/stats", h.getStats)
 	read.GET("/:id", h.getByID)
 	read.GET("/:id/assignments", h.getAssignments)
+	read.GET("/:id/key-history", h.getKeyHistory)
 	read.GET("/:id/renewal-tasks", h.getRenewalTasks)
 
 	write.POST("", h.create)
 	write.PUT("/:id", h.update)
 	write.POST("/:id/assign", h.assign)
 	write.POST("/:id/assignments/:assignmentId/return", h.returnAssignment)
+	write.POST("/:id/assignments/:assignmentId/transfer", h.transferAssignment)
 	write.POST("/:id/renewal/run", h.manualRun)
 
 	del.DELETE("/:id", h.delete)

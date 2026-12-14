@@ -172,6 +172,9 @@ export const API = {
 			`/licenses/${id}/assignments/${assignmentId}/return` as const,
 		renewalTasks: (id: string) => `/licenses/${id}/renewal-tasks` as const,
 		renewalRun: (id: string) => `/licenses/${id}/renewal/run` as const,
+		keyHistory: (id: string) => `/licenses/${id}/key-history` as const,
+		transferAssignment: (id: string, assignmentId: string) =>
+			`/licenses/${id}/assignments/${assignmentId}/transfer` as const,
 	},
 	notifications: {
 		settings: '/notifications/settings',

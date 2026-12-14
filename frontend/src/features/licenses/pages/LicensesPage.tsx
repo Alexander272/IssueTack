@@ -295,7 +295,12 @@ export const LicensesPage: FC = () => {
 								) : (
 									licenses.map(license => {
 										const expired = licenseStatusOf(license) === 'expired'
-										const subtitle = [license.vendor, license.supplier && `поставщик: ${license.supplier}`]
+										const subtitle = [
+											license.vendor,
+											license.version,
+											license.edition,
+											license.supplier && `поставщик: ${license.supplier}`,
+										]
 											.filter(Boolean)
 											.join(' · ')
 										return (

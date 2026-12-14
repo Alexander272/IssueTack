@@ -27,9 +27,17 @@ func (s *LicenseService) canSeeKey(ctx context.Context, actorID, realmID uuid.UU
 }
 
 func maskLicenseKey(l *models.License) {
-	if l != nil && l.LicenseKey != "" {
+	if l == nil {
+		return
+	}
+	if l.LicenseKey != "" {
 		l.LicenseKey = ""
 		l.KeyMasked = true
+	}
+	// Пароль аккаунта активации — такой же секрет, как ключ.
+	if l.Password != "" {
+		l.Password = ""
+		l.PasswordMasked = true
 	}
 }
 
@@ -118,6 +126,9 @@ func licenseSnapshot(l *models.License) map[string]any {
 	return map[string]any{
 		"name":               l.Name,
 		"vendor":             l.Vendor,
+		"externalId":         l.ExternalID,
+		"version":            l.Version,
+		"edition":            l.Edition,
 		"totalSeats":         l.TotalSeats,
 		"usedSeats":          l.UsedSeats,
 		"purchaseDate":       strOrNone(l.PurchaseDate),

@@ -1,15 +1,16 @@
 import { type FC, useState } from 'react'
 import { Box, Button, Stack, Typography } from '@mui/material'
-import { Undo2Icon, UserPlusIcon } from 'lucide-mui'
+import { ArrowRightLeftIcon, Undo2Icon, UserPlusIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 import { getDate } from '@/utils/date'
-import type { ILicenseAssignment } from '../types/license'
+import type { ILicense, ILicenseAssignment } from '../types/license'
+import { TransferLicenseDialog } from './TransferLicenseDialog'
 import { useReturnLicenseAssignmentMutation } from '../licensesApiSlice'
 import { licenseHolderLabel } from '../utils/licenseStatus'
 import { Loader } from '@/components/Fallback/Loader'
-import { softButtonSx, solidButtonSx } from './detailConsts'
+import { softButtonSx } from './detailConsts'
 import { DetailCard } from './DetailCard'
 
 // Пилюля статуса выдачи в стиле EquipmentStatusBadge: фон-точка.
@@ -39,16 +40,18 @@ const StatusPill: FC<{ active: boolean }> = ({ active }) => {
 }
 
 type Props = {
-	licenseId: string
+	license: ILicense
 	assignments: ILicenseAssignment[] | undefined
 	isLoading: boolean
 	canWrite: boolean
 	onAssign: () => void
 }
 
-export const LicenseAssignmentsTab: FC<Props> = ({ licenseId, assignments, isLoading, canWrite, onAssign }) => {
+export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoading, canWrite, onAssign }) => {
+	const licenseId = license.id
 	const [returnAssignment] = useReturnLicenseAssignmentMutation()
 	const [returnTarget, setReturnTarget] = useState<ILicenseAssignment | null>(null)
+	const [transferTarget, setTransferTarget] = useState<ILicenseAssignment | null>(null)
 
 	const handleReturn = async () => {
 		if (!returnTarget) return
@@ -101,6 +104,7 @@ export const LicenseAssignmentsTab: FC<Props> = ({ licenseId, assignments, isLoa
 					{[
 						a.equipmentName && `Оборудование: ${a.equipmentName}`,
 						a.siteName && `Площадка: ${a.siteName}`,
+						a.transferredFromHolderName && `Перенесена от: ${a.transferredFromHolderName}`,
 						`Выдано: ${getDate(a.assignedAt)}`,
 						a.returnedAt && `Возвращено: ${getDate(a.returnedAt)}`,
 					]
@@ -115,14 +119,24 @@ export const LicenseAssignmentsTab: FC<Props> = ({ licenseId, assignments, isLoa
 			</Box>
 			<StatusPill active={!a.returnedAt} />
 			{canWrite && !a.returnedAt && (
-				<Button
-					size='small'
-					startIcon={<Undo2Icon sx={{ fontSize: 14 }} />}
-					onClick={() => setReturnTarget(a)}
-					sx={softButtonSx}
-				>
-					Вернуть
-				</Button>
+				<>
+					<Button
+						size='small'
+						startIcon={<ArrowRightLeftIcon sx={{ fontSize: 14 }} />}
+						onClick={() => setTransferTarget(a)}
+						sx={softButtonSx}
+					>
+						Передать
+					</Button>
+					<Button
+						size='small'
+						startIcon={<Undo2Icon sx={{ fontSize: 14 }} />}
+						onClick={() => setReturnTarget(a)}
+						sx={softButtonSx}
+					>
+						Вернуть
+					</Button>
+				</>
 			)}
 		</Box>
 	)
@@ -137,7 +151,7 @@ export const LicenseAssignmentsTab: FC<Props> = ({ licenseId, assignments, isLoa
 							size='small'
 							startIcon={<UserPlusIcon sx={{ fontSize: 14 }} />}
 							onClick={onAssign}
-							sx={solidButtonSx}
+							sx={softButtonSx}
 						>
 							Выдать
 						</Button>
@@ -167,6 +181,15 @@ export const LicenseAssignmentsTab: FC<Props> = ({ licenseId, assignments, isLoa
 				onConfirm={handleReturn}
 				onCancel={() => setReturnTarget(null)}
 			/>
+
+			{transferTarget && (
+				<TransferLicenseDialog
+					open={Boolean(transferTarget)}
+					onClose={() => setTransferTarget(null)}
+					license={license}
+					assignment={transferTarget}
+				/>
+			)}
 		</Stack>
 	)
 }

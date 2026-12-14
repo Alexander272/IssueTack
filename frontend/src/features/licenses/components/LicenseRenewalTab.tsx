@@ -4,7 +4,7 @@ import { PlayCircle } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
 import { Loader } from '@/components/Fallback/Loader'
-import { solidButtonSx } from './detailConsts'
+import { softButtonSx } from './detailConsts'
 import { DetailCard } from './DetailCard'
 import { AppRoutes } from '@/pages/router/routes'
 import { useNavigate } from 'react-router'
@@ -58,7 +58,7 @@ export const LicenseRenewalTab: FC<Props> = ({ license, canWrite }) => {
 						startIcon={<PlayCircle sx={{ fontSize: 14 }} />}
 						onClick={handleRun}
 						disabled={running}
-						sx={solidButtonSx}
+						sx={softButtonSx}
 					>
 						Создать задачу сейчас
 					</Button>

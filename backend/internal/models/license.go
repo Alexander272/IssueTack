@@ -13,6 +13,20 @@ type License struct {
 	RealmID uuid.UUID `json:"realmId" db:"realm_id"`
 	Name    string    `json:"name" db:"name"`
 	Vendor  string    `json:"vendor" db:"vendor"`
+	// ExternalID — идентификатор лицензии у поставщика (MS License ID, номер
+	// соглашения и т.п. из прежнего Excel-реестра).
+	ExternalID string `json:"externalId" db:"external_id"`
+	// Version — версия продукта («Office 2021», «Windows 11 24H2»).
+	Version string `json:"version" db:"version"`
+	// Edition — редакция/вид лицензии («Home & Business», «Professional»,
+	// у Windows — OEM/Retail/Volume).
+	Edition string `json:"edition" db:"edition"`
+	// Login/Password — учётные данные аккаунта активации. Пароль — секрет на
+	//равне с ключом: сервис отдаёт его только при license:write.
+	Login    string `json:"login" db:"login"`
+	Password string `json:"password" db:"password"`
+	// PasswordMasked — пароль не отдан вызывающему (нет license:write).
+	PasswordMasked bool `json:"passwordMasked" db:"-"`
 	// LicenseKey — ключ продукта. Это секрет: сервис отдаёт его только
 	// пользователям с license:write, остальным — пустую строку и KeyMasked.
 	LicenseKey string `json:"licenseKey" db:"license_key"`
@@ -27,13 +41,13 @@ type License struct {
 	Supplier     string  `json:"supplier" db:"supplier"`
 	// PurchasePrice — цена покупки строкой NUMERIC («12345.67»), потому что
 	// деньги в float64 не кладём.
-	PurchasePrice *string `json:"purchasePrice" db:"purchase_price"`
+	PurchasePrice *string    `json:"purchasePrice" db:"purchase_price"`
 	SiteID        *uuid.UUID `json:"siteId" db:"site_id"`
 	SiteName      string     `json:"siteName" db:"site_name"`
 	// RenewalTaskEnabled — создавать ли автоматическую задачу на продление
 	// для этой лицензии (выключено у бессрочных и у продлеваемых вне системы).
-	RenewalTaskEnabled bool      `json:"renewalTaskEnabled" db:"renewal_task_enabled"`
-	Notes              string    `json:"notes" db:"notes"`
+	RenewalTaskEnabled bool       `json:"renewalTaskEnabled" db:"renewal_task_enabled"`
+	Notes              string     `json:"notes" db:"notes"`
 	CreatedBy          *uuid.UUID `json:"createdBy" db:"created_by"`
 	CreatedAt          time.Time  `json:"createdAt" db:"created_at"`
 	UpdatedAt          time.Time  `json:"updatedAt" db:"updated_at"`
@@ -86,6 +100,11 @@ type LicenseDTO struct {
 	RealmID            uuid.UUID  `json:"realmId" db:"realm_id"`
 	Name               string     `json:"name" db:"name" binding:"required"`
 	Vendor             string     `json:"vendor" db:"vendor"`
+	ExternalID         string     `json:"externalId" db:"external_id"`
+	Version            string     `json:"version" db:"version"`
+	Edition            string     `json:"edition" db:"edition"`
+	Login              string     `json:"login" db:"login"`
+	Password           string     `json:"password" db:"password"`
 	LicenseKey         string     `json:"licenseKey" db:"license_key"`
 	TotalSeats         int        `json:"totalSeats" db:"total_seats" binding:"min=0"`
 	PurchaseDate       *string    `json:"purchaseDate" db:"purchase_date"`
@@ -114,15 +133,15 @@ type GetLicenseByIdDTO struct {
 // LicenseFilter — фильтры и пагинация списка лицензий.
 // Status: active | expiring | expired | perpetual (вычисляется SQL).
 type LicenseFilter struct {
-	RealmID      uuid.UUID  `json:"realmId" db:"realm_id"`
-	Search       *string    `form:"search" json:"search"`
-	Vendor       *string    `form:"vendor" json:"vendor"`
-	SiteID       *uuid.UUID `form:"siteId,parser=encoding.TextUnmarshaler" json:"siteId"`
-	Status       *string    `form:"status" json:"status"`
-	FreeSeats    bool       `form:"freeSeats" json:"freeSeats"`
-	Sort         *string    `form:"sort" json:"sort"`
-	Limit        int        `form:"limit" json:"limit"`
-	Offset       int        `form:"offset" json:"offset"`
+	RealmID   uuid.UUID  `json:"realmId" db:"realm_id"`
+	Search    *string    `form:"search" json:"search"`
+	Vendor    *string    `form:"vendor" json:"vendor"`
+	SiteID    *uuid.UUID `form:"siteId,parser=encoding.TextUnmarshaler" json:"siteId"`
+	Status    *string    `form:"status" json:"status"`
+	FreeSeats bool       `form:"freeSeats" json:"freeSeats"`
+	Sort      *string    `form:"sort" json:"sort"`
+	Limit     int        `form:"limit" json:"limit"`
+	Offset    int        `form:"offset" json:"offset"`
 }
 
 // LicenseStats — счётчики лицензий реалма для шапки страницы.
@@ -152,6 +171,10 @@ type LicenseAssignment struct {
 	AssignedBy     *uuid.UUID `json:"assignedBy" db:"assigned_by"`
 	AssignedByName string     `json:"assignedByName" db:"assigned_by_name"`
 	Comment        string     `json:"comment" db:"comment"`
+	// TransferredFromID — прежняя выдача, если эта строка создана переносом
+	// лицензии другому держателю (цепочка переносов).
+	TransferredFromID         *uuid.UUID `json:"transferredFromId" db:"transferred_from_id"`
+	TransferredFromHolderName string     `json:"transferredFromHolderName" db:"transferred_from_holder_name"`
 }
 
 // LicenseHolderInput — один держатель в пакетной выдаче: пользователь,
@@ -179,6 +202,35 @@ type AssignLicenseDTO struct {
 	AssignedAt   *time.Time           `json:"assignedAt" db:"assigned_at"`
 	Comment      string               `json:"comment" db:"comment"`
 	Actor        *Actor               `json:"-"`
+}
+
+// TransferLicenseDTO — перенос лицензии другому держателю: прежняя выдача
+// закрывается, новая ссылается на неё (transferred_from_id). Пустые
+// Seats/SiteID означают «как у прежней выдачи».
+type TransferLicenseDTO struct {
+	AssignmentID  uuid.UUID  `json:"-" db:"id"`
+	RealmID       uuid.UUID  `json:"-" db:"realm_id"`
+	HolderUserID  *uuid.UUID `json:"holderUserId" db:"holder_user_id"`
+	HolderName    string     `json:"holderName" db:"holder_name"`
+	EquipmentID   *uuid.UUID `json:"equipmentId" db:"equipment_id"`
+	SiteID        *uuid.UUID `json:"siteId" db:"site_id"`
+	Seats         int        `json:"seats" db:"seats"`
+	TransferredAt *time.Time `json:"transferredAt" db:"transferred_at"`
+	Comment       string     `json:"comment" db:"comment"`
+	Actor         *Actor     `json:"-"`
+}
+
+// LicenseKeyHistory — запись смены ключа при продлении (прежний/новый ключи
+// встречно маскируются сервисом без license:write).
+type LicenseKeyHistory struct {
+	ID            uuid.UUID  `json:"id" db:"id"`
+	RealmID       uuid.UUID  `json:"realmId" db:"realm_id"`
+	LicenseID     uuid.UUID  `json:"licenseId" db:"license_id"`
+	OldKey        string     `json:"oldKey" db:"old_key"`
+	NewKey        string     `json:"newKey" db:"new_key"`
+	ChangedBy     *uuid.UUID `json:"changedBy" db:"changed_by"`
+	ChangedByName string     `json:"changedByName" db:"changed_by_name"`
+	CreatedAt     time.Time  `json:"createdAt" db:"created_at"`
 }
 
 // ReturnLicenseDTO — возврат выдачи (AssignmentID — из маршрута).
@@ -234,17 +286,17 @@ func DefaultLicenseTaskSettings(realmID uuid.UUID) *LicenseTaskSettings {
 // с привязкой к заявке. ExpiresAt — дата окончания лицензии на момент
 // создания (ключ цикла).
 type LicenseRenewalTask struct {
-	ID            uuid.UUID  `json:"id" db:"id"`
-	RealmID       uuid.UUID  `json:"realmId" db:"realm_id"`
-	LicenseID     uuid.UUID  `json:"licenseId" db:"license_id"`
-	ExpiresAt     string     `json:"expiresAt" db:"expires_at"`
-	TicketID      *uuid.UUID `json:"ticketId" db:"ticket_id"`
-	TicketNumber  *int       `json:"ticketNumber" db:"ticket_number"`
-	TicketTitle   string     `json:"ticketTitle" db:"ticket_title"`
-	TicketStatus  string     `json:"ticketStatus" db:"ticket_status"`
-	Source        string     `json:"source" db:"source"`
-	CreatedBy     *uuid.UUID `json:"createdBy" db:"created_by"`
-	CreatedAt     time.Time  `json:"createdAt" db:"created_at"`
+	ID           uuid.UUID  `json:"id" db:"id"`
+	RealmID      uuid.UUID  `json:"realmId" db:"realm_id"`
+	LicenseID    uuid.UUID  `json:"licenseId" db:"license_id"`
+	ExpiresAt    string     `json:"expiresAt" db:"expires_at"`
+	TicketID     *uuid.UUID `json:"ticketId" db:"ticket_id"`
+	TicketNumber *int       `json:"ticketNumber" db:"ticket_number"`
+	TicketTitle  string     `json:"ticketTitle" db:"ticket_title"`
+	TicketStatus string     `json:"ticketStatus" db:"ticket_status"`
+	Source       string     `json:"source" db:"source"`
+	CreatedBy    *uuid.UUID `json:"createdBy" db:"created_by"`
+	CreatedAt    time.Time  `json:"createdAt" db:"created_at"`
 }
 
 // Источники задачи на продление.
@@ -256,15 +308,15 @@ const (
 // LicenseExpiring — лицензия, попавшая в окно создания задачи на продление:
 // кандидат обработки планировщиком (репозиторий → сервис).
 type LicenseExpiring struct {
-	LicenseID uuid.UUID            `db:"license_id"`
-	RealmID   uuid.UUID            `db:"realm_id"`
-	Name      string               `db:"name"`
-	Vendor    string               `db:"vendor"`
-	ExpiresAt time.Time            `db:"expires_at"`
-	SiteID    *uuid.UUID           `db:"site_id"`
-	SiteName  string               `db:"site_name"`
-	TotalSeats int                 `db:"total_seats"`
-	UsedSeats  int                 `db:"used_seats"`
+	LicenseID  uuid.UUID            `db:"license_id"`
+	RealmID    uuid.UUID            `db:"realm_id"`
+	Name       string               `db:"name"`
+	Vendor     string               `db:"vendor"`
+	ExpiresAt  time.Time            `db:"expires_at"`
+	SiteID     *uuid.UUID           `db:"site_id"`
+	SiteName   string               `db:"site_name"`
+	TotalSeats int                  `db:"total_seats"`
+	UsedSeats  int                  `db:"used_seats"`
 	Settings   *LicenseTaskSettings `db:"-"`
 }
 

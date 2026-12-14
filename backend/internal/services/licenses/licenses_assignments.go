@@ -110,6 +110,102 @@ func (s *LicenseService) ReturnAssignment(ctx context.Context, dto *models.Retur
 	})
 }
 
+// TransferAssignment переносит лицензию другому держателю: одна транзакция
+// закрывает прежнюю выдачу и открывает новую со ссылкой на неё — цепочка
+// переносов видна и по transferred_from_id, и по журналу («transferred»).
+func (s *LicenseService) TransferAssignment(ctx context.Context, dto *models.TransferLicenseDTO) (*models.LicenseAssignment, error) {
+	old, err := s.repo.GetAssignmentByID(ctx, dto.RealmID, dto.AssignmentID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get assignment. error: %w", err)
+	}
+	if old.ReturnedAt != nil {
+		return nil, models.ErrLicenseAssignmentClosed
+	}
+
+	dto.HolderName = strings.TrimSpace(dto.HolderName)
+	hasHolder := dto.HolderUserID != nil && *dto.HolderUserID != uuid.Nil
+	if !hasHolder && dto.HolderName == "" && dto.EquipmentID == nil {
+		return nil, models.ErrInvalidInput
+	}
+	if dto.Seats < 0 {
+		return nil, models.ErrInvalidInput
+	}
+	if dto.TransferredAt != nil && dto.TransferredAt.After(time.Now().UTC()) {
+		return nil, models.ErrInvalidInput
+	}
+	if hasHolder && s.users != nil {
+		if _, err := s.users.GetByID(ctx, *dto.HolderUserID); err != nil {
+			if errors.Is(err, models.ErrNotFound) {
+				return nil, models.ErrInvalidInput
+			}
+			return nil, fmt.Errorf("failed to resolve holder user. error: %w", err)
+		}
+	}
+	if dto.EquipmentID != nil && s.equipment != nil {
+		if _, err := s.equipment.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: *dto.EquipmentID, RealmID: dto.RealmID}); err != nil {
+			if errors.Is(err, models.ErrNotFound) {
+				return nil, models.ErrInvalidInput
+			}
+			return nil, fmt.Errorf("failed to resolve equipment. error: %w", err)
+		}
+	}
+
+	license, err := s.repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: old.LicenseID, RealmID: dto.RealmID})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license. error: %w", err)
+	}
+
+	var created *models.LicenseAssignment
+	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+		var txErr error
+		created, txErr = s.repo.TransferAssignment(ctx, tx, dto)
+		if txErr != nil {
+			return txErr
+		}
+		return s.logActivity(ctx, tx, dto.Actor, license, "transferred", nil, map[string]any{
+			"fromAssignmentId": old.ID.String(),
+			"fromHolder":       assignmentHolderLabel(old),
+			"toHolder":         assignmentHolderLabel(created),
+			"seats":            created.Seats,
+			"comment":          dto.Comment,
+		})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to transfer license assignment. error: %w", err)
+	}
+	return created, nil
+}
+
+func assignmentHolderLabel(a *models.LicenseAssignment) string {
+	if a == nil {
+		return "none"
+	}
+	if a.HolderFullName != "" {
+		return a.HolderFullName
+	}
+	if a.HolderName != "" {
+		return a.HolderName
+	}
+	if a.EquipmentName != "" {
+		return a.EquipmentName
+	}
+	return "none"
+}
+
+func (s *LicenseService) GetKeyHistory(ctx context.Context, actorID, realmID, licenseID uuid.UUID) ([]*models.LicenseKeyHistory, error) {
+	data, err := s.repo.GetKeyHistory(ctx, realmID, licenseID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license key history. error: %w", err)
+	}
+	if !s.canSeeKey(ctx, actorID, realmID) {
+		for _, h := range data {
+			h.OldKey = maskedKeyPlaceholder
+			h.NewKey = maskedKeyPlaceholder
+		}
+	}
+	return data, nil
+}
+
 func (s *LicenseService) GetAssignments(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseAssignment, error) {
 	data, err := s.repo.GetAssignments(ctx, realmID, licenseID)
 	if err != nil {

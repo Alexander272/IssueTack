@@ -225,6 +225,57 @@ func (h *Handler) returnAssignment(c *gin.Context) {
 	c.JSON(http.StatusOK, response.IdResponse{Id: assignmentID, Message: "Выдача возвращена"})
 }
 
+func (h *Handler) transferAssignment(c *gin.Context) {
+	assignmentID, ok := parseID(c, "assignmentId")
+	if !ok {
+		return
+	}
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+	dto := &models.TransferLicenseDTO{}
+	if err := c.BindJSON(dto); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
+	dto.AssignmentID = assignmentID
+	dto.RealmID = realmID
+	dto.Actor = actor
+
+	data, err := h.service.TransferAssignment(c, dto)
+	if err != nil {
+		response.SendError(c, err, dto)
+		return
+	}
+	response.SendData(c, data)
+}
+
+func (h *Handler) getKeyHistory(c *gin.Context) {
+	licenseID, ok := parseID(c, "id")
+	if !ok {
+		return
+	}
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
+	data, err := h.service.GetKeyHistory(c, actor.ID, realmID, licenseID)
+	if err != nil {
+		response.SendError(c, err)
+		return
+	}
+	response.SendData(c, data, len(data))
+}
+
 func (h *Handler) getAssignments(c *gin.Context) {
 	licenseID, ok := parseID(c, "id")
 	if !ok {

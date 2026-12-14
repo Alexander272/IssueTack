@@ -10,9 +10,11 @@ import {
 	IconButton,
 	TextField,
 	Typography,
+	useMediaQuery,
+	useTheme,
 } from '@mui/material'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
-import { FileKeyIcon, UserPlusIcon, XIcon } from 'lucide-mui'
+import { FileKeyIcon, InfoIcon, UserPlusIcon, XIcon } from 'lucide-mui'
 import { Controller, FormProvider, useForm } from 'react-hook-form'
 import { toast } from 'react-toastify'
 import dayjs from 'dayjs'
@@ -24,7 +26,7 @@ import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
 import type { IEquipment } from '@/features/equipment/types/equipment'
 import type { ILicense, ILicenseHolderInput } from '../types/license'
 import { useAssignLicenseMutation } from '../licensesApiSlice'
-import { LICENSE_ACCENT, solidButtonSx } from './detailConsts'
+import { LICENSE_ACCENT } from './detailConsts'
 import { LicenseStatusBadge } from './LicenseStatusBadge'
 import { Field } from './Field'
 
@@ -47,6 +49,8 @@ const equipmentLabel = (e: IEquipment) =>
 		.join(' · ')
 
 export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
+	const theme = useTheme()
+	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const [assign, { isLoading }] = useAssignLicenseMutation()
 	const { data: usersData } = useGetRealmUsersQuery('all')
 	const { data: equipmentData } = useGetAllEquipmentQuery({ limit: 200 })
@@ -111,27 +115,48 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 	const users = (usersData?.data ?? []) as RealmUser[]
 
 	return (
-		<Dialog open={open} onClose={onClose} maxWidth='sm' fullWidth slotProps={{ paper: { sx: { borderRadius: '12px' } } }}>
+		<Dialog
+			open={open}
+			onClose={onClose}
+			fullWidth
+			fullScreen={isMobile}
+			maxWidth='sm'
+			slotProps={{
+				paper: {
+					sx: {
+						borderRadius: { xs: 0, sm: '16px' },
+						maxHeight: { xs: 'none', sm: '90vh' },
+					},
+				},
+			}}
+		>
 			<FormProvider {...methods}>
 			<Box component='form' onSubmit={onSubmit} noValidate>
-				<DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', pb: 1 }}>
+				<DialogTitle
+					component='div'
+					sx={{
+						m: 0,
+						px: { xs: 1.5, sm: 2 },
+						py: 2,
+						display: 'flex',
+						justifyContent: 'space-between',
+						alignItems: 'flex-start',
+					}}
+				>
 					<Box>
-						<Typography variant='h6' sx={{ fontWeight: 700 }}>
-							Выдать лицензию
+						<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
+							Выдача лицензии
 						</Typography>
-						<Typography variant='body2' sx={{ color: '#6b7280' }}>
-							{license.name}
-							{license.totalSeats > 0
-								? ` · свободно ${Math.max(0, license.totalSeats - license.usedSeats)} из ${license.totalSeats} мест`
-								: ' · лимит мест не задан'}
+						<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+							Передача мест лицензии держателям
 						</Typography>
 					</Box>
-					<IconButton size='small' onClick={onClose} aria-label='Закрыть'>
-						<XIcon sx={{ fontSize: 20 }} />
+					<IconButton onClick={onClose} sx={{ color: 'text.secondary' }}>
+						<XIcon sx={{ fontSize: 18 }} />
 					</IconButton>
 				</DialogTitle>
 
-				<DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+				<DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2, px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 2 } }}>
 					{/* Карточка выдаваемого — как в диалоге выдачи оборудования: что
 					    выдаём видно до полей, места — сразу. */}
 					<Box
@@ -139,39 +164,39 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 							display: 'flex',
 							alignItems: 'center',
 							gap: 1.5,
-							p: 1.5,
-							border: '1px solid #e9eef5',
-							borderRadius: '12px',
-							bgcolor: '#f8fafc',
+							p: 2,
+							borderRadius: '10px',
+							border: '1px solid',
+							borderColor: 'primary.main',
+							bgcolor: 'rgba(234, 238, 252, 0.5)',
 						}}
 					>
 						<Box
 							sx={{
-								width: 40,
-								height: 40,
-								borderRadius: '10px',
-								bgcolor: `${LICENSE_ACCENT}1a`,
-								color: LICENSE_ACCENT,
 								display: 'flex',
 								alignItems: 'center',
 								justifyContent: 'center',
+								width: 48,
+								height: 48,
+								borderRadius: '8px',
+								bgcolor: `${LICENSE_ACCENT}1a`,
 								flexShrink: 0,
 							}}
 						>
-							<FileKeyIcon sx={{ fontSize: 20 }} />
+							<FileKeyIcon sx={{ fontSize: 22, color: LICENSE_ACCENT }} />
 						</Box>
-						<Box sx={{ flexGrow: 1, minWidth: 0 }}>
-							<Typography sx={{ fontSize: '0.875rem', fontWeight: 600, color: '#111827' }} noWrap>
-								{license.name}
-							</Typography>
-							<Typography variant='body2' sx={{ color: '#6b7280' }}>
+						<Box sx={{ minWidth: 0, flex: 1 }}>
+							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+								<Typography sx={{ fontSize: '0.875rem', fontWeight: 600 }}>{license.name}</Typography>
+								<LicenseStatusBadge license={license} />
+							</Box>
+							<Typography variant='caption' sx={{ color: 'text.secondary' }}>
 								{license.totalSeats > 0
 									? `Свободно ${Math.max(0, license.totalSeats - license.usedSeats)} из ${license.totalSeats} мест`
 									: 'Лимит мест не задан'}
 								{license.vendor ? ` · ${license.vendor}` : ''}
 							</Typography>
 						</Box>
-						<LicenseStatusBadge license={license} />
 					</Box>
 					<Field label='Пользователи (можно несколько)'>
 						<Controller
@@ -268,18 +293,37 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 					</Field>
 				</DialogContent>
 
-				<DialogActions sx={{ px: 3, pb: 2 }}>
-					<Button onClick={onClose} variant='outlined' sx={{ textTransform: 'none' }}>
-						Отмена
-					</Button>
-					<Button
-						type='submit'
-						disabled={isLoading}
-						startIcon={<UserPlusIcon sx={{ fontSize: 14 }} />}
-						sx={solidButtonSx}
-					>
-						Выдать
-					</Button>
+				<DialogActions
+					sx={{ justifyContent: 'space-between', bgcolor: 'grey.50', px: { xs: 1.5, sm: 2 }, py: 2 }}
+				>
+					<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: 'text.secondary' }}>
+						<InfoIcon sx={{ fontSize: 16, color: 'info.main' }} />
+						<Typography variant='body2'>
+							{license.totalSeats > 0
+								? `Свободно мест: ${Math.max(0, license.totalSeats - license.usedSeats)}`
+								: 'Лимит мест не задан — выдача не ограничена'}
+						</Typography>
+					</Box>
+
+					<Box sx={{ display: 'flex', gap: 1 }}>
+						<Button
+							type='button'
+							onClick={onClose}
+							variant='outlined'
+							sx={{
+								textTransform: 'none',
+								color: 'text.primary',
+								borderColor: 'grey.300',
+								backgroundColor: 'white',
+							}}
+						>
+							Отмена
+						</Button>
+						<Button type='submit' variant='contained' disabled={isLoading} sx={{ textTransform: 'none', px: 3 }}>
+							<UserPlusIcon sx={{ fontSize: 18, mr: 1 }} />
+							Выдать
+						</Button>
+					</Box>
 				</DialogActions>
 			</Box>
 			</FormProvider>

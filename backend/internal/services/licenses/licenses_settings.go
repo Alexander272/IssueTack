@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	licenseTaskMaxDaysBefore    = 3650
-	licenseTaskMaxTitleRunes    = 200
+	licenseTaskMaxDaysBefore       = 3650
+	licenseTaskMaxTitleRunes       = 200
 	licenseTaskMaxDescriptionRunes = 2000
 )
 

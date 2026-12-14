@@ -99,7 +99,13 @@ type Licenses interface {
 
 	Assign(ctx context.Context, dto *models.AssignLicenseDTO) ([]*models.LicenseAssignment, error)
 	ReturnAssignment(ctx context.Context, dto *models.ReturnLicenseDTO) error
+	// TransferAssignment переносит лицензию другому держателю: прежняя выдача
+	// закрывается, новая ссылается на неё (transferred_from_id).
+	TransferAssignment(ctx context.Context, dto *models.TransferLicenseDTO) (*models.LicenseAssignment, error)
 	GetAssignments(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseAssignment, error)
+	// GetKeyHistory — история смены ключа при продлении; без license:write
+	// ключи маскируются сервисом.
+	GetKeyHistory(ctx context.Context, actorID, realmID, licenseID uuid.UUID) ([]*models.LicenseKeyHistory, error)
 
 	GetTaskSettings(ctx context.Context, actorID, realmID uuid.UUID) (*models.LicenseTaskSettings, error)
 	SaveTaskSettings(ctx context.Context, actorID, realmID uuid.UUID, dto *models.LicenseTaskSettingsDTO) (*models.LicenseTaskSettings, error)

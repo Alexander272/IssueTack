@@ -61,6 +61,7 @@ var Tables = struct {
 	LicenseAssignments             string
 	LicenseTaskSettings            string
 	LicenseRenewalTasks            string
+	LicenseKeyHistory              string
 	ReminderLastSent               string
 	PriorityReminderSettings       string
 	OverdueReminderSettings        string
@@ -118,6 +119,7 @@ var Tables = struct {
 	LicenseAssignments:             "license_assignments",
 	LicenseTaskSettings:            "license_task_settings",
 	LicenseRenewalTasks:            "license_renewal_tasks",
+	LicenseKeyHistory:              "license_key_history",
 	ReminderLastSent:               "reminder_last_sent",
 	PriorityReminderSettings:       "priority_reminder_settings",
 	OverdueReminderSettings:        "overdue_reminder_settings",
