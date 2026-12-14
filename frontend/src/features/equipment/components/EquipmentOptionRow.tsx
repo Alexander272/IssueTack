@@ -6,7 +6,10 @@ type Props = {
 	// массива — иначе React ругается на отсутствие key).
 	optionProps: HTMLAttributes<HTMLLIElement>
 	label: string
-	details?: string
+	// Строки деталей под названием (номера, затем держатель/место). Раньше
+	// одной строкой с ellipsis: в узких селектах конец обрезался — и серийник,
+	// и место терялись из вида. Теперь строки переносятся, а не режутся.
+	details?: string[]
 }
 
 export const EquipmentOptionRow: FC<Props> = ({ optionProps, label, details }) => (
@@ -17,21 +20,15 @@ export const EquipmentOptionRow: FC<Props> = ({ optionProps, label, details }) =
 			<Typography component='span' sx={{ fontSize: 14, lineHeight: 1.3 }}>
 				{label}
 			</Typography>
-			{details && (
+			{details?.map((line, i) => (
 				<Typography
+					key={i}
 					component='span'
-					sx={{
-						fontSize: 12,
-						lineHeight: 1.3,
-						color: 'text.secondary',
-						overflow: 'hidden',
-						textOverflow: 'ellipsis',
-						whiteSpace: 'nowrap',
-					}}
+					sx={{ fontSize: 12, lineHeight: 1.3, color: 'text.secondary' }}
 				>
-					{details}
+					{line}
 				</Typography>
-			)}
+			))}
 		</Box>
 	</Box>
 )

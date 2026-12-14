@@ -7,7 +7,7 @@ import type { TaskTableSettingsState } from '../Table/tableSettings'
 export interface FilterOption {
 	id: string
 	label: string
-	details?: string
+	details?: string[]
 	search?: string
 }
 

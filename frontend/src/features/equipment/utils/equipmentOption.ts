@@ -16,8 +16,12 @@ export type EquipmentRef = Pick<
 
 export type EquipmentOptionMeta = {
 	label: string
-	// details — вторая строка варианта: у кого единица, где она стоит и её номера.
-	details: string
+	// details — строки под названием (по порядку): сначала номера единицы
+	// (S/N и инвентарный) сразу под именем, затем держатель и место. Две
+	// отдельные строки, а не одна через «·»: раньше S/N стоял последним в
+	// единственной строке и в узких селектах отрезался ellipsis-ом, хотя
+	// серийник — такой же быстрый идентификатор, как держатель/место.
+	details: string[]
 	// search — всё, по чему ищут в селекте (в т.ч. держатель, серийный и место).
 	search: string
 }
@@ -29,8 +33,8 @@ export const equipmentOptionMeta = (unit: EquipmentRef): EquipmentOptionMeta => 
 	const holder = unit.holderFullName || unit.holderName || ''
 	const place = [unit.siteName, unit.locationName].filter(Boolean).join(' · ')
 	const numbers = [
-		unit.inventoryNumber ? `Инв. №${unit.inventoryNumber}` : '',
 		unit.serialNumber ? `S/N ${unit.serialNumber}` : '',
+		unit.inventoryNumber ? `Инв. №${unit.inventoryNumber}` : '',
 	]
 		.filter(Boolean)
 		.join(' · ')
@@ -46,7 +50,7 @@ export const equipmentOptionMeta = (unit: EquipmentRef): EquipmentOptionMeta => 
 		.join(' ')
 		.toLowerCase()
 
-	return { label: unit.name, details: [holder, place, numbers].filter(Boolean).join(' · '), search }
+	return { label: unit.name, details: [numbers, [holder, place].filter(Boolean).join(' · ')].filter(Boolean), search }
 }
 
 // Стандартный фильтр MUI смотрит лишь на getOptionLabel (у нас — название),
