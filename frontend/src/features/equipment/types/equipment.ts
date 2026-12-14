@@ -422,11 +422,6 @@ export interface IUnassignEquipmentDTO {
 	comment?: string
 }
 
-export interface IChangeStatusDTO {
-	status: EquipmentStatus
-	comment?: string
-}
-
 // IAddDefectDTO — фиксация дефекта: описание неисправности (обязательно) и дата
 // обнаружения (не передана — сервер поставит текущую; будущее отклоняется).
 export interface IAddDefectDTO {

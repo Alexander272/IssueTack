@@ -16,8 +16,11 @@ interface Props {
 }
 
 export const CommentEntry = ({ comment, currentUserId, onDelete }: Props) => {
-	const displayName = getDisplayName(comment.user)
-	const initials = getInitials(comment.user)
+	// userId = null — комментарий удалённого пользователя (FK ON DELETE SET
+	// NULL): показываем tombstone, а не общее «Пользователь».
+	const isDeleted = comment.userId === null
+	const displayName = isDeleted ? 'Удалённый пользователь' : getDisplayName(comment.user)
+	const initials = isDeleted ? 'УП' : getInitials(comment.user)
 	const color = getAvatarColor(comment.userId ?? 'deleted')
 	const isAuthor = comment.userId !== null && comment.userId === currentUserId
 	const createdAt = new Date(comment.createdAt).getTime()

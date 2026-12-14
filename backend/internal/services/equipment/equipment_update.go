@@ -167,9 +167,11 @@ func commissionedStr(v *string) string {
 	return *v
 }
 
-// updateInTx сохраняет единицу и пишет событие журнала «перемещено», если
-// изменилось место (площадка/локация). Перемещение отдельной записью — иначе оно
-// было бы видно только в выдаче/возврате.
+// updateInTx сохраняет единицу и пишет события журнала: «перемещено», если
+// изменилось место (площадка/локация), и «изменён статус», если правка формы
+// перевернула выводимую пару in_stock/in_use (добавлен/снят держатель).
+// Перемещение отдельной записью — иначе оно было бы видно только в
+// выдаче/возврате; смена статуса — по той же причине.
 func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq *models.EquipmentDTO, previous *models.Equipment) (*models.Equipment, *time.Time, error) {
 	// Количественной позиции не нужен инвентарный номер: она не физическая
 	// единица и не выдаётся: правка полей не должна генерировать номер заново.
@@ -190,6 +192,7 @@ func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq 
 	}
 
 	var placedAt *time.Time
+	placed := false
 	if !previous.QuantityTracked {
 		// Переразмещение поверх открытой строки без держателя — только при
 		// явном повторном вводе: единица была на складе (in_stock) и дата
@@ -200,10 +203,11 @@ func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq 
 		// размещать единицу по побочному эффекту правки нельзя.
 		dateChanged := commissionedStr(previous.CommissionedAt) != commissionedStr(eq.CommissionedAt)
 		recommission := previous.Status == models.EquipmentStatusInStock && dateChanged
-		placed, at, err := s.createCommissioningPlacementIfNeeded(ctx, tx, updated, eq.Actor, recommission)
+		placedNow, at, err := s.createCommissioningPlacementIfNeeded(ctx, tx, updated, eq.Actor, recommission)
 		if err != nil {
 			return nil, nil, err
 		}
+		placed = placedNow
 		if placed {
 			placedAt = &at
 		} else if dateChanged && previous.Status != models.EquipmentStatusInStock &&
@@ -222,6 +226,22 @@ func (s *EquipmentService) updateInTx(ctx context.Context, tx repository.Tx, eq 
 					placedAt = &correctedAt
 				}
 			}
+		}
+	}
+
+	// Смена выводимой пары in_stock/in_use правкой формы (держатель
+	// добавлен/снят) — отдельный факт журнала: без записи целый класс
+	// изменений проходил мимо «Истории». При размещении по вводу в
+	// эксплуатацию факт уже записан событием assigned выше — дублировать
+	// его status_changed не нужно.
+	if !placed && previous.Status != updated.Status {
+		if err := s.repo.CreateEvent(ctx, tx, &models.EquipmentEvent{
+			EquipmentID: updated.ID, EventType: models.EquipmentEventStatusChanged, OperationID: uuid.New(),
+			OldValue: statusJSON(previous.Status),
+			NewValue: statusJSON(updated.Status),
+			UserID:   models.ActorID(eq.Actor),
+		}); err != nil {
+			return nil, nil, err
 		}
 	}
 

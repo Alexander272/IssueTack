@@ -93,12 +93,14 @@ func (r *CommentRepo) GetByTicket(ctx context.Context, ticketID uuid.UUID, userI
 		}
 		item.UserID = userID
 		if userID != nil {
+			// Колонки пользователя в DDL не NOT NULL: NULL-строку не
+			// разыменовываем, а показываем пустым значением.
 			item.User = &models.UserShort{
 				ID:             *userID,
-				Username:       *username,
-				FirstName:      *firstName,
-				LastName:       *lastName,
-				InternalNumber: *internalNumber,
+				Username:       stringValue(username),
+				FirstName:      stringValue(firstName),
+				LastName:       stringValue(lastName),
+				InternalNumber: stringValue(internalNumber),
 			}
 		}
 		data = append(data, item)
@@ -129,6 +131,15 @@ func (r *CommentRepo) Create(ctx context.Context, tx Tx, dto *models.Comment) er
 		return MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
 	return nil
+}
+
+// stringValue читает nullable-строку из выборки: NULL превращается в пустую
+// строку, а не паникует на разыменовании.
+func stringValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func (r *CommentRepo) Delete(ctx context.Context, tx Tx, id uuid.UUID) error {

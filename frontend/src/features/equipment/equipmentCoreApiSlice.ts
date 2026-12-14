@@ -1,7 +1,6 @@
 import type {
 	IAddDefectDTO,
 	IAssignEquipmentDTO,
-	IChangeStatusDTO,
 	ICompositionOpDTO,
 	IEquipment,
 	IEquipmentAssignment,
@@ -132,19 +131,6 @@ const equipmentCoreApiSlice = apiSlice.injectEndpoints({
 		>({
 			query: ({ id, body }) => ({
 				url: API.equipment.unassign(id),
-				method: 'POST',
-				body,
-			}),
-			invalidatesTags: (_result, _err, { id }) => [
-				{ type: 'Equipment', id: 'ALL' },
-				{ type: 'Equipment', id },
-			],
-			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
-		}),
-
-		changeEquipmentStatus: builder.mutation<IEquipment, { id: string; body: IChangeStatusDTO }>({
-			query: ({ id, body }) => ({
-				url: API.equipment.status(id),
 				method: 'POST',
 				body,
 			}),
@@ -305,7 +291,6 @@ export const {
 	useDeleteEquipmentMutation,
 	useAssignEquipmentMutation,
 	useUnassignEquipmentMutation,
-	useChangeEquipmentStatusMutation,
 	useAddEquipmentDefectMutation,
 	useWriteOffEquipmentMutation,
 	useGetEquipmentAssignmentsQuery,

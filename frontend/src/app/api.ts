@@ -119,7 +119,6 @@ export const API = {
 		children: (id: string) => `/equipment/${id}/children` as const,
 		assign: (id: string) => `/equipment/${id}/assign` as const,
 		unassign: (id: string) => `/equipment/${id}/unassign` as const,
-		status: (id: string) => `/equipment/${id}/status` as const,
 		defect: (id: string) => `/equipment/${id}/defect` as const,
 		writeOff: (id: string) => `/equipment/${id}/write-off` as const,
 		quantity: '/equipment/quantity' as const,

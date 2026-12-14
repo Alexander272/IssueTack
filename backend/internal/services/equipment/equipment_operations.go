@@ -105,9 +105,13 @@ func (s *EquipmentService) createCommissioningPlacementIfNeeded(ctx context.Cont
 	return true, assignedAt, nil
 }
 
-// ChangeStatus меняет статус единицы. Списанную единицу менять нельзя.
-// Пара in_stock/in_use не выставляется вручную: она следует из выдачи/возврата/
-// размещения. Для списания есть WriteOff, для дефекта — AddDefect.
+// ChangeStatus меняет статус единицы на ручной (ремонт/резерв). Списанную
+// единицу менять нельзя. Остальные статусы сюда не пускаем: пара
+// in_stock/in_use следует из выдачи/возврата/размещения, дефект заводится
+// через AddDefect (описание + дата), списание — через WriteOff (только
+// дефектную и только начальник области), а out_of_stock ставит движение
+// количества. Без этого ограничения ChangeStatus обходил все эти правила:
+// «дефект» без описания, «списано» с любого состояния любым пользователем.
 func (s *EquipmentService) ChangeStatus(ctx context.Context, dto *models.ChangeStatusDTO) (*models.Equipment, error) {
 	root, err := s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: dto.ID, RealmID: dto.RealmID})
 	if err != nil {
@@ -119,7 +123,9 @@ func (s *EquipmentService) ChangeStatus(ctx context.Context, dto *models.ChangeS
 	if root.Status == models.EquipmentStatusWrittenOff {
 		return nil, models.ErrEquipmentWrittenOff
 	}
-	if dto.Status == models.EquipmentStatusInStock || dto.Status == models.EquipmentStatusInUse {
+	switch dto.Status {
+	case models.EquipmentStatusRepair, models.EquipmentStatusReserved:
+	default:
 		return nil, models.ErrInvalidInput
 	}
 
@@ -128,9 +134,6 @@ func (s *EquipmentService) ChangeStatus(ctx context.Context, dto *models.ChangeS
 			return fmt.Errorf("failed to set status. error: %w", err)
 		}
 		eventType := models.EquipmentEventStatusChanged
-		if dto.Status == models.EquipmentStatusWrittenOff {
-			eventType = models.EquipmentEventWrittenOff
-		}
 		if dto.Status == models.EquipmentStatusRepair {
 			eventType = models.EquipmentEventRepaired
 		}
@@ -142,11 +145,6 @@ func (s *EquipmentService) ChangeStatus(ctx context.Context, dto *models.ChangeS
 	})
 	if err != nil {
 		return nil, err
-	}
-	if dto.Status == models.EquipmentStatusWrittenOff {
-		// Списание — смерть единицы: install-цепочки не должны доживать до
-		// reconcile (предикат после коммита вернёт false по статусу).
-		s.cancelPeriodicOnRemoval(ctx, dto.ID, dto.RealmID, false)
 	}
 	return s.repo.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: dto.ID, RealmID: dto.RealmID})
 }
