@@ -244,6 +244,8 @@ export interface IEquipmentFilter {
 	// places — JSON-массив пар {siteId, locationId}: площадка целиком или
 	// конкретная локация. Backend разбирает его отдельно от query-структуры.
 	places?: string
+	// warrantyWithinDays — гарантия истекает в ближайшие N дней.
+	warrantyWithinDays?: number
 	// excludeKits — исключить комплекты из выборки. Заявки заводятся на
 	// конкретную единицу оборудования, а не на логический комплект.
 	excludeKits?: boolean

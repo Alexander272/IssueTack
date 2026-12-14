@@ -11,6 +11,7 @@ import { MobileHeader } from './MobileHeader'
 import { Sidebar } from './Sidebar'
 import { sidebarRules } from './sidebarConf'
 import { AppRoutes } from '@/pages/router/routes'
+import { SearchPalette } from '@/features/search/SearchPalette'
 
 const managerOnlyRoutes = new Set([AppRoutes.Groups, AppRoutes.Categories, AppRoutes.Sites])
 
@@ -66,6 +67,8 @@ export const Layout = () => {
 					<Outlet />
 				</Suspense>
 			</Stack>
+
+			{!isAuth && <SearchPalette />}
 		</Box>
 	)
 }

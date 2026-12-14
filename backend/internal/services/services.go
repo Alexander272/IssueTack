@@ -16,6 +16,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mattermost"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/scheduler"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/search"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
@@ -67,6 +68,10 @@ type Services struct {
 	// dbPing — пинг пула БД для readiness-пробы; задаётся в NewServices из
 	// репозитория (вне интерфейсов доменных сервисов).
 	dbPing func(ctx context.Context) error
+
+	// GlobalSearch — глобальный поиск (Ctrl+K) по реестрам; конкретный тип,
+	// потребитель один (хендлер поиска).
+	GlobalSearch *search.Service
 }
 
 // PingDB проверяет доступность БД (readiness-проба /readyz). Без заданного
@@ -354,5 +359,11 @@ func NewServices(deps *Deps) *Services {
 		Scheduler:  schedulerSvc,
 		Mattermost: mattermostSvc,
 		dbPing:     deps.Repo.Ping,
+		GlobalSearch: search.NewSearchService(&search.Deps{
+			Tickets:   ticketsSvc,
+			Equipment: equipmentSvc,
+			Users:     usersSvc,
+			Policies:  policies,
+		}),
 	}
 }

@@ -235,6 +235,12 @@ func (r *EquipmentRepo) Get(ctx context.Context, filter *models.EquipmentFilter)
 		w.add("e.status <> 'written_off'")
 	}
 
+	if filter.WarrantyWithinDays != nil && *filter.WarrantyWithinDays > 0 {
+		w.idx++
+		w.add(fmt.Sprintf("e.warranty_until IS NOT NULL AND e.warranty_until >= CURRENT_DATE AND e.warranty_until <= CURRENT_DATE + ($%d * interval '1 day')", w.idx))
+		w.args = append(w.args, *filter.WarrantyWithinDays)
+	}
+
 	like := func(column string, val *string) {
 		if val == nil || *val == "" {
 			return
@@ -257,7 +263,13 @@ func (r *EquipmentRepo) Get(ctx context.Context, filter *models.EquipmentFilter)
 	// Сортировка по типу (справочник): как у категорий по глобальному sort_order,
 	// список единиц/комплектов идёт типами группирующим образом — клиенту не
 	// нужно самому держать порядок групп, достаточно groupBy по type_id.
-	query += " ORDER BY COALESCE(et.sort_order, 0), e.name"
+	// С заданным фильтром гарантии ведомость читается по возрастанию даты
+	// окончания — именно для этого фильтр и задают.
+	if filter.WarrantyWithinDays != nil && *filter.WarrantyWithinDays > 0 {
+		query += " ORDER BY e.warranty_until ASC, e.name"
+	} else {
+		query += " ORDER BY COALESCE(et.sort_order, 0), e.name"
+	}
 
 	if filter.Limit > 0 {
 		w.idx++

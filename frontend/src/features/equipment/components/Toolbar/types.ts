@@ -19,6 +19,8 @@ export type EquipmentFilters = {
 	typeIds: string[]
 	holderIds: string[]
 	places: PlaceFilter[]
+	// Гарантия истекает в ближайшие N дней; 0 — не фильтровать.
+	warrantyWithinDays: number
 }
 
 // Фабрика, а не константа: массивы не должны делиться между сбросом и текущим
@@ -30,6 +32,7 @@ export const createDefaultEquipmentFilters = (): EquipmentFilters => ({
 	typeIds: [],
 	holderIds: [],
 	places: [],
+	warrantyWithinDays: 0,
 })
 
 // Дерево понимает только статусы/isKit/includeWrittenOff и поиск по реквизитам
@@ -40,4 +43,5 @@ export const isTreeMode = (filters: EquipmentFilters, query = filters.search) =>
 	query.trim().length === 0 &&
 	filters.typeIds.length === 0 &&
 	filters.holderIds.length === 0 &&
-	filters.places.length === 0
+	filters.places.length === 0 &&
+	filters.warrantyWithinDays === 0

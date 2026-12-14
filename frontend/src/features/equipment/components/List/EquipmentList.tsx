@@ -34,7 +34,7 @@ export const EquipmentList: FC<Props> = ({ onOpen }) => {
 	const [page, setPage] = useState(0)
 	const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
-	const { search, typeFilter, statuses, typeIds, holderIds, places } = filters
+	const { search, typeFilter, statuses, typeIds, holderIds, places, warrantyWithinDays } = filters
 	const debouncedSearch = useDebounce(search, 300)
 	const query = debouncedSearch.trim()
 	const treeMode = isTreeMode(filters, query)
@@ -60,6 +60,7 @@ export const EquipmentList: FC<Props> = ({ onOpen }) => {
 			typeIds: typeIds.length > 0 ? typeIds : undefined,
 			holderIds: holderIds.length > 0 ? holderIds : undefined,
 			places: places.length > 0 ? JSON.stringify(places) : undefined,
+			warrantyWithinDays: warrantyWithinDays > 0 ? warrantyWithinDays : undefined,
 			limit: PAGE_SIZE,
 			offset: page * PAGE_SIZE,
 		},
@@ -104,10 +105,11 @@ export const EquipmentList: FC<Props> = ({ onOpen }) => {
 				typeIds: typeIds.length > 0 ? typeIds : undefined,
 				holderIds: holderIds.length > 0 ? holderIds : undefined,
 				places: places.length > 0 ? JSON.stringify(places) : undefined,
+				warrantyWithinDays: warrantyWithinDays > 0 ? warrantyWithinDays : undefined,
 			},
 			filename: `equipment-${new Date().toISOString().slice(0, 10)}.xlsx`,
 		}).unwrap()
-	}, [exportList, query, selectedStatuses, isKit, typeIds, holderIds, places])
+	}, [exportList, query, selectedStatuses, isKit, typeIds, holderIds, places, warrantyWithinDays])
 
 	const handleResetFilters = useCallback(() => {
 		setFilters(createDefaultEquipmentFilters())

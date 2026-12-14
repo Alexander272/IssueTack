@@ -99,6 +99,7 @@ export const API = {
 			`/attachments/${entityType}/${entityId}` as const,
 		content: (id: string) => `/attachments/content/${id}` as const,
 	},
+	search: '/search' as const,
 	comments: {
 		byTicket: (ticketId: string) => `/tickets/${ticketId}/comments` as const,
 		delete: (ticketId: string, commentId: string) =>

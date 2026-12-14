@@ -7,6 +7,7 @@ import { groupByOptionsFor } from '../../constants/taskMaps'
 import { useAppSelector } from '@/hooks/redux'
 import { getHasNoGroups } from '@/features/user/userSlice'
 import { TableSettings } from '../Table/TableSettings'
+import { SearchPaletteButton } from '@/features/search/SearchPaletteButton'
 import type { TaskTableSettingsState } from '../Table/tableSettings'
 
 interface Props {
@@ -79,6 +80,7 @@ export const Toolbar: FC<Props> = ({
 				slotProps={{
 					input: {
 						startAdornment: <SearchIcon sx={{ fontSize: 16, mr: 1, color: '#9ca3af' }} />,
+						endAdornment: <SearchPaletteButton />,
 					},
 				}}
 			/>

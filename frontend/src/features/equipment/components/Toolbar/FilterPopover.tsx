@@ -55,6 +55,10 @@ export const FilterPopover: FC<Props> = ({ anchorEl, filters, onChange, onReset,
 		if (value) onChange({ typeFilter: value })
 	}
 
+	const handleWarrantyChange = (_e: MouseEvent<HTMLElement>, value: number | null) => {
+		if (value !== null) onChange({ warrantyWithinDays: value })
+	}
+
 	const typeOptions: Option[] = (typesData?.data ?? []).map(type => ({
 		id: type.id,
 		label: type.name,
@@ -134,6 +138,27 @@ export const FilterPopover: FC<Props> = ({ anchorEl, filters, onChange, onReset,
 						noOptionsText='Статусы не найдены'
 						renderInput={params => <TextField {...params} placeholder='Выберите...' />}
 					/>
+				</Box>
+
+				<Box sx={SECTION_BOX_SX}>
+					<Typography sx={SECTION_TITLE_SX}>Гарантия истекает</Typography>
+					<ToggleButtonGroup
+						exclusive
+						value={filters.warrantyWithinDays}
+						color='primary'
+						onChange={handleWarrantyChange}
+						sx={{ width: '100%', height: 40 }}
+					>
+						<ToggleButton value={0} sx={{ textTransform: 'none', px: 2, borderRadius: 2, flexGrow: 1 }}>
+							Неважно
+						</ToggleButton>
+						<ToggleButton value={30} sx={{ textTransform: 'none', px: 2, flexGrow: 1 }}>
+							За 30 дней
+						</ToggleButton>
+						<ToggleButton value={90} sx={{ textTransform: 'none', px: 2, borderRadius: 2, flexGrow: 1 }}>
+							За 90 дней
+						</ToggleButton>
+					</ToggleButtonGroup>
 				</Box>
 
 				<Box sx={SECTION_BOX_SX}>

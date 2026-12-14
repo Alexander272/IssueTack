@@ -3,6 +3,7 @@ import { Box, Button, TextField, useMediaQuery, useTheme } from '@mui/material'
 import { ChevronsDownIcon, ChevronsUpIcon, FileDownIcon, FilterIcon, SearchIcon } from 'lucide-mui'
 
 import { isTreeMode, type EquipmentFilters } from './types'
+import { SearchPaletteButton } from '@/features/search/SearchPaletteButton'
 import { FilterPopover } from './FilterPopover'
 
 type Props = {
@@ -65,7 +66,8 @@ export const EquipmentToolbar: FC<Props> = ({ filters, onFiltersChange, onReset,
 		(filters.statuses.length > 0 ? 1 : 0) +
 		(filters.typeIds.length > 0 ? 1 : 0) +
 		(filters.holderIds.length > 0 ? 1 : 0) +
-		(filters.places.length > 0 ? 1 : 0)
+		(filters.places.length > 0 ? 1 : 0) +
+		(filters.warrantyWithinDays > 0 ? 1 : 0)
 
 	const handleSearchChange = (e: ChangeEvent<HTMLInputElement>) => {
 		onFiltersChange({ search: e.target.value })
@@ -85,6 +87,7 @@ export const EquipmentToolbar: FC<Props> = ({ filters, onFiltersChange, onReset,
 					slotProps={{
 						input: {
 							startAdornment: <SearchIcon sx={{ fontSize: 16, color: 'text.secondary', mr: 1 }} />,
+							endAdornment: <SearchPaletteButton />,
 						},
 					}}
 					sx={{ flex: 1, minWidth: { xs: 0, sm: 250 } }}

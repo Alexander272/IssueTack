@@ -177,6 +177,10 @@ type EquipmentFilter struct {
 	// (это «архив»), а отдельный фильтр статуса возвращает его. Флаг, а не
 	// хардкод в репозитории: список должен уметь показать всё, если попросят.
 	IncludeWrittenOff bool `form:"includeWrittenOff" json:"includeWrittenOff"`
+	// WarrantyWithinDays — «гарантия истекает в ближайшие N дней» (только будущие
+	// даты): ведомость к ремонту по гарантии/закупке. С заданным фильтром
+	// репозиторий сортирует по warranty_until по возрастанию.
+	WarrantyWithinDays *int `form:"warrantyWithinDays" json:"warrantyWithinDays" binding:"omitempty,min=1,max=3650"`
 	// ExcludeKits — исключить комплекты из выборки. Заявки заводятся на
 	// конкретную единицу оборудования, а не на логический комплект, поэтому
 	// при подборе оборудования для заявки комплекты не нужны.

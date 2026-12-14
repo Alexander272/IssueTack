@@ -21,6 +21,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/permissions"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/realms"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/roles"
+	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/search"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/sites"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/statistics"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/subtasks"
@@ -71,6 +72,7 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 	subtasks.Register(secure, h.services.Subtasks, h.middleware)
 	attachments.Register(secure, h.services.Attachments, h.services.Tickets, h.conf.FileServer.MaxSize, h.middleware)
 	checklists.Register(secure, h.services.Checklists)
+	search.Register(secure, h.services.GlobalSearch)
 	comments.Register(secure, h.services.Comments, h.conf.FileServer.MaxSize, h.middleware)
 
 	groups.Register(secure, h.services.Groups, h.middleware)
