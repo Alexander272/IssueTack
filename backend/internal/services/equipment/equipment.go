@@ -40,6 +40,9 @@ type EquipmentService struct {
 	// operationTasks — правила автоматических задач после выдачи/возврата.
 	// nil — работает только старый fallback из конфигурации (erpConf).
 	operationTasks OperationTaskRunner
+	// attachments — вложения единицы (фото, документы): чистка при удалении.
+	// nil допустим (тесты без файлового хранилища) — тогда вложений не чистим.
+	attachments EquipmentAttachments
 }
 
 // EquipmentDeps — зависимости сервиса оборудования. Все они известны на этапе
@@ -55,6 +58,7 @@ type EquipmentDeps struct {
 	PeriodicStarter PeriodicTaskStarter
 	OperationTasks  OperationTaskRunner
 	Locations       repository.SiteLocations
+	Attachments     EquipmentAttachments
 }
 
 // EquipmentAccessChecker — узкий срез модели доступа: оборудованию нужна одна
@@ -72,6 +76,14 @@ type TicketCreator interface {
 	Create(ctx context.Context, dto *models.TicketDTO) error
 }
 
+// EquipmentAttachments — узкий срез сервиса вложений для очистки при удалении
+// единицы (как у тикетов): строки в транзакции DeleteByEntity, файлы —
+// RemoveEntityDir строго после коммита. Реализуется AttachmentService.
+type EquipmentAttachments interface {
+	DeleteByEntity(ctx context.Context, tx repository.Tx, entityType string, entityID uuid.UUID) error
+	RemoveEntityDir(entityType string, entityID uuid.UUID)
+}
+
 // NewEquipmentService создаёт EquipmentService.
 func NewEquipmentService(deps *EquipmentDeps) *EquipmentService {
 	return &EquipmentService{
@@ -84,6 +96,7 @@ func NewEquipmentService(deps *EquipmentDeps) *EquipmentService {
 		periodicStarter: deps.PeriodicStarter,
 		operationTasks:  deps.OperationTasks,
 		locations:       deps.Locations,
+		attachments:     deps.Attachments,
 	}
 }
 

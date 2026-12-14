@@ -89,7 +89,7 @@ export const NotificationSettings: FC = () => {
 					sx={{ px: 3, borderBottom: '1px solid #e5e7eb' }}
 				>
 					{visibleTabs.map(tab => (
-						<Tab key={tab} value={tab} label={TAB_LABELS[tab]} sx={{ textTransform: 'none', fontWeight: 600 }} />
+						<Tab key={tab} value={tab} label={TAB_LABELS[tab]} />
 					))}
 				</Tabs>
 			)}

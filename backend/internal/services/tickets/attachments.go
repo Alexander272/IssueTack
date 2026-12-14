@@ -12,13 +12,15 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
 	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 	"github.com/google/uuid"
 )
 
 var allowedEntityTypes = map[string]bool{
-	"ticket":  true,
-	"subtask": true,
+	"ticket":    true,
+	"subtask":   true,
+	"equipment": true,
 }
 
 // AttachmentService — сервис управления вложениями (загрузка, чтение, удаление) с проверкой доступа к сущности.
@@ -29,15 +31,33 @@ type AttachmentService struct {
 	conf         *config.FileServerConfig
 	ticketAccess TicketAccessChecker
 	subtasks     Subtasks
+	// equipment/policies нужны только для entityType=equipment: единица
+	// грузится для определения реалма, право — coarse equipment:{read,write,delete}
+	// в этом реалме (своей атрибутной модели у оборудования нет).
+	equipment repository.Equipment
+	policies  authz.AccessPolicies
+}
+
+// AttachmentDeps — зависимости AttachmentService (конструктор из шести
+// позиционных аргументов нечитаем; паттерн как у EquipmentDeps).
+type AttachmentDeps struct {
+	Repo         repository.Attachments
+	Conf         *config.FileServerConfig
+	TicketAccess TicketAccessChecker
+	Subtasks     Subtasks
+	Equipment    repository.Equipment
+	Policies     authz.AccessPolicies
 }
 
 // NewAttachmentService создаёт AttachmentService.
-func NewAttachmentService(repo repository.Attachments, conf *config.FileServerConfig, ticketAccess TicketAccessChecker, subtasks Subtasks) *AttachmentService {
+func NewAttachmentService(deps *AttachmentDeps) *AttachmentService {
 	return &AttachmentService{
-		repo:         repo,
-		conf:         conf,
-		ticketAccess: ticketAccess,
-		subtasks:     subtasks,
+		repo:         deps.Repo,
+		conf:         deps.Conf,
+		ticketAccess: deps.TicketAccess,
+		subtasks:     deps.Subtasks,
+		equipment:    deps.Equipment,
+		policies:     deps.Policies,
 	}
 }
 
@@ -46,6 +66,9 @@ func NewAttachmentService(repo repository.Attachments, conf *config.FileServerCo
 // определяется доступом к родительскому тикету. Для write используется CheckWorkAccess
 // (исполнитель тоже может работать с тикетом), для остальных действий — CheckAccess.
 func (s *AttachmentService) checkEntityAccess(ctx context.Context, dto *models.EntityAccessDTO, action string) error {
+	if dto.EntityType == "equipment" {
+		return s.checkEquipmentAccess(ctx, dto, action)
+	}
 	if s.ticketAccess == nil {
 		return models.ErrPermissionDenied
 	}
@@ -71,6 +94,33 @@ func (s *AttachmentService) checkEntityAccess(ctx context.Context, dto *models.E
 		return s.ticketAccess.CheckAccess(ctx, &models.AccessCheckDTO{TicketID: sub.TicketID, UserID: dto.ActorID, Action: action})
 	}
 	return fmt.Errorf("unknown entity type: %s", dto.EntityType)
+}
+
+// checkEquipmentAccess проверяет право на вложение единицы оборудования:
+// coarse equipment:{read,write,delete} в реалме самой единицы (атрибутной
+// модели у оборудования нет — доступ даёт членство в реалме + роль). Единица
+// грузится в реалме запроса: чужая единица не находится (ErrNotFound), а
+// домен Enforce берётся из загруженной единицы, не из заголовка.
+func (s *AttachmentService) checkEquipmentAccess(ctx context.Context, dto *models.EntityAccessDTO, action string) error {
+	if s.equipment == nil || s.policies == nil {
+		return models.ErrPermissionDenied
+	}
+	realmID, err := uuid.Parse(dto.Realm)
+	if err != nil {
+		return models.ErrPermissionDenied
+	}
+	unit, err := s.equipment.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: dto.EntityID, RealmID: realmID})
+	if err != nil {
+		return fmt.Errorf("failed to load equipment for access check: %w", err)
+	}
+	ok, err := s.policies.Enforce(dto.ActorID.String(), unit.RealmID.String(), string(access.ResourceEquipment), action)
+	if err != nil {
+		return fmt.Errorf("failed to check equipment access: %w", err)
+	}
+	if !ok {
+		return models.ErrPermissionDenied
+	}
+	return nil
 }
 
 // Attachments — интерфейс работы с вложениями.

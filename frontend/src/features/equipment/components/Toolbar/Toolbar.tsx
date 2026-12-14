@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent, type FC, type MouseEvent } from 'react'
 import { Box, Button, TextField, useMediaQuery, useTheme } from '@mui/material'
-import { ChevronsDownIcon, ChevronsUpIcon, FilterIcon, SearchIcon } from 'lucide-mui'
+import { ChevronsDownIcon, ChevronsUpIcon, FileDownIcon, FilterIcon, SearchIcon } from 'lucide-mui'
 
 import { isTreeMode, type EquipmentFilters } from './types'
 import { FilterPopover } from './FilterPopover'
@@ -12,6 +12,8 @@ type Props = {
 	onReset: () => void
 	// Развернуть/свернуть всё: true — раскрыть, false — свернуть.
 	onToggleAll: (expand: boolean) => void
+	// Экспорт текущей выборки (по тем же фильтрам) в XLSX; нет — кнопки нет.
+	onExport?: () => void
 }
 
 // Выносим статичные стили за пределы компонента, чтобы они не пересоздавались при каждом рендере
@@ -49,7 +51,7 @@ const buttonStyles = (treeMode: boolean) =>
 
 // Тулбар списка оборудования: поиск и управление деревом остаются на странице,
 // все фильтры (включая место) — в поповере по кнопке «Фильтры», как на заявках.
-export const EquipmentToolbar: FC<Props> = ({ filters, onFiltersChange, onReset, onToggleAll }) => {
+export const EquipmentToolbar: FC<Props> = ({ filters, onFiltersChange, onReset, onToggleAll, onExport }) => {
 	const theme = useTheme()
 	const isMobile = useMediaQuery(theme.breakpoints.down('md'))
 	const [filterAnchorEl, setFilterAnchorEl] = useState<HTMLElement | null>(null)
@@ -118,6 +120,13 @@ export const EquipmentToolbar: FC<Props> = ({ filters, onFiltersChange, onReset,
 						</Box>
 					)}
 				</Button>
+
+				{onExport && (
+					<Button variant='outlined' color='inherit' onClick={onExport} sx={{ ...COMMON_BUTTON_SX, color: '#9ca3af' }}>
+						<FileDownIcon sx={{ fontSize: 18, mr: 1 }} />
+						Экспорт
+					</Button>
+				)}
 
 				{!isMobile && (
 					<>

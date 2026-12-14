@@ -76,9 +76,10 @@ func (s *StatisticsService) Get(ctx context.Context, filter *models.StatisticsFi
 	}
 
 	stats := &models.TicketStatistics{
-		ByGroup:  []*models.StatisticsBucket{},
-		ByOwner:  []*models.StatisticsBreakdownBucket{},
-		Workload: []*models.WorkloadBucket{},
+		ByGroup:    []*models.StatisticsBucket{},
+		ByOwner:    []*models.StatisticsBreakdownBucket{},
+		Workload:   []*models.WorkloadBucket{},
+		AgeBuckets: []*models.StatisticsAgeBucket{},
 	}
 
 	// Разрезы «заказчики» и «исполнители» на фронте показываются как топ-N
@@ -129,6 +130,25 @@ func (s *StatisticsService) Get(ctx context.Context, filter *models.StatisticsFi
 		stats.Trend = trend
 		return nil
 	})
+	// Возраст активных и первая реакция — управленческие срезы «где залежалось
+	// и кто не взял»: доступны всем ролям среза (не только managerial), выборку
+	// по-прежнему ограничивает scope актора.
+	g.Go(func() error {
+		ageBuckets, err := s.repo.GetStatisticsAgeBuckets(gctx, query)
+		if err != nil {
+			return fmt.Errorf("failed to get statistics age buckets: %w", err)
+		}
+		stats.AgeBuckets = ageBuckets
+		return nil
+	})
+	g.Go(func() error {
+		firstResponse, err := s.repo.GetStatisticsFirstResponse(gctx, query)
+		if err != nil {
+			return fmt.Errorf("failed to get statistics first response: %w", err)
+		}
+		stats.FirstResponse = *firstResponse
+		return nil
+	})
 
 	// Управленческие разрезы — только начальнику области и менеджерам групп.
 	if scope.IsManagerial() {
@@ -170,6 +190,9 @@ func (s *StatisticsService) Get(ctx context.Context, filter *models.StatisticsFi
 // фильтра те же, что у агрегатов, поэтому список совпадает с числом в секции.
 // Как и Get, требует актора: без него срез доступа не вычислить.
 func (s *StatisticsService) GetTickets(ctx context.Context, query models.StatisticsTicketsQuery) ([]*models.Ticket, int, error) {
+	if query.Dimension == "age" && !models.IsValidStatisticsAgeBucket(query.AgeBucket) {
+		return nil, 0, models.ErrInvalidInput
+	}
 	scope, err := s.resolveScopeForTickets(ctx, query.Filter)
 	if err != nil {
 		return nil, 0, err

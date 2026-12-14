@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"io/fs"
@@ -66,10 +67,62 @@ func (h *Handler) Init(conf *config.Config) *gin.Engine {
 		logger.Warn("invalid trusted proxies config", logger.ErrAttr(err))
 	}
 
+	h.registerHealth(router)
 	h.initAPI(router, conf)
 	h.initStatic(router, conf)
 
 	return router
+}
+
+// registerHealth монтирует liveness/readiness пробы поверх SPA-статики
+// (явные роуты выигрывают у NoRoute): /healthz — процесс жив, /readyz —
+// готовы зависимости (БД, планировщик, Mattermost).
+func (h *Handler) registerHealth(router *gin.Engine) {
+	router.GET("/healthz", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+	router.GET("/readyz", h.readiness)
+}
+
+// readiness агрегирует проверки зависимостей; неготовность любого компонента
+// даёт 503 с деталями по каждой проверке, чтобы деградацию было видно
+// мониторингу, а не только по жалобам пользователей.
+func (h *Handler) readiness(c *gin.Context) {
+	checks := map[string]string{}
+	ready := true
+
+	dbCtx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+	err := h.services.PingDB(dbCtx)
+	cancel()
+	if err != nil {
+		checks["database"] = "error: " + err.Error()
+		ready = false
+	} else {
+		checks["database"] = "ok"
+	}
+
+	if h.services.Scheduler.Alive() {
+		checks["scheduler"] = "ok"
+	} else {
+		checks["scheduler"] = "down"
+		ready = false
+	}
+
+	mmCtx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
+	err = h.services.Mattermost.Ping(mmCtx)
+	cancel()
+	if err != nil {
+		checks["mattermost"] = "error: " + err.Error()
+		ready = false
+	} else {
+		checks["mattermost"] = "ok"
+	}
+
+	status, code := "ok", http.StatusOK
+	if !ready {
+		status, code = "not_ready", http.StatusServiceUnavailable
+	}
+	c.JSON(code, gin.H{"status": status, "checks": checks})
 }
 
 func securityHeaders() gin.HandlerFunc {

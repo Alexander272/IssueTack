@@ -34,7 +34,7 @@ import { PeriodSummary } from './PeriodSummary'
 import { ToggleField } from './ToggleField'
 import { buildPayload, validatePayload } from './submit'
 
-export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose, templateId }) => {
+export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose, templateId, equipmentTypeId }) => {
 	const realm = useAppSelector(getRealm)
 	const isEditing = templateId !== null && templateId !== ''
 
@@ -48,8 +48,11 @@ export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose,
 	// defaultValues — что показывать при открытии: данные шаблона в режиме
 	// редактирования, пустая форма (с реалмом) при создании.
 	const defaultValues = useMemo<IEquipmentTypePeriodicTaskDTO>(
-		() => (isEditing ? (existingTemplate?.data ?? EMPTY_FORM) : { ...EMPTY_FORM, realmId: realm?.id ?? '' }),
-		[isEditing, existingTemplate?.data, realm?.id],
+		() =>
+			isEditing
+				? (existingTemplate?.data ?? EMPTY_FORM)
+				: { ...EMPTY_FORM, realmId: realm?.id ?? '', equipmentTypeId: equipmentTypeId ?? '' },
+		[isEditing, existingTemplate?.data, realm?.id, equipmentTypeId],
 	)
 
 	const methods = useForm<IEquipmentTypePeriodicTaskDTO>({

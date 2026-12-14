@@ -151,6 +151,10 @@ type Mattermost interface {
 	// CheckBroadcastAccess проверяет право на рассылку до разбора тела запроса:
 	// вложения в память читаются только после этой проверки.
 	CheckBroadcastAccess(ctx context.Context, realmID uuid.UUID, actor *models.Actor) error
+	// Ping проверяет доступность Mattermost и валидность бот-токена первой
+	// активной интеграции (readiness-проба /readyz). Нет активных интеграций
+	// или клиент не настроен — nil (неготовность только от самого приложения).
+	Ping(ctx context.Context) error
 	// ListMessageRecipients — пользователи области, которым можно отправить
 	// произвольное сообщение от бота (активные и привязанные к Mattermost).
 	ListMessageRecipients(ctx context.Context, realmID uuid.UUID, actor *models.Actor) ([]*models.BroadcastRecipient, error)

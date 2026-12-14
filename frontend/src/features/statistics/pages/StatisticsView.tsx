@@ -5,6 +5,7 @@ import dayjs from 'dayjs'
 
 import type { DateRange } from '@/components/Period/types'
 import type {
+	IStatisticsAgeBucket,
 	IStatisticsFilter,
 	IStatisticsRefinements,
 	StatisticsDrilldownDimension,
@@ -19,6 +20,7 @@ import { useGetTicketStatisticsQuery } from '../statisticsApiSlice'
 import { KpiCards } from '../components/KpiCards'
 import { KpiTicketsModal } from '../components/KpiTicketsModal'
 import { TrendChart } from '../components/TrendChart'
+import { AgeBucketsCard, FirstResponseCard } from '../components/AgeResponseCards'
 import { StatusChart } from '../components/StatusChart'
 import { BreakdownChart } from '../components/BreakdownChart'
 import { ExecutorWorkloadChart } from '../components/ExecutorWorkloadChart'
@@ -37,11 +39,13 @@ const refinementKeys: (keyof IStatisticsRefinements)[] = ['assigneeId', 'categor
 
 // IDrilldown — выбранный сектор диаграммы: разрез, сущность и кольцо. Пока он
 // задан, поверх статистики открыт список заявок (StatisticsTicketsModal).
+// Для разреза age bucketId пуст, сущность задаётся ageBucket-ключом корзины.
 interface IDrilldown {
 	dimension: StatisticsDrilldownDimension
 	bucketId: string
 	bucketName: string
 	ring: StatisticsDrilldownRing
+	ageBucket?: string
 }
 
 interface IKpiDrilldown {
@@ -175,6 +179,16 @@ export const StatisticsView: FC = () => {
 		setDrilldown({ dimension: 'status', bucketId: status, bucketName: name, ring: '' })
 	}, [])
 
+	const openAgeBucket = useCallback((bucket: IStatisticsAgeBucket) => {
+		setDrilldown({
+			dimension: 'age',
+			bucketId: '',
+			bucketName: bucket.label,
+			ring: '',
+			ageBucket: bucket.key,
+		})
+	}, [])
+
 	const openKpi = useCallback(
 		(cardKey: 'total' | 'active' | 'overdue' | 'resolved', filterOverride?: IStatisticsFilter) => {
 			setDrilldown({ type: 'kpi', cardKey, filter: filterOverride })
@@ -270,6 +284,19 @@ export const StatisticsView: FC = () => {
 				</Grid>
 			</Grid>
 
+			{/* Возраст активных и первая реакция — как карточка «Просроченные»:
+			    по умолчанию скрыты, включаются тем же тогглoм по подзаголовку. */}
+			{showOverdue && (
+				<Grid container spacing={2} sx={{ mb: 2 }}>
+					<Grid size={{ xs: 12, lg: 6 }}>
+						<AgeBucketsCard buckets={stats?.ageBuckets ?? []} isLoading={isFetching} onBucketClick={openAgeBucket} />
+					</Grid>
+					<Grid size={{ xs: 12, lg: 6 }}>
+						<FirstResponseCard firstResponse={stats?.firstResponse} isLoading={isFetching} />
+					</Grid>
+				</Grid>
+			)}
+
 			{isManager ? (
 				<Grid container spacing={2} sx={{ mb: 2 }}>
 					{/* Левая колонка: длинный график по категориям */}
@@ -362,6 +389,7 @@ export const StatisticsView: FC = () => {
 						bucketId={(drilldown as IDrilldown).bucketId}
 						bucketName={(drilldown as IDrilldown).bucketName}
 						ring={(drilldown as IDrilldown).ring}
+						ageBucket={(drilldown as IDrilldown).ageBucket}
 						filter={query}
 						onClose={() => setDrilldown(null)}
 					/>

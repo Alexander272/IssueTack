@@ -1,6 +1,7 @@
 import { type FC, useState } from 'react'
-import { Box, Typography, Button } from '@mui/material'
-import { PlayCircle } from 'lucide-mui'
+import { Box, Typography, Button, useTheme } from '@mui/material'
+import { alpha } from '@mui/material/styles'
+import { CalendarClockIcon, PlayCircle, PlusIcon } from 'lucide-mui'
 
 import {
 	useGetPeriodicTaskTemplatesQuery,
@@ -11,12 +12,15 @@ import type { IEquipment, IEquipmentPeriodicTaskInstance } from '../../types/equ
 import { getShortDate, getSmartDate } from '@/utils/date'
 import { autoStartLabel, periodLabel, scheduleLabel } from '../../utils/period'
 import { Switch } from '@/components/Switch/Switch'
+import { PeriodicTaskDialog } from '../Dialogs/PeriodicTaskDialog'
+import { softButtonSx, solidButtonSx } from './consts'
 
 type Props = {
 	unit: IEquipment
 }
 
 export const PeriodicTasksTab: FC<Props> = ({ unit }) => {
+	const theme = useTheme()
 	// shiftByTemplate — ручной запуск: по умолчанию все шаблоны сдвигают следующий старт.
 	const [shiftByTemplate, setShiftByTemplate] = useState<Record<string, boolean>>({})
 	const getShiftValue = (templateId: string) =>
@@ -44,6 +48,9 @@ export const PeriodicTasksTab: FC<Props> = ({ unit }) => {
 	}
 
 	const [runTask] = useRunPeriodicTaskMutation()
+	// Создание шаблона под тип этой единицы (шаблоны в системе — по типам):
+	// диалог тот же, что в настройках, с префиллом типа открытой единицы.
+	const [createOpen, setCreateOpen] = useState(false)
 
 	const handleRun = async (templateId: string) => {
 		try {
@@ -67,11 +74,45 @@ export const PeriodicTasksTab: FC<Props> = ({ unit }) => {
 						p: 4,
 						border: '1px solid #e5e7eb',
 						borderRadius: '8px',
+						display: 'flex',
+						flexDirection: 'column',
+						alignItems: 'center',
 						textAlign: 'center',
-						color: '#6b7280',
 					}}
 				>
-					<Typography variant='body2'>Нет шаблонов для периодических задач</Typography>
+					<Box
+						sx={{
+							width: 56,
+							height: 56,
+							borderRadius: '50%',
+							bgcolor: alpha(theme.palette.warning.main, 0.12),
+							color: 'warning.main',
+							display: 'flex',
+							alignItems: 'center',
+							justifyContent: 'center',
+							mb: 1.5,
+						}}
+					>
+						<CalendarClockIcon sx={{ fontSize: 28 }} />
+					</Box>
+					<Typography variant='subtitle1' sx={{ fontWeight: 600, color: 'text.primary' }}>
+						Нет шаблонов для периодических задач
+					</Typography>
+					<Typography variant='body2' sx={{ color: 'text.secondary', mt: 0.5 }}>
+						Настройте регулярное обслуживание для этого оборудования
+					</Typography>
+					{/* Создание шаблона — только из пустого состояния: когда шаблоны
+					    уже есть, ими управляют из настроек, в карточке единицы
+					    кнопка не нужна. У комплекта типа нет — шаблон не к чему привязать. */}
+					{unit.typeId && (
+						<Button
+							startIcon={<PlusIcon sx={{ fontSize: 16 }} />}
+							onClick={() => setCreateOpen(true)}
+							sx={{ ...solidButtonSx, mt: 2, height: 36, px: 2, fontSize: 13 }}
+						>
+							Создать шаблон
+						</Button>
+					)}
 				</Box>
 			) : (
 				<Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -241,16 +282,10 @@ export const PeriodicTasksTab: FC<Props> = ({ unit }) => {
 										onClick={e => e.stopPropagation()}
 									>
 										<Button
-											variant='outlined'
+											size='small'
 											startIcon={<PlayCircle sx={{ fontSize: 14 }} />}
 											onClick={() => handleRun(template.id)}
-											sx={{
-												height: 36,
-												borderRadius: '8px',
-												textTransform: 'none',
-												fontSize: '13px',
-												fontWeight: 500,
-											}}
+											sx={softButtonSx}
 										>
 											Запустить сейчас
 										</Button>
@@ -277,6 +312,13 @@ export const PeriodicTasksTab: FC<Props> = ({ unit }) => {
 					})}
 				</Box>
 			)}
+
+			<PeriodicTaskDialog
+				open={createOpen}
+				onClose={() => setCreateOpen(false)}
+				templateId={null}
+				equipmentTypeId={unit.typeId ?? undefined}
+			/>
 		</Box>
 	)
 }

@@ -5,6 +5,7 @@ import { Loader } from '@/components/Fallback/Loader'
 import { useGetEquipmentQuery } from '../../equipmentApiSlice'
 import { HistoryTimeline } from './History/HistoryTimeline'
 import { ItemActs } from './ItemActs'
+import { EquipmentAttachments } from './EquipmentAttachments'
 import { DetailHeader } from './DetailHeader'
 import { OverviewTab } from './OverviewTab'
 import { PeriodicTasksTab } from './PeriodicTasksTab'
@@ -68,15 +69,14 @@ export const DetailModal: FC<Props> = ({ open, unitId, onClose, onOpenUnit }) =>
 							variant={isMobile ? 'scrollable' : 'standard'}
 							scrollButtons='auto'
 							allowScrollButtonsMobile
-							sx={{ mt: { xs: 1.5, sm: 2 }, minHeight: 40, borderBottom: '1px solid #eef2f6' }}
+							sx={{ mt: { xs: 1.5, sm: 2 }, borderBottom: '1px solid #eef2f6' }}
 						>
-							<Tab label='Обзор' sx={{ textTransform: 'none', minHeight: 40 }} />
-							<Tab label='Периодические задачи' sx={{ textTransform: 'none', minHeight: 40 }} />
-							<Tab label='История' sx={{ textTransform: 'none', minHeight: 40 }} />
-							<Tab label='Акты' sx={{ textTransform: 'none', minHeight: 40 }} />
-							{unit.quantityTracked && (
-								<Tab label='Движения' sx={{ textTransform: 'none', minHeight: 40 }} />
-							)}
+							<Tab label='Обзор' />
+							<Tab label='Вложения' />
+							<Tab label='История' />
+							<Tab label='Периодические задачи' />
+							<Tab label='Акты' />
+							{unit.quantityTracked && <Tab label='Движения' />}
 						</Tabs>
 					</Box>
 
@@ -90,10 +90,11 @@ export const DetailModal: FC<Props> = ({ open, unitId, onClose, onOpenUnit }) =>
 						}}
 					>
 						{tab === 0 && <OverviewTab unit={unit} onOpenUnit={onOpenUnit} />}
-						{tab === 1 && <PeriodicTasksTab unit={unit} />}
+						{tab === 1 && <EquipmentAttachments unit={unit} />}
 						{tab === 2 && <HistoryTimeline unit={unit} />}
-						{tab === 3 && <ItemActs unit={unit} />}
-						{tab === 4 && unit.quantityTracked && <StockTab unit={unit} />}
+						{tab === 3 && <PeriodicTasksTab unit={unit} />}
+						{tab === 4 && <ItemActs unit={unit} />}
+						{tab === 5 && unit.quantityTracked && <StockTab unit={unit} />}
 					</DialogContent>
 				</>
 			)}

@@ -50,7 +50,8 @@ type statisticsTicketsQuery struct {
 	From        string `form:"from"`
 	To          string `form:"to"`
 	Granularity string `form:"granularity" binding:"omitempty,oneof=day week month"`
-	Dimension   string `form:"dim" binding:"required,oneof=assignee owner category site group status"`
+	Dimension   string `form:"dim" binding:"required,oneof=assignee owner category site group status age"`
+	AgeBucket   string `form:"ageBucket" binding:"omitempty,oneof=0-3 4-7 8-14 14+"`
 	ID          string `form:"id"`
 	Ring        string `form:"ring" binding:"omitempty,oneof=active closed"`
 	Limit       int    `form:"limit" binding:"omitempty,min=1,max=100"`
@@ -177,6 +178,8 @@ func (h *Handler) getTicketsList(c *gin.Context) {
 	}
 	if query.Dimension == "status" {
 		drill.StatusID = query.ID
+	} else if query.Dimension == "age" {
+		drill.AgeBucket = query.AgeBucket
 	} else {
 		id, err := uuid.Parse(query.ID)
 		if err != nil {

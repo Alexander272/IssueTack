@@ -116,6 +116,37 @@ func (s *MattermostService) StopAllWS() {
 	logger.Info("all mattermost WS clients stopped")
 }
 
+// Ping проверяет Mattermost запросом GetMe под бот-токеном первой активной
+// интеграции: жив ли сервер и не протух ли токен. GetMe не принимает контекст,
+// поэтому он исполняется в горутине с ожиданием по ctx вызывающего (readyz).
+func (s *MattermostService) Ping(ctx context.Context) error {
+	if s.most == nil || s.most.Client == nil {
+		return nil
+	}
+	settings, err := s.repo.GetActive(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to get active mattermost settings. error: %w", err)
+	}
+	if len(settings) == 0 {
+		return nil
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.most.Client.GetMe(settings[0].BotToken)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("mattermost ping failed: %w", err)
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // StartAllActiveWS запускает при старте приложения веб-сокеты для всех
 // активных интеграций Mattermost. Реализовано в отдельном методе, чтобы
 // вынесенная в начале проверка base_url позволяла заранее предупредить

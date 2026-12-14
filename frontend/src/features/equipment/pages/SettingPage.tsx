@@ -39,9 +39,6 @@ export const SettingsPage = () => {
 							variant={isMobile ? 'scrollable' : 'standard'}
 							scrollButtons='auto'
 							allowScrollButtonsMobile
-							sx={{
-								'& .MuiTab-root': { minHeight: 48, textTransform: 'none', fontWeight: 500 },
-							}}
 						>
 							<Tab label='Типы оборудования' />
 							<Tab label='Шаблоны комплектов' />

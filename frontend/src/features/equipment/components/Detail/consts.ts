@@ -20,7 +20,18 @@ export const softButtonSx = {
 	py: 0.5,
 	minWidth: 0,
 	border: '1px solid #7b9fee',
-	bgcolor: '#eff6ff',
+	bgcolor: '#f8fafd',
 	color: '#2563eb',
-	'&:hover': { bgcolor: '#dbeafe' },
+	'&:hover': { bgcolor: '#e5f0ff' },
+}
+
+// Основная кнопка секции (залитая) — тот же размер/радиус, что у мягкой, но
+// синяя заливка: «Просмотреть»/«Загрузить скан» в актах, создание шаблона в
+// пустом состоянии периодики. Один источник вместо inline-спредов по месту.
+export const solidButtonSx = {
+	...softButtonSx,
+	border: '1px solid #2563eb',
+	bgcolor: '#2563eb',
+	color: '#fff',
+	'&:hover': { bgcolor: '#2564ebc7' },
 }

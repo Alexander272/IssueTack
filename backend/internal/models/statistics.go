@@ -115,7 +115,8 @@ func (q StatisticsQuery) WithDimension(dim string) StatisticsQuery {
 type StatisticsTicketsQuery struct {
 	Scope     StatisticsScope
 	Filter    *StatisticsFilter
-	Dimension string // assignee|owner|category|site|group|status
+	Dimension string // assignee|owner|category|site|group|status|age
+	AgeBucket string // для Dimension=age: 0-3|4-7|8-14|14+ (ключи StatisticsAgeBucket)
 	PersonID  *uuid.UUID
 	OwnerNone bool       // owner_id IS NULL — бакет «Без заказчика»
 	BucketID  *uuid.UUID // category_id/site_id/group_id — для не-person измерений
@@ -175,14 +176,54 @@ type TrendPoint struct {
 // TicketStatistics — ответ страницы статистики. Все срезы всегда не-nil: фронт
 // считает их массивами, а nil сериализуется в JSON null (см. AGENTS.md).
 type TicketStatistics struct {
-	Summary    StatisticsSummary            `json:"summary"`
-	Trend      []*TrendPoint                `json:"trend"`
-	ByStatus   []*StatusBucket              `json:"byStatus"`
-	ByCategory []*StatisticsBucket          `json:"byCategory"`
-	ByGroup    []*StatisticsBucket          `json:"byGroup"`
-	BySite     []*StatisticsBucket          `json:"bySite"`
-	ByOwner    []*StatisticsBreakdownBucket `json:"byOwner"`
-	Workload   []*WorkloadBucket            `json:"workload"`
+	Summary       StatisticsSummary            `json:"summary"`
+	Trend         []*TrendPoint                `json:"trend"`
+	ByStatus      []*StatusBucket              `json:"byStatus"`
+	ByCategory    []*StatisticsBucket          `json:"byCategory"`
+	ByGroup       []*StatisticsBucket          `json:"byGroup"`
+	BySite        []*StatisticsBucket          `json:"bySite"`
+	ByOwner       []*StatisticsBreakdownBucket `json:"byOwner"`
+	Workload      []*WorkloadBucket            `json:"workload"`
+	AgeBuckets    []*StatisticsAgeBucket       `json:"ageBuckets"`
+	FirstResponse StatisticsFirstResponse      `json:"firstResponse"`
+}
+
+// StatisticsAgeBucket — корзина возраста активных заявок («где залежалось»):
+// снимок на сейчас по created_at, период фильтра не применяется (иначе
+// корзина >14 дней обрезалась бы длиной периода). Фиксированный набор корзин
+// в репозитории: 0-3, 4-7, 8-14, >14 дней; дубли исключены (не отдельная работа).
+type StatisticsAgeBucket struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Count int    `json:"count"`
+}
+
+// Ключи корзин возраста — ими же drill-down запрашивает список корзины.
+const (
+	StatisticsAgeBucket03  = "0-3"
+	StatisticsAgeBucket47  = "4-7"
+	StatisticsAgeBucket814 = "8-14"
+	StatisticsAgeBucket14P = "14+"
+)
+
+// IsValidStatisticsAgeBucket сообщает, что ключ относится к известным корзинам.
+func IsValidStatisticsAgeBucket(key string) bool {
+	switch key {
+	case StatisticsAgeBucket03, StatisticsAgeBucket47, StatisticsAgeBucket814, StatisticsAgeBucket14P:
+		return true
+	}
+	return false
+}
+
+// StatisticsFirstResponse — время первой реакции по заявкам периода: от
+// created_at до первого зафиксированного перехода из «Новой» в работу
+// (in_progress/pending/on_hold/resolved) в журнале активности. Среднее и
+// медиана — по отреагированным; UnrespondedActive — активные без перехода.
+type StatisticsFirstResponse struct {
+	AvgHours          float64 `json:"avgHours"`
+	MedianHours       float64 `json:"medianHours"`
+	Responded         int     `json:"responded"`
+	UnrespondedActive int     `json:"unrespondedActive"`
 }
 
 // KpiCardKey — тип KPI-карточки: total (новые за период), active (активные на конец периода),

@@ -27,6 +27,8 @@ type Statistics interface {
 	GetStatisticsByOwner(ctx context.Context, query models.StatisticsQuery) ([]*models.StatisticsBreakdownBucket, error)
 	GetStatisticsWorkload(ctx context.Context, query models.StatisticsQuery) ([]*models.WorkloadBucket, error)
 	GetStatisticsTrend(ctx context.Context, query models.StatisticsQuery) ([]*models.TrendPoint, error)
+	GetStatisticsAgeBuckets(ctx context.Context, query models.StatisticsQuery) ([]*models.StatisticsAgeBucket, error)
+	GetStatisticsFirstResponse(ctx context.Context, query models.StatisticsQuery) (*models.StatisticsFirstResponse, error)
 	GetStatisticsTickets(ctx context.Context, query models.StatisticsTicketsQuery) ([]*models.Ticket, int, error)
 	GetKpiTickets(ctx context.Context, query models.StatisticsKpiQuery) ([]*models.Ticket, int, error)
 }

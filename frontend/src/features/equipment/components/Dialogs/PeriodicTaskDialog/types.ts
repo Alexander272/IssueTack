@@ -4,6 +4,9 @@ export type PeriodicTaskDialogProps = {
 	open: boolean
 	onClose: () => void
 	templateId: string | null
+	// equipmentTypeId — префилл типа оборудования в режиме создания (открытие
+	// из карточки единицы: шаблон создаётся под тип этой единицы).
+	equipmentTypeId?: string
 }
 
 export const EMPTY_FORM: IEquipmentTypePeriodicTaskDTO = {

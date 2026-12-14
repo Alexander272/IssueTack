@@ -20,6 +20,8 @@ interface Props {
 	bucketId: string
 	bucketName: string
 	ring: StatisticsDrilldownRing
+	// ageBucket — ключ корзины возраста при dimension=age.
+	ageBucket?: string
 	filter: IStatisticsFilter
 	onClose: () => void
 }
@@ -37,13 +39,14 @@ const DIMENSION_LABELS: Record<StatisticsDrilldownDimension, string> = {
 	site: 'площадка',
 	group: 'группа',
 	status: 'статус',
+	age: 'возраст',
 }
 
 // StatisticsTicketsModal — drill-down статистики: список заявок, стоящих за
 // сектором диаграммы. Срез уже посчитан бэкендом по тем же период/уточнениям,
 // что и агрегаты, поэтому число в списке совпадает с числом в секции. Клик по
 // строке уводит на карточку заявки.
-export const StatisticsTicketsModal: FC<Props> = ({ dimension, bucketId, bucketName, ring, filter, onClose }) => {
+export const StatisticsTicketsModal: FC<Props> = ({ dimension, bucketId, bucketName, ring, ageBucket, filter, onClose }) => {
 	const navigate = useNavigate()
 	const [limit, setLimit] = useState(PAGE_SIZE)
 
@@ -51,6 +54,7 @@ export const StatisticsTicketsModal: FC<Props> = ({ dimension, bucketId, bucketN
 		...filter,
 		dim: dimension,
 		id: bucketId,
+		...(dimension === 'age' && ageBucket ? { ageBucket } : {}),
 		...(ring ? { ring } : {}),
 		limit,
 		offset: 0,
@@ -98,7 +102,7 @@ export const StatisticsTicketsModal: FC<Props> = ({ dimension, bucketId, bucketN
 					</Box>
 					<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.25, color: '#6b7280' }}>
 						<Typography variant='body2' sx={{ color: 'inherit' }}>
-							{RING_LABEL[ring]}
+							{dimension === 'age' ? 'Активные заявки · снимок на сейчас' : RING_LABEL[ring]}
 						</Typography>
 						{total > 0 && (
 							<>

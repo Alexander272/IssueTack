@@ -316,8 +316,6 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 				sx={{
 					mb: 2,
 					borderBottom: '1px solid #e5e7eb',
-					minHeight: 36,
-					'& .MuiTab-root': { minHeight: 36, py: 0, textTransform: 'none' },
 				}}
 			>
 				<Tab

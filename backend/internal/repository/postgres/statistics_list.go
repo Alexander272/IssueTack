@@ -98,10 +98,31 @@ func (r *StatisticsRepo) GetStatisticsTickets(ctx context.Context, q models.Stat
 
 	w := &whereBuilder{}
 	w.statisticsWhere(models.StatisticsQuery{Scope: q.Scope, Filter: q.Filter})
-	w.add(w.statisticsDuplicateExcluded(q.Filter.To))
 
-	fromPh, toPh := w.rangeArgs(q.Filter.From, q.Filter.To)
-	w.add(fmt.Sprintf("t.created_at >= %s AND t.created_at < %s", fromPh, toPh))
+	// Drill-down корзины возраста: снимок активных на сейчас, период не
+	// применяется (как в самом срезе AgeBuckets), дубли исключены по текущему
+	// duplicate_of, а не по моменту связи на конец периода.
+	if q.Dimension == "age" {
+		w.add("t.duplicate_of IS NULL")
+		w.statuses(nil, statisticsDrilldownActive)
+		switch q.AgeBucket {
+		case models.StatisticsAgeBucket03:
+			w.add("t.created_at >= now() - interval '3 days'")
+		case models.StatisticsAgeBucket47:
+			w.add("t.created_at < now() - interval '3 days' AND t.created_at >= now() - interval '7 days'")
+		case models.StatisticsAgeBucket814:
+			w.add("t.created_at < now() - interval '7 days' AND t.created_at >= now() - interval '14 days'")
+		case models.StatisticsAgeBucket14P:
+			w.add("t.created_at < now() - interval '14 days'")
+		default:
+			return nil, 0, MapError(fmt.Errorf("%w: unknown age bucket %q", models.ErrInvalidInput, q.AgeBucket))
+		}
+	} else {
+		w.add(w.statisticsDuplicateExcluded(q.Filter.To))
+
+		fromPh, toPh := w.rangeArgs(q.Filter.From, q.Filter.To)
+		w.add(fmt.Sprintf("t.created_at >= %s AND t.created_at < %s", fromPh, toPh))
+	}
 
 	// Добавляем WHERE условие в зависимости от измерения
 	switch q.Dimension {
@@ -135,6 +156,8 @@ func (r *StatisticsRepo) GetStatisticsTickets(ctx context.Context, q models.Stat
 			w.add(fmt.Sprintf("t.status = $%d", w.idx))
 			w.args = append(w.args, q.StatusID)
 		}
+	case "age":
+		// Условие корзины и активных статусов добавлено выше.
 	default: // assignee
 		eq(w, "t.assignee_id", q.PersonID)
 	}

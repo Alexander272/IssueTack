@@ -459,6 +459,22 @@ func (m *MockTicketsRepo) GetStatisticsTrend(ctx context.Context, query models.S
 	return args.Get(0).([]*models.TrendPoint), args.Error(1)
 }
 
+func (m *MockTicketsRepo) GetStatisticsAgeBuckets(ctx context.Context, query models.StatisticsQuery) ([]*models.StatisticsAgeBucket, error) {
+	args := m.Called(ctx, query)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]*models.StatisticsAgeBucket), args.Error(1)
+}
+
+func (m *MockTicketsRepo) GetStatisticsFirstResponse(ctx context.Context, query models.StatisticsQuery) (*models.StatisticsFirstResponse, error) {
+	args := m.Called(ctx, query)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.StatisticsFirstResponse), args.Error(1)
+}
+
 func (m *MockTicketsRepo) GetStatisticsTickets(ctx context.Context, query models.StatisticsTicketsQuery) ([]*models.Ticket, int, error) {
 	args := m.Called(ctx, query)
 	if args.Get(0) == nil {

@@ -21,6 +21,8 @@ func NewTransactionRepo(db *pgxpool.Pool) *TransactionRepo {
 
 type Transaction interface {
 	BeginTx(ctx context.Context) (Tx, error)
+	// Ping проверяет доступность БД (readiness-проба /readyz).
+	Ping(ctx context.Context) error
 	getExec(tx Tx) QueryExecutor
 }
 
@@ -36,6 +38,14 @@ type QueryExecutor interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 	CopyFrom(ctx context.Context, tableName pgx.Identifier, columnNames []string, rowSrc pgx.CopyFromSource) (int64, error)
+}
+
+// Ping проверяет доступность пула БД.
+func (r *TransactionRepo) Ping(ctx context.Context) error {
+	if err := r.db.Ping(ctx); err != nil {
+		return fmt.Errorf("database ping failed: %w", err)
+	}
+	return nil
 }
 
 // Метод для начала транзакции

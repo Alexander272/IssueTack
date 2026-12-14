@@ -3,7 +3,7 @@ import { Box, useMediaQuery, useTheme } from '@mui/material'
 
 import { createDefaultEquipmentFilters, isTreeMode, type EquipmentFilters, type TypeFilter } from '../Toolbar/types'
 import { useDebounce } from '@/hooks/useDebounce'
-import { useGetAllEquipmentQuery, useGetEquipmentTreeQuery } from '../../equipmentApiSlice'
+import { useGetAllEquipmentQuery, useGetEquipmentTreeQuery, useLazyGetEquipmentExportQuery } from '../../equipmentApiSlice'
 import { Pagination } from '@/components/Pagination/Pagination'
 import { EquipmentTable } from '../Table'
 import { EquipmentToolbar } from '../Toolbar'
@@ -92,6 +92,23 @@ export const EquipmentList: FC<Props> = ({ onOpen }) => {
 		setExpanded(new Set())
 	}, [])
 
+	// Экспорт — вся выборка по текущим фильтрам (без пагинации дерева/списка):
+	// та же форма параметров, что у плоского запроса, минус limit/offset.
+	const [exportList] = useLazyGetEquipmentExportQuery()
+	const handleExport = useCallback(async () => {
+		await exportList({
+			filter: {
+				search: query || undefined,
+				statuses: selectedStatuses,
+				isKit,
+				typeIds: typeIds.length > 0 ? typeIds : undefined,
+				holderIds: holderIds.length > 0 ? holderIds : undefined,
+				places: places.length > 0 ? JSON.stringify(places) : undefined,
+			},
+			filename: `equipment-${new Date().toISOString().slice(0, 10)}.xlsx`,
+		}).unwrap()
+	}, [exportList, query, selectedStatuses, isKit, typeIds, holderIds, places])
+
 	const handleResetFilters = useCallback(() => {
 		setFilters(createDefaultEquipmentFilters())
 		setPage(0)
@@ -135,6 +152,7 @@ export const EquipmentList: FC<Props> = ({ onOpen }) => {
 				onFiltersChange={handleFiltersChange}
 				onReset={handleResetFilters}
 				onToggleAll={toggleAll}
+				onExport={handleExport}
 			/>
 
 			<EquipmentTreeContext.Provider value={treeState}>

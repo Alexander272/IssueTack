@@ -38,11 +38,7 @@ export const MattermostDialog: FC<Props> = ({ realmId, open, onClose }) => {
 				<Tabs
 					value={tab}
 					onChange={(_, v) => setTab(v)}
-					sx={{
-						px: 3,
-						minHeight: 36,
-						'& .MuiTab-root': { minHeight: 36, py: 0, textTransform: 'none' },
-					}}
+					sx={{ px: 3 }}
 				>
 					<Tab
 						value='mattermost'

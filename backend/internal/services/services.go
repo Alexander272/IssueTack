@@ -63,6 +63,19 @@ type Services struct {
 	Calendar calendar.WorkCalendar
 	scheduler.Scheduler
 	mattermost.Mattermost
+
+	// dbPing — пинг пула БД для readiness-пробы; задаётся в NewServices из
+	// репозитория (вне интерфейсов доменных сервисов).
+	dbPing func(ctx context.Context) error
+}
+
+// PingDB проверяет доступность БД (readiness-проба /readyz). Без заданного
+// пинга (ручная сборка Services в тестах) считается доступной.
+func (s *Services) PingDB(ctx context.Context) error {
+	if s.dbPing == nil {
+		return nil
+	}
+	return s.dbPing(ctx)
 }
 
 // Deps — готовые внешние зависимости (конфиг, репозитории, keycloak),
@@ -174,7 +187,14 @@ func NewServices(deps *Deps) *Services {
 			Before:         deps.Conf.Tickets.NotifyPriorityReminderBefore,
 		},
 	})
-	attachments := tickets.NewAttachmentService(deps.Repo.Attachments, &deps.Conf.FileServer, access, subtasks)
+	attachments := tickets.NewAttachmentService(&tickets.AttachmentDeps{
+		Repo:         deps.Repo.Attachments,
+		Conf:         &deps.Conf.FileServer,
+		TicketAccess: access,
+		Subtasks:     subtasks,
+		Equipment:    deps.Repo.Equipment,
+		Policies:     policies,
+	})
 	checklists := tickets.NewChecklistService(deps.Repo.Checklists, subtasks, policies)
 
 	// Тикеты собираются до своих потребителей (comments/favorites) и до оборудования:
@@ -230,6 +250,7 @@ func NewServices(deps *Deps) *Services {
 		PeriodicStarter: equipmentPeriodicTasks,
 		OperationTasks:  equipmentOperationTasks,
 		Locations:       deps.Repo.SiteLocations,
+		Attachments:     attachments,
 	})
 
 	// Импорт оборудования: создаёт единицы через сервис оборудования, а
@@ -332,5 +353,6 @@ func NewServices(deps *Deps) *Services {
 		Calendar:   calendarSvc,
 		Scheduler:  schedulerSvc,
 		Mattermost: mattermostSvc,
+		dbPing:     deps.Repo.Ping,
 	}
 }

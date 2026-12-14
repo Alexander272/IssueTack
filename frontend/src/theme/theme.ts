@@ -76,6 +76,29 @@ export const theme = createTheme({
 				},
 			},
 		},
+		// Единый стандарт вкладок по всему приложению: места больше не задают
+		// '& .MuiTab-root' локально (были зафиксированы высоты 36/40/48,
+		// веса 500/600 и разный регистр в шести местах). Раскладки/отступы
+		// страниц остаются локальными sx на самом Tabs.
+		MuiTabs: {
+			styleOverrides: {
+				root: {
+					minHeight: 40,
+				},
+			},
+		},
+		MuiTab: {
+			styleOverrides: {
+				root: {
+					minHeight: 40,
+					paddingTop: 0,
+					paddingBottom: 0,
+					textTransform: 'none',
+					fontWeight: 500,
+					fontSize: '0.875rem',
+				},
+			},
+		},
 		MuiSelect: {
 			defaultProps: {
 				size: 'small',

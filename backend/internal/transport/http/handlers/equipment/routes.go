@@ -3,6 +3,7 @@ package equipment
 import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	equipment "github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
 )
@@ -17,6 +18,7 @@ type Deps struct {
 	Middleware     *middleware.Middleware
 	PeriodicTasks  equipment.EquipmentPeriodicTasks
 	OperationTasks equipment.EquipmentOperationTasks
+	Attachments    tickets.Attachments
 }
 
 // Register собирает дерево маршрутов оборудования. Регистрация разнесена по
@@ -31,12 +33,14 @@ func Register(api *gin.RouterGroup, deps Deps) {
 	del := write.Group("", deps.Middleware.CheckPermissions(access.Reg.R(access.ResourceEquipment).Delete()))
 
 	registerUnit(read, write, del, h)
+	registerExport(read, h)
 	registerComposition(read, write, h)
 	registerTypes(read, write, del, h)
 	registerTemplates(read, write, del, h)
 	registerActs(read, write, h)
 	registerAssignment(read, write, h)
 	registerImport(read, write, h)
+	registerAttachments(read, write, del, h)
 	registerPeriodicTasks(read, write, deps)
 	registerOperationTasks(read, write, deps)
 }

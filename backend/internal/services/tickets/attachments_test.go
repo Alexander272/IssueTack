@@ -10,6 +10,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mocks"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -418,6 +419,81 @@ func TestAttachmentService_Delete_WithinCallerTransactionKeepsFile(t *testing.T)
 
 	_, statErr := os.Stat(path)
 	assert.NoError(t, statErr, "внутри транзакции вызывающего файл не удаляется")
+}
+
+// fakeAttachmentEquipmentRepo — минимальный двойник репозитория оборудования
+// только под GetByID (остальной интерфейс встраивается nil'ом).
+type fakeAttachmentEquipmentRepo struct {
+	repository.Equipment
+	unit *models.Equipment
+}
+
+func (f *fakeAttachmentEquipmentRepo) GetByID(_ context.Context, req *models.GetEquipmentByIdDTO) (*models.Equipment, error) {
+	if f.unit == nil || req.ID != f.unit.ID || req.RealmID != f.unit.RealmID {
+		return nil, models.ErrNotFound
+	}
+	return f.unit, nil
+}
+
+// TestAttachmentService_EquipmentAccess — доступ к вложениям единицы:
+// coarse equipment:{read,write} в реалме самой единицы; единица чужого
+// реалма не находится (lookup скоупится realm'ом запроса).
+func TestAttachmentService_EquipmentAccess(t *testing.T) {
+	ctx := context.Background()
+	realmID := uuid.New()
+	unitID := uuid.New()
+	actorID := uuid.New()
+
+	newSvc := func() (*mocks.MockAttachmentsRepo, *mocks.MockAccessPolicies, *AttachmentService) {
+		mockRepo, _, _, svc := attachmentFixtures(t)
+		svc.equipment = &fakeAttachmentEquipmentRepo{unit: &models.Equipment{ID: unitID, RealmID: realmID}}
+		mockPolicies := new(mocks.MockAccessPolicies)
+		svc.policies = mockPolicies
+		return mockRepo, mockPolicies, svc
+	}
+	dto := func() *models.EntityAccessDTO {
+		return &models.EntityAccessDTO{
+			EntityType: "equipment", EntityID: unitID, ActorID: actorID, Realm: realmID.String(),
+		}
+	}
+
+	t.Run("read разрешён политикой реалма единицы", func(t *testing.T) {
+		mockRepo, mockPolicies, svc := newSvc()
+		mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceEquipment), string(access.Read)).Return(true, nil)
+		mockRepo.On("GetByEntity", mock.Anything, "equipment", unitID).
+			Return([]*models.Attachment{{ID: uuid.New(), FileName: "passport.pdf"}}, nil)
+
+		got, err := svc.GetByEntity(ctx, dto())
+		assert.NoError(t, err)
+		assert.Len(t, got, 1)
+	})
+
+	t.Run("read без права отклоняется", func(t *testing.T) {
+		_, mockPolicies, svc := newSvc()
+		mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceEquipment), string(access.Read)).Return(false, nil)
+
+		_, err := svc.GetByEntity(ctx, dto())
+		assert.ErrorIs(t, err, models.ErrPermissionDenied)
+	})
+
+	t.Run("write проверяется отдельным правом", func(t *testing.T) {
+		_, mockPolicies, svc := newSvc()
+		mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceEquipment), string(access.Write)).Return(true, nil)
+		// checkEntityAccess напрямую: GetByEntity всегда читает (read),
+		// write-ветка видна только через Upload/Delete — здесь проверяем её.
+		err := svc.checkEntityAccess(ctx, dto(), string(access.Write))
+		assert.NoError(t, err)
+	})
+
+	t.Run("единица чужого реалма не находится", func(t *testing.T) {
+		_, _, svc := newSvc()
+		foreignRealm := uuid.New()
+		foreign := &models.EntityAccessDTO{
+			EntityType: "equipment", EntityID: unitID, ActorID: actorID, Realm: foreignRealm.String(),
+		}
+		err := svc.checkEntityAccess(ctx, foreign, string(access.Read))
+		assert.ErrorIs(t, err, models.ErrNotFound)
+	})
 }
 
 // fakeTx — заглушка repository.Tx: нужна, чтобы проверить ветку Delete с транзакцией

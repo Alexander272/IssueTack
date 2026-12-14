@@ -16,9 +16,16 @@ import type {
 	IWriteOffEquipmentDTO,
 } from './types/equipment'
 
-import { apiSlice } from '@/app/apiSlice'
+import { apiSlice, baseQueryWithReAuth } from '@/app/apiSlice'
 import { API } from '@/app/api'
+import { saveAs } from '@/utils/saveAs'
 import { notifyQueryResult } from './equipmentApiToast'
+
+import type { IAttachment } from '@/features/tasks/types/task'
+
+// Blob-URL вложений оборудования (как подписанные акты): в Redux попадает
+// только строка URL, сам Blob — по ссылке из этой карты.
+const equipmentAttachmentUrls = new Map<string, string>()
 
 const equipmentCoreApiSlice = apiSlice.injectEndpoints({
 	overrideExisting: false,
@@ -31,6 +38,30 @@ const equipmentCoreApiSlice = apiSlice.injectEndpoints({
 			}),
 			providesTags: [{ type: 'Equipment', id: 'ALL' }],
 			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		// Экспорт списка по текущему фильтру — бинарный XLSX (как акт):
+		// queryFn скачивает файл сам, в кэш уходит только null.
+		getEquipmentExport: builder.query<null, { filter: IEquipmentFilter; filename: string }>({
+			queryFn: async ({ filter, filename }, api, extraOptions) => {
+				const res = await baseQueryWithReAuth(
+					{
+						url: API.equipment.exportList,
+						method: 'GET',
+						params: filter,
+						responseHandler: (response: Response) => response.blob(),
+						cache: 'no-cache',
+					},
+					api,
+					extraOptions,
+				)
+				if (res.error) return { error: res.error }
+
+				if (res.data instanceof Blob) {
+					saveAs(res.data, filename)
+				}
+				return { data: null }
+			},
 		}),
 
 		getEquipment: builder.query<{ data: IEquipment }, string>({
@@ -190,6 +221,74 @@ const equipmentCoreApiSlice = apiSlice.injectEndpoints({
 			},
 		),
 
+		getEquipmentAttachments: builder.query<{ data: IAttachment[] }, string>({
+			query: id => ({
+				url: API.equipment.attachments(id),
+				method: 'GET',
+			}),
+			providesTags: (_result, _err, id) => [{ type: 'Equipment', id: `attachments-${id}` }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		uploadEquipmentAttachment: builder.mutation<
+			{ id: string; message: string },
+			{ id: string; file: File }
+		>({
+			query: ({ id, file }) => {
+				const formData = new FormData()
+				formData.append('file', file)
+				return {
+					url: API.equipment.attachments(id),
+					method: 'POST',
+					body: formData,
+				}
+			},
+			invalidatesTags: (_result, _err, { id }) => [
+				{ type: 'Equipment', id: `attachments-${id}` },
+			],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		deleteEquipmentAttachment: builder.mutation<void, { id: string; attId: string }>({
+			query: ({ id, attId }) => ({
+				url: API.equipment.attachmentById(id, attId),
+				method: 'DELETE',
+			}),
+			invalidatesTags: (_result, _err, { id }) => [
+				{ type: 'Equipment', id: `attachments-${id}` },
+			],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		// Контент вложения — бинарный ответ с blob-URL (как подписанный акт):
+		// скачивание/превью инициирует вызывающий компонент.
+		getEquipmentAttachmentContent: builder.query<{ url: string; size: number }, string>({
+			queryFn: async (id, api, extraOptions) => {
+				const res = await baseQueryWithReAuth(
+					{
+						url: API.equipment.attachmentContent(id),
+						responseHandler: (response: Response) => response.blob(),
+					},
+					api,
+					extraOptions,
+				)
+				if (res.error) return { error: res.error }
+
+				const blob = res.data as Blob
+				const url = URL.createObjectURL(blob)
+				const prev = equipmentAttachmentUrls.get(id)
+				equipmentAttachmentUrls.set(id, url)
+				if (prev) setTimeout(() => URL.revokeObjectURL(prev), 0)
+				return { data: { url, size: blob.size } }
+			},
+			onCacheEntryAdded: async (id, { cacheEntryRemoved }) => {
+				await cacheEntryRemoved
+				const url = equipmentAttachmentUrls.get(id)
+				if (url) URL.revokeObjectURL(url)
+				equipmentAttachmentUrls.delete(id)
+			},
+		}),
+
 		getEquipmentComposition: builder.query<{ data: IEquipment[] }, string>({
 			query: id => ({
 				url: API.equipment.composition(id),
@@ -301,4 +400,9 @@ export const {
 	useRemoveEquipmentComponentsMutation,
 	useAttachPhysicalComponentsMutation,
 	useDetachPhysicalComponentsMutation,
+	useGetEquipmentAttachmentsQuery,
+	useUploadEquipmentAttachmentMutation,
+	useDeleteEquipmentAttachmentMutation,
+	useLazyGetEquipmentAttachmentContentQuery,
+	useLazyGetEquipmentExportQuery,
 } = equipmentCoreApiSlice

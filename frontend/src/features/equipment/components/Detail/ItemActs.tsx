@@ -49,7 +49,7 @@ import {
 } from '../../equipmentApiSlice'
 import { DetailCard } from './DetailCard'
 import { EmptyState } from './EmptyState'
-import { softButtonSx } from './consts'
+import { softButtonSx, solidButtonSx } from './consts'
 
 // ACT_KIND_LABEL — подпись вида акта в строке списка. Вид акта пока один (выдача),
 // но подпись выделена константой: с видами (возврат, списание) она станет полем.
@@ -212,12 +212,7 @@ const ActRow: FC<RowProps> = ({ act, canWrite, onOpen, onDownload, onUpload }) =
 					<Button
 						size='small'
 						startIcon={<EyeIcon sx={{ fontSize: 14 }} />}
-						sx={{
-							...softButtonSx,
-							bgcolor: '#2563eb',
-							color: '#fff',
-							'&:hover': { bgcolor: '#2564ebc7' },
-						}}
+						sx={solidButtonSx}
 						onClick={() => onOpen(act)}
 					>
 						Просмотреть
@@ -237,12 +232,7 @@ const ActRow: FC<RowProps> = ({ act, canWrite, onOpen, onDownload, onUpload }) =
 						<Button
 							size='small'
 							startIcon={<UploadIcon sx={{ fontSize: 14 }} />}
-							sx={{
-								...softButtonSx,
-								bgcolor: '#2563eb',
-								color: '#fff',
-								'&:hover': { bgcolor: '#2564ebc7' },
-							}}
+							sx={solidButtonSx}
 							onClick={() => onUpload(act)}
 						>
 							Загрузить скан
@@ -330,19 +320,9 @@ export const ItemActs: FC<Props> = ({ unit }) => {
 		unit.isKit && canWrite ? (
 			<Button
 				size='small'
-				variant='contained'
-				disableElevation
 				startIcon={<PlusIcon sx={{ fontSize: 14 }} />}
+				sx={solidButtonSx}
 				onClick={() => setCreateOpen(true)}
-				sx={{
-					borderRadius: '10px',
-					textTransform: 'none',
-					fontSize: 12,
-					fontWeight: 600,
-					px: 1.5,
-					py: 0.5,
-					minWidth: 0,
-				}}
 			>
 				Сформировать акт
 			</Button>

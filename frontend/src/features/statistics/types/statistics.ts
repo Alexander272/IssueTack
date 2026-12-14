@@ -58,6 +58,22 @@ export interface ITrendPoint {
 	cancelled: number
 }
 
+// Корзина возраста активных заявок (снимок на сейчас, без периода).
+// key — машинный ключ корзины для drill-down (0-3 | 4-7 | 8-14 | 14+).
+export interface IStatisticsAgeBucket {
+	key: string
+	label: string
+	count: number
+}
+
+// Первая реакция: время от создания до первого перехода из «Новой» в работу.
+export interface IStatisticsFirstResponse {
+	avgHours: number
+	medianHours: number
+	responded: number
+	unrespondedActive: number
+}
+
 export interface ITicketStatistics {
 	summary: IStatisticsSummary
 	trend: ITrendPoint[]
@@ -67,12 +83,14 @@ export interface ITicketStatistics {
 	bySite: IStatisticsBucket[]
 	byOwner: IByOwnerBucket[]
 	workload: IWorkloadBucket[]
+	ageBuckets: IStatisticsAgeBucket[]
+	firstResponse: IStatisticsFirstResponse
 }
 
 export type StatisticsGranularity = 'day' | 'week' | 'month'
 
 // Разрез drill-down статистики: кого показать — исполнителя или заказчика.
-export type StatisticsDrilldownDimension = 'assignee' | 'owner' | 'category' | 'site' | 'group' | 'status'
+export type StatisticsDrilldownDimension = 'assignee' | 'owner' | 'category' | 'site' | 'group' | 'status' | 'age'
 
 // Кольцо диаграммы: пусто — внутреннее (все заявки), active — внешнее активное,
 // closed — внешнее закрытое. Значения совпадают с параметром `ring` API.
@@ -93,6 +111,8 @@ export interface IStatisticsFilter {
 export interface IStatisticsTicketsFilter extends IStatisticsFilter {
 	dim: StatisticsDrilldownDimension
 	id: string
+	// ageBucket — корзина возраста при dim=age (0-3 | 4-7 | 8-14 | 14+).
+	ageBucket?: string
 	ring?: Exclude<StatisticsDrilldownRing, ''>
 	limit?: number
 	offset?: number

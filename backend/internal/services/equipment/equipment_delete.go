@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/pkg/logger"
 )
 
 // Delete удаляет единицу оборудования. Потомки (если были) автоматически
@@ -12,6 +13,17 @@ import (
 func (s *EquipmentService) Delete(ctx context.Context, dto *models.DelEquipmentDTO) error {
 	if err := s.repo.Delete(ctx, dto); err != nil {
 		return fmt.Errorf("failed to delete equipment. error: %w", err)
+	}
+	// Вложения единицы удалены вместе с ней не будут (entity_id полиморфен, FK
+	// нет) — чистим best-effort после успешного удаления строки: сбой очистки
+	// не откатывает уже выполненное удаление, только Warn (как в тикетах).
+	if s.attachments != nil {
+		if err := s.attachments.DeleteByEntity(ctx, nil, "equipment", dto.ID); err != nil {
+			logger.Warn("failed to cleanup deleted equipment attachments",
+				logger.StringAttr("equipment_id", dto.ID.String()), logger.ErrAttr(err))
+		} else {
+			s.attachments.RemoveEntityDir("equipment", dto.ID)
+		}
 	}
 	return nil
 }

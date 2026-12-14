@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/config"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
@@ -20,7 +21,9 @@ import (
 // SchedulerService управляет фоновыми cron-заданиями, в частности автозакрытием resolved-тикетов,
 // уведомлениями о просроченных задачах и очисткой «закреплённых» (temporary) избранных.
 type SchedulerService struct {
-	cron          gocron.Scheduler
+	cron gocron.Scheduler
+	// running — Start отработал успешно и Stop не вызывался (для /readyz).
+	running       atomic.Bool
 	tickets       tickets.Tickets
 	notifications notifications.Notifications
 	favorites     tickets.TicketFavorites
@@ -96,6 +99,9 @@ type Scheduler interface {
 	Start(conf *config.TicketConfig) error
 	// Stop останавливает планировщик.
 	Stop() error
+	// Alive сообщает, что Start отработал успешно и планировщик не остановлен
+	// (readiness-проба /readyz).
+	Alive() bool
 }
 
 // NewSchedulerService создаёт SchedulerService с инициализированным планировщиком.
@@ -309,11 +315,18 @@ func (s *SchedulerService) Start(conf *config.TicketConfig) error {
 	if registered {
 		s.cron.Start()
 	}
+	s.running.Store(true)
 	return nil
+}
+
+// Alive сообщает, что Start отработал успешно и Stop не вызывался.
+func (s *SchedulerService) Alive() bool {
+	return s.running.Load()
 }
 
 // Stop останавливает планировщик.
 func (s *SchedulerService) Stop() error {
+	s.running.Store(false)
 	if err := s.cron.Shutdown(); err != nil {
 		return fmt.Errorf("failed to shutdown cron scheduler. error: %w", err)
 	}

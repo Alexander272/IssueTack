@@ -64,6 +64,11 @@ func expectStatisticsRepo(repo *mocks.MockTicketsRepo, scope models.StatisticsSc
 	repo.On("GetStatisticsByDimension", mock.Anything, breakdownMatcher(scope, nil, "site", statisticsBucketLimit)).Return([]*models.StatisticsBucket{}, nil)
 	repo.On("GetStatisticsByStatus", mock.Anything, queryMatcher(scope, nil, "")).Return([]*models.StatusBucket{}, nil)
 	repo.On("GetStatisticsTrend", mock.Anything, queryMatcher(scope, nil, "")).Return([]*models.TrendPoint{}, nil)
+	repo.On("GetStatisticsAgeBuckets", mock.Anything, queryMatcher(scope, nil, "")).Return([]*models.StatisticsAgeBucket{
+		{Label: "0–3 дня", Count: 2}, {Label: "4–7 дней", Count: 1}, {Label: "8–14 дней", Count: 0}, {Label: ">14 дней", Count: 5},
+	}, nil)
+	repo.On("GetStatisticsFirstResponse", mock.Anything, queryMatcher(scope, nil, "")).
+		Return(&models.StatisticsFirstResponse{AvgHours: 5.5, MedianHours: 3, Responded: 4, UnrespondedActive: 2}, nil)
 	if managerial {
 		repo.On("GetStatisticsByDimension", mock.Anything, breakdownMatcher(scope, nil, "group", statisticsBucketLimit)).Return([]*models.StatisticsBucket{}, nil)
 		repo.On("GetStatisticsByOwner", mock.Anything, breakdownMatcher(scope, nil, "", 0)).Return([]*models.StatisticsBreakdownBucket{}, nil)
@@ -99,6 +104,11 @@ func TestStatisticsService_Get_Supervisor(t *testing.T) {
 	assert.NotNil(t, stats.ByGroup)
 	assert.NotNil(t, stats.ByOwner)
 	assert.NotNil(t, stats.Workload)
+	assert.Len(t, stats.AgeBuckets, 4)
+	assert.Equal(t, 5, stats.AgeBuckets[3].Count)
+	assert.Equal(t, 5.5, stats.FirstResponse.AvgHours)
+	assert.Equal(t, 4, stats.FirstResponse.Responded)
+	assert.Equal(t, 2, stats.FirstResponse.UnrespondedActive)
 	repo.AssertExpectations(t)
 	policies.AssertExpectations(t)
 }
@@ -201,6 +211,8 @@ func TestStatisticsService_Get_PassesRefinements(t *testing.T) {
 	repo.On("GetStatisticsByDimension", mock.Anything, queryMatcher(scope, filter, "site")).Return([]*models.StatisticsBucket{}, nil)
 	repo.On("GetStatisticsByStatus", mock.Anything, queryMatcher(scope, filter, "")).Return([]*models.StatusBucket{}, nil)
 	repo.On("GetStatisticsTrend", mock.Anything, queryMatcher(scope, filter, "")).Return([]*models.TrendPoint{}, nil)
+	repo.On("GetStatisticsAgeBuckets", mock.Anything, queryMatcher(scope, filter, "")).Return([]*models.StatisticsAgeBucket{}, nil)
+	repo.On("GetStatisticsFirstResponse", mock.Anything, queryMatcher(scope, filter, "")).Return(&models.StatisticsFirstResponse{}, nil)
 	repo.On("GetStatisticsByDimension", mock.Anything, queryMatcher(scope, filter, "group")).Return([]*models.StatisticsBucket{}, nil)
 	repo.On("GetStatisticsByOwner", mock.Anything, breakdownMatcher(scope, filter, "", 0)).Return([]*models.StatisticsBreakdownBucket{}, nil)
 	repo.On("GetStatisticsWorkload", mock.Anything, breakdownMatcher(scope, filter, "", 0)).Return([]*models.WorkloadBucket{}, nil)

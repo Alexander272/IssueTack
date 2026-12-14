@@ -84,6 +84,7 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 		Middleware:     h.middleware,
 		PeriodicTasks:  h.services.EquipmentPeriodicTasks,
 		OperationTasks: h.services.EquipmentOperationTasks,
+		Attachments:    h.services.Attachments,
 	})
 
 	permissions.Register(secure, h.services.Permissions, h.middleware)
