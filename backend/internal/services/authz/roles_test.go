@@ -461,7 +461,7 @@ func TestRoleService_GetWithStats(t *testing.T) {
 	mockHierarchy.On("GetDirectChildren", mock.Anything, &models.GetRolesInheritance{Roles: []string{"admin"}}).Return(map[string][]string{"admin": {}}, nil)
 	mockHierarchy.On("GetRoleDescendants", mock.Anything, &models.GetRolesInheritance{Roles: []string{"admin"}}).Return(map[string][]string{}, nil)
 	mockPerms.On("CountForAll", mock.Anything, mock.Anything).Return(map[string]models.PermsWithCount{}, nil)
-	mockRepo.On("GetUserCount", mock.Anything, []string{roleID.String()}).Return(map[string]int{roleID.String(): 5}, nil)
+	mockRepo.On("GetUserCount", mock.Anything, []uuid.UUID{roleID}).Return(map[uuid.UUID]int{roleID: 5}, nil)
 
 	result, err := svc.GetWithStats(context.Background(), &realmID)
 	assert.NoError(t, err)

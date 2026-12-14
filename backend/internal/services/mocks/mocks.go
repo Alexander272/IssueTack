@@ -169,9 +169,9 @@ func (m *MockRolesRepo) GetIDBySlug(ctx context.Context, realmID uuid.UUID, slug
 	args := m.Called(ctx, realmID, slug)
 	return args.Get(0).(uuid.UUID), args.Error(1)
 }
-func (m *MockRolesRepo) GetUserCount(ctx context.Context, roleIDs []string) (map[string]int, error) {
+func (m *MockRolesRepo) GetUserCount(ctx context.Context, roleIDs []uuid.UUID) (map[uuid.UUID]int, error) {
 	args := m.Called(ctx, roleIDs)
-	return args.Get(0).(map[string]int), args.Error(1)
+	return args.Get(0).(map[uuid.UUID]int), args.Error(1)
 }
 func (m *MockRolesRepo) GetIDsBySlugs(ctx context.Context, realmID uuid.UUID, slugs []string) (map[string]uuid.UUID, error) {
 	args := m.Called(ctx, realmID, slugs)

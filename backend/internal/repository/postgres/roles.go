@@ -26,7 +26,7 @@ type Roles interface {
 	GetOne(ctx context.Context, req *models.GetRoleDTO) (*models.Role, error)
 	GetAll(ctx context.Context, realmID *uuid.UUID) ([]*models.Role, error)
 	GetIDBySlug(ctx context.Context, realmID uuid.UUID, slug string) (uuid.UUID, error)
-	GetUserCount(ctx context.Context, roleIDs []string) (map[string]int, error)
+	GetUserCount(ctx context.Context, roleIDs []uuid.UUID) (map[uuid.UUID]int, error)
 	GetIDsBySlugs(ctx context.Context, realmID uuid.UUID, slugs []string) (map[string]uuid.UUID, error)
 	IsExists(ctx context.Context, realmID uuid.UUID, roleName string) (bool, error)
 	IsExistsById(ctx context.Context, id uuid.UUID) (bool, error)
@@ -150,15 +150,20 @@ func (r *RoleRepo) GetAll(ctx context.Context, realmID *uuid.UUID) ([]*models.Ro
 	return data, nil
 }
 
-func (r *RoleRepo) GetUserCount(ctx context.Context, roleIDs []string) (map[string]int, error) {
+// GetUserCount возвращает число назначений по каждой роли одним запросом.
+// Источник правды о ролях пользователей — user_realms (user_id, realm_id,
+// role_id); user_roles никуда не пишется и всегда пуст. Роль принадлежит
+// одному realm, а (user_id, realm_id) уникален, поэтому COUNT(*) равен
+// числу distinct пользователей роли.
+func (r *RoleRepo) GetUserCount(ctx context.Context, roleIDs []uuid.UUID) (map[uuid.UUID]int, error) {
 	if len(roleIDs) == 0 {
-		return make(map[string]int), nil
+		return make(map[uuid.UUID]int), nil
 	}
 
 	query := fmt.Sprintf(`SELECT role_id, COUNT(*) FROM %s 
 		WHERE role_id = ANY($1)
 		GROUP BY role_id`,
-		Tables.UserRoles,
+		Tables.UserRealms,
 	)
 
 	rows, err := r.db.Query(ctx, query, roleIDs)
@@ -167,9 +172,9 @@ func (r *RoleRepo) GetUserCount(ctx context.Context, roleIDs []string) (map[stri
 	}
 	defer rows.Close()
 
-	counts := make(map[string]int)
+	counts := make(map[uuid.UUID]int)
 	for rows.Next() {
-		var roleID string
+		var roleID uuid.UUID
 		var count int
 		if err := rows.Scan(&roleID, &count); err != nil {
 			return nil, MapError(fmt.Errorf("scan count error: %w", err))

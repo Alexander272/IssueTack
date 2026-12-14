@@ -89,15 +89,15 @@ func (s *RoleService) GetWithStats(ctx context.Context, realmID *uuid.UUID) ([]*
 		return nil, err
 	}
 
-	roleIDs := make([]string, 0, len(roles))
+	roleIDs := make([]uuid.UUID, 0, len(roles))
 	slugs := make([]string, 0, len(roles))
 	for _, role := range roles {
-		roleIDs = append(roleIDs, role.ID.String())
+		roleIDs = append(roleIDs, role.ID)
 		slugs = append(slugs, role.Slug)
 	}
 
 	var (
-		userCounts  map[string]int
+		userCounts  map[uuid.UUID]int
 		permsCounts map[string]models.PermsWithCount
 		children    map[string][]string
 		descendants map[string][]string
@@ -140,7 +140,7 @@ func (s *RoleService) GetWithStats(ctx context.Context, realmID *uuid.UUID) ([]*
 		result = append(result, &models.RoleWithStats{
 			Role:       *r,
 			Children:   children[r.Slug],
-			UserCount:  userCounts[r.ID.String()],
+			UserCount:  userCounts[r.ID],
 			PermsCount: permsCounts[r.Slug],
 		})
 	}
