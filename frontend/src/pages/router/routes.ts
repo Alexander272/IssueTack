@@ -11,6 +11,8 @@ export const AppRoutes = Object.freeze({
 	Equipment: '/equipment' as const,
 	EquipmentDetail: '/equipment/:id' as const,
 	EquipmentSettings: '/equipment/settings' as const,
+	Licenses: '/licenses' as const,
+	LicenseDetail: '/licenses/:id' as const,
 	Categories: '/categories' as const,
 	NotificationSettings: '/settings/notifications' as const,
 

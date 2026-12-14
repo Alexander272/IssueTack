@@ -1,0 +1,292 @@
+package licenses
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type testDeps struct {
+	svc       *LicenseService
+	repo      *fakeLicenseRepo
+	tickets   *fakeTicketCreator
+	cats      *fakeCategories
+	supervisor *fakeSupervisor
+	policies  *fakePolicies
+	logs      *fakeLogs
+	realmID   uuid.UUID
+	actorID   uuid.UUID
+}
+
+func newTestService() *testDeps {
+	repo := newFakeLicenseRepo()
+	tickets := &fakeTicketCreator{}
+	cats := &fakeCategories{byID: map[uuid.UUID]*models.Category{}}
+	supervisor := &fakeSupervisor{ok: true}
+	policies := &fakePolicies{write: true}
+	logs := &fakeLogs{}
+	svc := NewLicenseService(&LicenseDeps{
+		Repo:       repo,
+		TxManager:  &fakeTxManager{repo: repo},
+		Tickets:    tickets,
+		Categories: cats,
+		Users:      &fakeUsers{},
+		Equipment:  &fakeEquipment{},
+		Access:     supervisor,
+		Policies:   policies,
+		Logs:       logs,
+	})
+	return &testDeps{
+		svc: svc, repo: repo, tickets: tickets, cats: cats,
+		supervisor: supervisor, policies: policies, logs: logs,
+		realmID: uuid.New(), actorID: uuid.New(),
+	}
+}
+
+func (d *testDeps) actor() *models.Actor { return &models.Actor{ID: d.actorID, Name: "Tester"} }
+
+func (d *testDeps) createLicense(t *testing.T, totalSeats int, expires *string) *models.License {
+	t.Helper()
+	created, err := d.svc.Create(context.Background(), &models.LicenseDTO{
+		RealmID: d.realmID, Name: "Office", Vendor: "MS", LicenseKey: "SECRET-KEY",
+		TotalSeats: totalSeats, ExpiresAt: expires, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+	return created
+}
+
+func TestLicenseService_KeyMasking(t *testing.T) {
+	d := newTestService()
+	created := d.createLicense(t, 5, nil)
+
+	// Без license:write ключ скрыт и в списке, и в карточке.
+	d.policies.write = false
+	byID, err := d.svc.GetByID(context.Background(), d.actorID, &models.GetLicenseByIdDTO{ID: created.ID, RealmID: d.realmID})
+	require.NoError(t, err)
+	assert.Empty(t, byID.LicenseKey)
+	assert.True(t, byID.KeyMasked)
+
+	list, _, err := d.svc.Get(context.Background(), d.actorID, &models.LicenseFilter{RealmID: d.realmID})
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Empty(t, list[0].LicenseKey)
+	assert.True(t, list[0].KeyMasked)
+
+	// С license:write ключ виден.
+	d.policies.write = true
+	byID, err = d.svc.GetByID(context.Background(), d.actorID, &models.GetLicenseByIdDTO{ID: created.ID, RealmID: d.realmID})
+	require.NoError(t, err)
+	assert.Equal(t, "SECRET-KEY", byID.LicenseKey)
+	assert.False(t, byID.KeyMasked)
+}
+
+func TestLicenseService_UpdatePreservesKeyWhenEmpty(t *testing.T) {
+	d := newTestService()
+	created := d.createLicense(t, 5, nil)
+
+	_, err := d.svc.Update(context.Background(), &models.LicenseDTO{
+		ID: &created.ID, RealmID: d.realmID, Name: "Office 2024", LicenseKey: "",
+		TotalSeats: 5, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+
+	byID, err := d.svc.GetByID(context.Background(), d.actorID, &models.GetLicenseByIdDTO{ID: created.ID, RealmID: d.realmID})
+	require.NoError(t, err)
+	assert.Equal(t, "SECRET-KEY", byID.LicenseKey, "пустой ключ в форме — «не менять»")
+}
+
+func TestLicenseService_AssignMultiHoldersAndSeatLimit(t *testing.T) {
+	d := newTestService()
+	created := d.createLicense(t, 2, nil)
+	user1, user2, user3 := uuid.New(), uuid.New(), uuid.New()
+
+	// Пакетная выдача двум пользователям — ок.
+	got, err := d.svc.Assign(context.Background(), &models.AssignLicenseDTO{
+		LicenseID: created.ID, RealmID: d.realmID, Seats: 1, Actor: d.actor(),
+		Holders: []models.LicenseHolderInput{{HolderUserID: &user1}, {HolderUserID: &user2}},
+	})
+	require.NoError(t, err)
+	assert.Len(t, got, 2)
+
+	// Третий — мест не хватает, и пакет откатывается целиком.
+	_, err = d.svc.Assign(context.Background(), &models.AssignLicenseDTO{
+		LicenseID: created.ID, RealmID: d.realmID, Seats: 1, Actor: d.actor(),
+		Holders: []models.LicenseHolderInput{{HolderUserID: &user3}},
+	})
+	assert.ErrorIs(t, err, models.ErrLicenseSeatsExceeded)
+
+	assignments, err := d.svc.GetAssignments(context.Background(), d.realmID, created.ID)
+	require.NoError(t, err)
+	assert.Len(t, assignments, 2, "откатившийся пакет не должен оставить строк")
+
+	// Возврат одной выдачи освобождает место.
+	require.NoError(t, d.svc.ReturnAssignment(context.Background(), &models.ReturnLicenseDTO{
+		AssignmentID: got[0].ID, RealmID: d.realmID, Actor: d.actor(),
+	}))
+	_, err = d.svc.Assign(context.Background(), &models.AssignLicenseDTO{
+		LicenseID: created.ID, RealmID: d.realmID, Seats: 1, Actor: d.actor(),
+		Holders: []models.LicenseHolderInput{{HolderUserID: &user3}},
+	})
+	require.NoError(t, err)
+
+	// Повторный возврат закрытой выдачи — конфликт.
+	err = d.svc.ReturnAssignment(context.Background(), &models.ReturnLicenseDTO{
+		AssignmentID: got[0].ID, RealmID: d.realmID, Actor: d.actor(),
+	})
+	assert.ErrorIs(t, err, models.ErrLicenseAssignmentClosed)
+}
+
+func TestLicenseService_UpdateSeatsBelowUsedRejected(t *testing.T) {
+	d := newTestService()
+	created := d.createLicense(t, 5, nil)
+	user := uuid.New()
+	_, err := d.svc.Assign(context.Background(), &models.AssignLicenseDTO{
+		LicenseID: created.ID, RealmID: d.realmID, Seats: 3, Actor: d.actor(),
+		Holders: []models.LicenseHolderInput{{HolderUserID: &user}},
+	})
+	require.NoError(t, err)
+
+	_, err = d.svc.Update(context.Background(), &models.LicenseDTO{
+		ID: &created.ID, RealmID: d.realmID, Name: "Office", TotalSeats: 2, Actor: d.actor(),
+	})
+	assert.ErrorIs(t, err, models.ErrLicenseSeatsExceeded)
+}
+
+func (d *testDeps) addCategory() uuid.UUID {
+	id := uuid.New()
+	d.cats.byID[id] = &models.Category{ID: id, RealmID: d.realmID, GroupID: uuid.New(), Name: "Лицензии ПО"}
+	return id
+}
+
+func TestLicenseService_TaskSettingsSupervisorAndCategory(t *testing.T) {
+	d := newTestService()
+	categoryID := d.addCategory()
+	otherRealmCategory := uuid.New()
+	d.cats.byID[otherRealmCategory] = &models.Category{ID: otherRealmCategory, RealmID: uuid.New(), GroupID: uuid.New()}
+
+	// Не начальник области — отказ и на чтение, и на запись.
+	d.supervisor.ok = false
+	_, err := d.svc.GetTaskSettings(context.Background(), d.actorID, d.realmID)
+	assert.ErrorIs(t, err, models.ErrPermissionDenied)
+	d.supervisor.ok = true
+
+	// Категория чужого реалма — невалидно.
+	_, err = d.svc.SaveTaskSettings(context.Background(), d.actorID, d.realmID, &models.LicenseTaskSettingsDTO{
+		Enabled: true, DaysBefore: 30, CategoryID: &otherRealmCategory,
+	})
+	assert.ErrorIs(t, err, models.ErrInvalidInput)
+
+	// Первое сохранение фиксирует автора правила; второе (другим) его сохраняет.
+	saved, err := d.svc.SaveTaskSettings(context.Background(), d.actorID, d.realmID, &models.LicenseTaskSettingsDTO{
+		Enabled: true, DaysBefore: 14, CategoryID: &categoryID, Priority: "high", Actor: d.actor(),
+	})
+	require.NoError(t, err)
+	require.NotNil(t, saved.CreatedBy)
+	assert.Equal(t, d.actorID, *saved.CreatedBy)
+
+	otherActor := uuid.New()
+	saved, err = d.svc.SaveTaskSettings(context.Background(), otherActor, d.realmID, &models.LicenseTaskSettingsDTO{
+		Enabled: true, DaysBefore: 7, CategoryID: &categoryID, Actor: &models.Actor{ID: otherActor},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, d.actorID, *saved.CreatedBy, "автор правила сохраняется при повторных правках")
+	assert.Equal(t, 7, saved.DaysBefore)
+}
+
+func (d *testDeps) expiringFixture(t *testing.T) (*models.License, uuid.UUID, *models.LicenseTaskSettings) {
+	t.Helper()
+	categoryID := d.addCategory()
+	expires := "2027-01-15"
+	license := d.createLicense(t, 5, &expires)
+	settings := &models.LicenseTaskSettings{
+		RealmID: d.realmID, Enabled: true, DaysBefore: 30, CategoryID: &categoryID,
+		CreatedBy: &d.actorID, Configured: true,
+	}
+	expTime, err := time.Parse("2006-01-02", expires)
+	require.NoError(t, err)
+	d.repo.expiring = []*models.LicenseExpiring{{
+		LicenseID: license.ID, RealmID: d.realmID, Name: license.Name, Vendor: license.Vendor,
+		ExpiresAt: expTime, TotalSeats: 5, UsedSeats: 0, Settings: settings,
+	}}
+	return license, categoryID, settings
+}
+
+func TestLicenseService_ProcessExpiringOncePerCycle(t *testing.T) {
+	d := newTestService()
+	license, _, _ := d.expiringFixture(t)
+
+	require.NoError(t, d.svc.ProcessExpiring(context.Background()))
+	require.Len(t, d.tickets.created, 1)
+	ticket := d.tickets.created[0]
+	assert.Equal(t, &license.ID, ticket.LicenseID)
+	require.NotNil(t, ticket.DueDate)
+	assert.Equal(t, "2027-01-15", ticket.DueDate.Format("2006-01-02"), "срок задачи — дата истечения лицензии")
+	assert.Nil(t, ticket.AssigneeID, "исполнитель — из категории (autoAssign), не автор правила")
+
+	// Повторный прогон того же цикла — без новой заявки.
+	require.NoError(t, d.svc.ProcessExpiring(context.Background()))
+	assert.Len(t, d.tickets.created, 1)
+
+	// Закрыли заявку без продления: авто-джоб всё равно молчит (вариант A).
+	d.repo.ticketStatuses[*ticket.ID] = "closed"
+	require.NoError(t, d.svc.ProcessExpiring(context.Background()))
+	assert.Len(t, d.tickets.created, 1)
+}
+
+func TestLicenseService_ManualRun(t *testing.T) {
+	d := newTestService()
+	categoryID := d.addCategory()
+	expires := "2027-01-15"
+	license := d.createLicense(t, 5, &expires)
+
+	// Настройки не заведены — ручной запуск отказывает внятной ошибкой.
+	err := d.svc.ManualRun(context.Background(), &models.ManualLicenseRenewalDTO{
+		LicenseID: license.ID, RealmID: d.realmID, Actor: d.actor(),
+	})
+	assert.ErrorIs(t, err, models.ErrLicenseTaskNotConfigured)
+
+	_, err = d.svc.SaveTaskSettings(context.Background(), d.actorID, d.realmID, &models.LicenseTaskSettingsDTO{
+		Enabled: true, DaysBefore: 30, CategoryID: &categoryID, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+
+	err = d.svc.ManualRun(context.Background(), &models.ManualLicenseRenewalDTO{
+		LicenseID: license.ID, RealmID: d.realmID, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+	require.Len(t, d.tickets.created, 1)
+	assert.Equal(t, d.actorID, d.tickets.created[0].CreatorID, "ручной запуск — автор заявки нажавший")
+
+	// Открытая задача есть — вторая запрещена.
+	err = d.svc.ManualRun(context.Background(), &models.ManualLicenseRenewalDTO{
+		LicenseID: license.ID, RealmID: d.realmID, Actor: d.actor(),
+	})
+	assert.ErrorIs(t, err, models.ErrLicenseRenewalOpen)
+
+	// Закрыли без продления — ручная кнопка снова доступна (вариант A).
+	d.repo.ticketStatuses[*d.tickets.created[0].ID] = "closed"
+	err = d.svc.ManualRun(context.Background(), &models.ManualLicenseRenewalDTO{
+		LicenseID: license.ID, RealmID: d.realmID, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+	assert.Len(t, d.tickets.created, 2)
+}
+
+func TestLicenseService_ManualRunPerpetualRejected(t *testing.T) {
+	d := newTestService()
+	categoryID := d.addCategory()
+	license := d.createLicense(t, 5, nil)
+	_, err := d.svc.SaveTaskSettings(context.Background(), d.actorID, d.realmID, &models.LicenseTaskSettingsDTO{
+		Enabled: true, DaysBefore: 30, CategoryID: &categoryID, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+	err = d.svc.ManualRun(context.Background(), &models.ManualLicenseRenewalDTO{
+		LicenseID: license.ID, RealmID: d.realmID, Actor: d.actor(),
+	})
+	assert.ErrorIs(t, err, models.ErrInvalidInput)
+}

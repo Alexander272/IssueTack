@@ -58,6 +58,7 @@ type Ticket struct {
 	DuplicateNotifiers []UserShort     `json:"-"`
 	Access             *AccessFlags    `json:"access,omitempty"`
 	Equipment          *EquipmentShort `json:"equipment,omitempty"`
+	License            *LicenseShort   `json:"license,omitempty"`
 }
 
 // Ref — человекочитаемая ссылка на заявку: «№N», а если номера ещё нет — id.

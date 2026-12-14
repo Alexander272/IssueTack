@@ -1,0 +1,39 @@
+package licenses
+
+import (
+	"github.com/Alexander272/IssueTrack/backend/internal/access"
+	licenseSvc "github.com/Alexander272/IssueTrack/backend/internal/services/licenses"
+	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
+	"github.com/gin-gonic/gin"
+)
+
+// Deps — зависимости хендлеров лицензий.
+type Deps struct {
+	Service    licenseSvc.Licenses
+	Middleware *middleware.Middleware
+}
+
+// Register собирает дерево маршрутов лицензий тремя явными группами прав
+// (как оборудование): read — список/карточка/статистика/выдачи/задачи,
+// write — CRUD, выдачи, ручной запуск задачи, delete — удаление.
+func Register(api *gin.RouterGroup, deps Deps) {
+	h := NewHandler(deps.Service)
+
+	read := api.Group("/licenses", deps.Middleware.CheckPermissions(access.Reg.R(access.ResourceLicense).Read()))
+	write := read.Group("", deps.Middleware.CheckPermissions(access.Reg.R(access.ResourceLicense).Write()))
+	del := write.Group("", deps.Middleware.CheckPermissions(access.Reg.R(access.ResourceLicense).Delete()))
+
+	read.GET("", h.getAll)
+	read.GET("/stats", h.getStats)
+	read.GET("/:id", h.getByID)
+	read.GET("/:id/assignments", h.getAssignments)
+	read.GET("/:id/renewal-tasks", h.getRenewalTasks)
+
+	write.POST("", h.create)
+	write.PUT("/:id", h.update)
+	write.POST("/:id/assign", h.assign)
+	write.POST("/:id/assignments/:assignmentId/return", h.returnAssignment)
+	write.POST("/:id/renewal/run", h.manualRun)
+
+	del.DELETE("/:id", h.delete)
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/authz"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/licenses"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mattermost"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
@@ -21,6 +22,7 @@ type Handler struct {
 	service       authz.Realms
 	mattermost    mattermost.Mattermost
 	notifications notifications.Notifications
+	licenses      licenses.Licenses
 	// maxSize — предел размера одного вложения произвольного сообщения от бота.
 	// Тело запроса ограничивается до разбора multipart (см. mattermost_broadcast.go).
 	maxSize int64
@@ -31,6 +33,7 @@ type Deps struct {
 	Service       authz.Realms
 	Mattermost    mattermost.Mattermost
 	Notifications notifications.Notifications
+	Licenses      licenses.Licenses
 	MaxSize       int64
 	Middleware    *middleware.Middleware
 }
@@ -40,6 +43,7 @@ func NewHandler(deps Deps) *Handler {
 		service:       deps.Service,
 		mattermost:    deps.Mattermost,
 		notifications: deps.Notifications,
+		licenses:      deps.Licenses,
 		maxSize:       deps.MaxSize,
 	}
 }
@@ -83,6 +87,10 @@ func Register(api *gin.RouterGroup, deps Deps) {
 		// промежуточного состояния «активные сохранились, просроченные нет».
 		broadcast.GET("/:id/notifications/reminder-settings", handlers.getReminderSettings)
 		broadcast.PUT("/:id/notifications/reminder-settings", handlers.saveReminderSettings)
+		// Настройки авто-задачи на продление лицензии — тем же паттерном:
+		// право (начальник области) проверяет сервис лицензий.
+		broadcast.GET("/:id/notifications/license-task-settings", handlers.getLicenseTaskSettings)
+		broadcast.PUT("/:id/notifications/license-task-settings", handlers.saveLicenseTaskSettings)
 	}
 }
 

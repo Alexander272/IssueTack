@@ -16,6 +16,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/equipment"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/favorites"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/groups"
+	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/licenses"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/mattermost"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/notifications"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/permissions"
@@ -88,6 +89,10 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 		OperationTasks: h.services.EquipmentOperationTasks,
 		Attachments:    h.services.Attachments,
 	})
+	licenses.Register(secure, licenses.Deps{
+		Service:    h.services.Licenses,
+		Middleware: h.middleware,
+	})
 
 	permissions.Register(secure, h.services.Permissions, h.middleware)
 	roles.Register(secure, h.services.Roles, h.middleware)
@@ -95,6 +100,7 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 		Service:       h.services.Realms,
 		Mattermost:    h.services.Mattermost,
 		Notifications: h.services.Notifications,
+		Licenses:      h.services.Licenses,
 		MaxSize:       h.conf.FileServer.MaxSize,
 		Middleware:    h.middleware,
 	})

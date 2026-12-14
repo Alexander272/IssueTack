@@ -92,6 +92,7 @@ export const apiSlice = createApi({
 		'EquipmentPeriodicTasks',
 		'EquipmentPeriodicTaskInstances',
 		'EquipmentOperationTasks',
+		'Licenses',
 	],
 	endpoints: () => ({}),
 })

@@ -115,6 +115,7 @@ export interface ITask {
 	/** Запрос исполнителя на перенос срока (только когда есть pending-решение менеджера). */
 	dueDateRequest?: IDueDateRequest | null
 	equipment?: IEquipmentShort | null
+	license?: { id: string; name: string } | null
 	/** Основная заявка, для которой эта помечена дублем (дубли всегда закрыты). */
 	duplicateOf?: string | null
 	/** Номер основной заявки — для бейджа «дубль #N» без лишнего запроса. */
@@ -162,6 +163,7 @@ export interface ITaskFilter {
 	offset?: number
 	mode?: string
 	equipmentId?: string
+	licenseId?: string
 	/** true — только дубли, false — только не-дубли. */
 	duplicates?: boolean
 }
@@ -218,6 +220,7 @@ export interface ITaskDTO {
 	/** Отключает уведомления заказчику и скрывает заявку из его списка заявок. */
 	ownerMuted?: boolean
 	equipmentId?: string | null
+	licenseId?: string | null
 }
 
 export interface ISubtask {

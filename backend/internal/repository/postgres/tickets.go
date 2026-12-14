@@ -148,6 +148,8 @@ type nullableTicketAssoc struct {
 	GroupName                                                                     *string
 	EquipmentID                                                                   *uuid.UUID
 	EquipmentName                                                                 *string
+	LicenseID                                                                     *uuid.UUID
+	LicenseName                                                                     *string
 	ModifierID                                                                    *uuid.UUID
 	ModifierName                                                                  *string
 }
@@ -180,6 +182,13 @@ func (a *nullableTicketAssoc) assign(ticket *models.Ticket) {
 	if a.EquipmentID != nil {
 		ticket.Equipment = &models.EquipmentShort{ID: *a.EquipmentID, Name: *a.EquipmentName}
 	}
+	if a.LicenseID != nil {
+		name := ""
+		if a.LicenseName != nil {
+			name = *a.LicenseName
+		}
+		ticket.License = &models.LicenseShort{ID: *a.LicenseID, Name: name}
+	}
 	if a.ModifierID != nil {
 		name := ""
 		if a.ModifierName != nil {
@@ -204,6 +213,7 @@ func ticketSelectBase() string {
 			cm.id AS modifier_id, cm.name AS modifier_name,
 			s.id, s.name,
 			e.id AS equipment_id, e.name AS equipment_name,
+			lic.id AS license_id, lic.name AS license_name,
 			COUNT(*) OVER() AS total_count
 		FROM %s t
 		JOIN %s u_creator ON t.creator_id = u_creator.id
@@ -216,10 +226,11 @@ func ticketSelectBase() string {
 		LEFT JOIN %s cm ON t.category_modifier_id = cm.id
 		JOIN %s s ON t.site_id = s.id
 		LEFT JOIN %s e ON t.equipment_id = e.id
+		LEFT JOIN %s lic ON t.license_id = lic.id
 		LEFT JOIN %s pt ON t.duplicate_of = pt.id`,
 		Tables.Tickets, Tables.Users, Tables.Users, Tables.Users, Tables.Users,
 		Tables.Groups, Tables.Categories, Tables.CategoryGroups, Tables.CategoryModifiers, Tables.Sites,
-		Tables.Equipment, Tables.Tickets,
+		Tables.Equipment, Tables.Licenses, Tables.Tickets,
 	)
 }
 
@@ -247,6 +258,7 @@ func scanTicketRow(row rowScanner) (*models.Ticket, int, error) {
 		&assoc.ModifierID, &assoc.ModifierName,
 		&ticket.Site.ID, &ticket.Site.Name,
 		&assoc.EquipmentID, &assoc.EquipmentName,
+		&assoc.LicenseID, &assoc.LicenseName,
 		&total,
 	); err != nil {
 		return nil, 0, err

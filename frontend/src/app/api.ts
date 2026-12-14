@@ -17,6 +17,7 @@ export const API = {
 		priorityReminders: (id: string) => `/realms/${id}/notifications/priority-reminders`,
 		overdueReminders: (id: string) => `/realms/${id}/notifications/overdue-reminders`,
 		reminderSettings: (id: string) => `/realms/${id}/notifications/reminder-settings`,
+		licenseTaskSettings: (id: string) => `/realms/${id}/notifications/license-task-settings`,
 	},
 
 	users: {
@@ -160,6 +161,17 @@ export const API = {
 			base: '/equipment/operation-tasks' as const,
 			byId: (id: string) => `/equipment/operation-tasks/${id}` as const,
 		},
+	},
+	licenses: {
+		base: '/licenses' as const,
+		byId: (id: string) => `/licenses/${id}` as const,
+		stats: '/licenses/stats' as const,
+		assignments: (id: string) => `/licenses/${id}/assignments` as const,
+		assign: (id: string) => `/licenses/${id}/assign` as const,
+		returnAssignment: (id: string, assignmentId: string) =>
+			`/licenses/${id}/assignments/${assignmentId}/return` as const,
+		renewalTasks: (id: string) => `/licenses/${id}/renewal-tasks` as const,
+		renewalRun: (id: string) => `/licenses/${id}/renewal/run` as const,
 	},
 	notifications: {
 		settings: '/notifications/settings',

@@ -17,6 +17,10 @@ import type {
 	IOverdueReminderSettingsDTO,
 	IReminderSettingsDTO,
 } from './types/priorityReminders'
+import type {
+	ILicenseTaskSettings,
+	ILicenseTaskSettingsDTO,
+} from '@/features/licenses/types/license'
 import { apiSlice } from '@/app/apiSlice'
 import { API } from '@/app/api'
 
@@ -231,6 +235,34 @@ const realmsApiSlice = apiSlice.injectEndpoints({
 			},
 			invalidatesTags: [{ type: 'Realms', id: 'ALL' }],
 		}),
+
+		getLicenseTaskSettings: builder.query<{ data: ILicenseTaskSettings }, string>({
+			query: realmId => ({
+				url: API.realms.licenseTaskSettings(realmId),
+				method: 'GET',
+			}),
+			providesTags: [{ type: 'Realms', id: 'ALL' }],
+		}),
+
+		saveLicenseTaskSettings: builder.mutation<
+			{ data: ILicenseTaskSettings },
+			{ realmId: string; dto: ILicenseTaskSettingsDTO }
+		>({
+			query: ({ realmId, dto }) => ({
+				url: API.realms.licenseTaskSettings(realmId),
+				method: 'PUT',
+				body: dto,
+			}),
+			onQueryStarted: async (_arg, api) => {
+				try {
+					await api.queryFulfilled
+				} catch (error) {
+					const fetchError = (error as IBaseFetchError).error
+					toast.error(fetchError.data?.message, { autoClose: false })
+				}
+			},
+			invalidatesTags: [{ type: 'Realms', id: 'ALL' }],
+		}),
 	}),
 })
 
@@ -254,4 +286,6 @@ export const {
 	useSaveOverdueReminderSettingsMutation,
 	useGetReminderSettingsQuery,
 	useSaveReminderSettingsMutation,
+	useGetLicenseTaskSettingsQuery,
+	useSaveLicenseTaskSettingsMutation,
 } = realmsApiSlice

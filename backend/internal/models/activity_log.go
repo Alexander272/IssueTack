@@ -12,6 +12,7 @@ import (
 const (
 	EntityTypeTicket  = "ticket"
 	EntityTypeSubtask = "subtask"
+	EntityTypeLicense = "license"
 )
 
 type ActivityLog struct {

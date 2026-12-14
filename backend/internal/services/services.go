@@ -13,6 +13,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/catalog"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/licenses"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/mattermost"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/scheduler"
@@ -60,6 +61,7 @@ type Services struct {
 	equipment.EquipmentImport
 	equipment.EquipmentPeriodicTasks
 	equipment.EquipmentOperationTasks
+	licenses.Licenses
 	// Интеграции
 	Calendar calendar.WorkCalendar
 	scheduler.Scheduler
@@ -267,6 +269,20 @@ func NewServices(deps *Deps) *Services {
 		Locations: deps.Repo.SiteLocations,
 	})
 
+	// Лицензии: после TicketService (авто-задачи на продление) и оборудования
+	// (привязка выдачи к единице). Журнал — общий ActivityLogService.
+	licensesSvc := licenses.NewLicenseService(&licenses.LicenseDeps{
+		Repo:       deps.Repo.Licenses,
+		TxManager:  transaction,
+		Tickets:    ticketsSvc,
+		Categories: categories,
+		Users:      usersSvc,
+		Equipment:  equipmentSvc,
+		Access:     access,
+		Policies:   policies,
+		Logs:       logs,
+	})
+
 	// Цикл tickets → attachments разорван: уведомление о вложении рассылает сам
 	// TicketService (UploadAttachment), поэтому attachments не зависят от тикетов
 	// и позднее связывание не требуется.
@@ -311,6 +327,7 @@ func NewServices(deps *Deps) *Services {
 		MMSender:                 mmMost,
 		EquipmentPeriodicTasks:   equipmentPeriodicTasks,
 		EquipmentOperationTasks:  equipmentOperationTasks,
+		Licenses:                 licensesSvc,
 		Calendar:                 calendarSvc,
 		CalendarConf:             deps.Conf.Calendar,
 		MattermostSync:           mattermostSvc,
@@ -353,6 +370,7 @@ func NewServices(deps *Deps) *Services {
 		EquipmentImport:         equipmentImport,
 		EquipmentPeriodicTasks:  equipmentPeriodicTasks,
 		EquipmentOperationTasks: equipmentOperationTasks,
+		Licenses:                licensesSvc,
 
 		// Интеграции
 		Calendar:   calendarSvc,

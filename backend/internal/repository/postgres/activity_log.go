@@ -132,6 +132,11 @@ func (r *activityRepository) GetRealmByEntity(ctx context.Context, tx Tx, entity
 			FROM %s t
 			LEFT JOIN %s r ON r.id = t.realm_id
 			WHERE t.id = $1`, Tables.Tickets, Tables.Realms)
+	case models.EntityTypeLicense:
+		query = fmt.Sprintf(`SELECT l.realm_id, COALESCE(r.name, '')
+			FROM %s l
+			LEFT JOIN %s r ON r.id = l.realm_id
+			WHERE l.id = $1`, Tables.Licenses, Tables.Realms)
 	case models.EntityTypeSubtask:
 		query = fmt.Sprintf(`SELECT t.realm_id, COALESCE(r.name, '')
 			FROM %s s

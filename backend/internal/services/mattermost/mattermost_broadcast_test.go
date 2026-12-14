@@ -57,7 +57,7 @@ func broadcastServer(t *testing.T, capture *broadcastCapture) *httptest.Server {
 		switch {
 		case r.URL.Path == "/api/v4/users/me":
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(fmt.Sprintf(`{"id":%q,"username":"issuetrack-bot"}`, capture.botID)))
+			_, _ = fmt.Fprintf(w, `{"id":%q,"username":"issuetrack-bot"}`, capture.botID)
 
 		case r.URL.Path == "/api/v4/users/ids":
 			// Пакетная проверка получателей: удалённых id в ответе нет.
@@ -91,7 +91,7 @@ func broadcastServer(t *testing.T, capture *broadcastCapture) *httptest.Server {
 				return
 			}
 			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(fmt.Sprintf(`{"id":"dm-%s"}`, target)))
+			_, _ = fmt.Fprintf(w, `{"id":"dm-%s"}`, target)
 
 		case r.URL.Path == "/api/v4/files":
 			if capture.failFiles {
@@ -107,8 +107,8 @@ func broadcastServer(t *testing.T, capture *broadcastCapture) *httptest.Server {
 			}
 			capture.uploads = append(capture.uploads, upload)
 			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(fmt.Sprintf(`{"file_infos":[{"id":"f%d","name":%q}]}`,
-				len(capture.uploads), upload.filename)))
+			_, _ = fmt.Fprintf(w, `{"file_infos":[{"id":"f%d","name":%q}]}`,
+				len(capture.uploads), upload.filename)
 
 		case r.URL.Path == "/api/v4/posts":
 			if capture.failPosts {
@@ -124,7 +124,7 @@ func broadcastServer(t *testing.T, capture *broadcastCapture) *httptest.Server {
 				fileIDs:   sent.FileIds,
 			})
 			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(fmt.Sprintf(`{"id":"p%d","channel_id":%q}`, len(capture.posts), sent.ChannelId)))
+			_, _ = fmt.Fprintf(w, `{"id":"p%d","channel_id":%q}`, len(capture.posts), sent.ChannelId)
 
 		default:
 			require.Failf(t, "unexpected mattermost call", "%s %s", r.Method, r.URL.Path)

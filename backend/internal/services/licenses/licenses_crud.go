@@ -1,0 +1,151 @@
+package licenses
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/google/uuid"
+)
+
+func (s *LicenseService) Get(ctx context.Context, actorID uuid.UUID, filter *models.LicenseFilter) ([]*models.License, int, error) {
+	data, total, err := s.repo.Get(ctx, filter)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get licenses. error: %w", err)
+	}
+	if !s.canSeeKey(ctx, actorID, filter.RealmID) {
+		maskLicenses(data)
+	}
+	return data, total, nil
+}
+
+func (s *LicenseService) GetByID(ctx context.Context, actorID uuid.UUID, req *models.GetLicenseByIdDTO) (*models.License, error) {
+	data, err := s.repo.GetByID(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license by id. error: %w", err)
+	}
+	if !s.canSeeKey(ctx, actorID, req.RealmID) {
+		maskLicenseKey(data)
+	}
+	return data, nil
+}
+
+func (s *LicenseService) GetStats(ctx context.Context, realmID uuid.UUID) (*models.LicenseStats, error) {
+	data, err := s.repo.GetStats(ctx, realmID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license stats. error: %w", err)
+	}
+	return data, nil
+}
+
+// normalizeDates валидирует и нормализует даты/цену DTO in-place.
+func normalizeDates(dto *models.LicenseDTO) error {
+	var err error
+	if dto.PurchaseDate, err = parseLicenseDate(dto.PurchaseDate); err != nil {
+		return err
+	}
+	if dto.ExpiresAt, err = parseLicenseDate(dto.ExpiresAt); err != nil {
+		return err
+	}
+	if dto.PurchaseDate != nil && dto.ExpiresAt != nil && *dto.ExpiresAt < *dto.PurchaseDate {
+		return models.ErrInvalidInput
+	}
+	if dto.PurchasePrice, err = normalizePrice(dto.PurchasePrice); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *LicenseService) Create(ctx context.Context, dto *models.LicenseDTO) (*models.License, error) {
+	dto.Name = strings.TrimSpace(dto.Name)
+	if dto.Name == "" {
+		return nil, models.ErrInvalidInput
+	}
+	if dto.TotalSeats < 0 {
+		return nil, models.ErrInvalidInput
+	}
+	if err := normalizeDates(dto); err != nil {
+		return nil, err
+	}
+	if dto.CreatedBy == nil {
+		id := actorID(dto.Actor)
+		dto.CreatedBy = &id
+	}
+
+	var created *models.License
+	err := s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+		var txErr error
+		created, txErr = s.repo.Create(ctx, tx, dto)
+		if txErr != nil {
+			return txErr
+		}
+		return s.logActivity(ctx, tx, dto.Actor, created, "created", nil, licenseSnapshot(created))
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create license. error: %w", err)
+	}
+	return created, nil
+}
+
+func (s *LicenseService) Update(ctx context.Context, dto *models.LicenseDTO) (*models.License, error) {
+	if dto.ID == nil {
+		return nil, models.ErrInvalidInput
+	}
+	dto.Name = strings.TrimSpace(dto.Name)
+	if dto.Name == "" {
+		return nil, models.ErrInvalidInput
+	}
+	if dto.TotalSeats < 0 {
+		return nil, models.ErrInvalidInput
+	}
+	if err := normalizeDates(dto); err != nil {
+		return nil, err
+	}
+
+	previous, err := s.repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: *dto.ID, RealmID: dto.RealmID})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license. error: %w", err)
+	}
+	// Пустой/видимый-маской ключ из формы = «не менять»: ключ мог быть
+	// скрыт от редактора (нет license:write на чтении... но правка идёт под
+	// write; тем не менее форма при masked-ответе присылает пусто).
+	if dto.LicenseKey == "" || dto.LicenseKey == maskedKeyPlaceholder {
+		dto.LicenseKey = previous.LicenseKey
+	}
+	if dto.RenewalTaskEnabled == nil {
+		dto.RenewalTaskEnabled = &previous.RenewalTaskEnabled
+	}
+	// Урезать места ниже уже выданных нельзя — иначе учёт расходится с фактом.
+	if dto.TotalSeats > 0 && previous.UsedSeats > dto.TotalSeats {
+		return nil, models.ErrLicenseSeatsExceeded
+	}
+
+	var updated *models.License
+	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+		var txErr error
+		updated, txErr = s.repo.Update(ctx, tx, dto)
+		if txErr != nil {
+			return txErr
+		}
+		return s.logActivity(ctx, tx, dto.Actor, updated, "updated", licenseSnapshot(previous), licenseSnapshot(updated))
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to update license. error: %w", err)
+	}
+	return updated, nil
+}
+
+func (s *LicenseService) Delete(ctx context.Context, dto *models.DelLicenseDTO) error {
+	previous, err := s.repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: dto.ID, RealmID: dto.RealmID})
+	if err != nil {
+		return fmt.Errorf("failed to get license. error: %w", err)
+	}
+	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+		if err := s.logActivity(ctx, tx, dto.Actor, previous, "deleted", licenseSnapshot(previous), nil); err != nil {
+			return err
+		}
+		return s.repo.Delete(ctx, dto)
+	})
+}

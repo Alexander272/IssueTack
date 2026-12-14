@@ -27,6 +27,7 @@ export const Layout = () => {
 	const isMember = memberGroupIds.length > 0
 	const isAdminAccess = useCheckPermissions({ anyOf: AdminPermissions })
 	const canViewEquipment = useCheckPermissions({ anyOf: [PermRules.Equipment.Read] })
+	const canViewLicenses = useCheckPermissions({ anyOf: [PermRules.Licenses.Read] })
 	const canSettingsEquipment = useCheckPermissions({
 		allOf: [PermRules.Equipment.Read, PermRules.Equipment.Write],
 	})
@@ -41,6 +42,7 @@ export const Layout = () => {
 					if (hasNoGroups && grouplessHiddenRoutes.has(item.path as '/tasks')) return false
 					if (item.path === AppRoutes.NotificationSettings && !isManager && !isMember) return false
 					if (item.path === AppRoutes.Equipment && !canViewEquipment) return false
+					if (item.path === AppRoutes.Licenses && !canViewLicenses) return false
 					if (item.path === AppRoutes.EquipmentSettings && !canSettingsEquipment) return false
 					if (location.pathname.startsWith(AppRoutes.Accesses) && !isAdminAccess) return false
 					return true

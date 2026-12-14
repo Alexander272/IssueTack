@@ -1,4 +1,4 @@
-import { type FC, useEffect } from 'react'
+import { type FC, useEffect, useState } from 'react'
 import { Box, Typography } from '@mui/material'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'react-toastify'
@@ -20,6 +20,7 @@ import {
 	type ReminderFormValue,
 	type ReminderUnit,
 } from './PriorityReminderCard'
+import { LicenseExpirySettings } from './LicenseExpirySettings'
 
 // Вкладка «Напоминания»: периодические напоминания по приоритету для текущего
 // реалма — активные (high/urgent: интервал, окно, заголовок) и о просрочке
@@ -149,9 +150,12 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 		}
 	}, [data, reset])
 
+	// Грязное состояние секции лицензий объединяется с основной формой:
+	// страница уведомлений по этому флагу предупреждает о несохранённых правках.
+	const [licenseDirty, setLicenseDirty] = useState(false)
 	useEffect(() => {
-		onDirtyChange?.(formState.isDirty)
-	}, [formState.isDirty, onDirtyChange])
+		onDirtyChange?.(formState.isDirty || licenseDirty)
+	}, [formState.isDirty, licenseDirty, onDirtyChange])
 
 	const handleSave = handleSubmit(async values => {
 		const dto = {
@@ -244,6 +248,15 @@ export const PriorityRemindersTab: FC<PriorityRemindersTabProps> = ({ realmId, o
 						<OverduePriorityCard key={reminder.priority} index={index} value={reminder} />
 					))}
 				</Box>
+
+				<Typography variant='h6' sx={{ fontWeight: 600, mt: 4 }}>
+					Лицензии
+				</Typography>
+				<Typography variant='body2' sx={{ color: '#646a73', mb: 2 }}>
+					Автоматическая задача на продление лицензии вместо напоминания сообщением: её видно в
+					очереди заявок, у неё есть исполнитель и срок.
+				</Typography>
+				<LicenseExpirySettings realmId={realmId} onDirtyChange={setLicenseDirty} />
 			</Box>
 		</FormProvider>
 	)

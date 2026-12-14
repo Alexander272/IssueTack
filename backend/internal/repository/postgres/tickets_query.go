@@ -27,6 +27,7 @@ func (r *TicketRepo) Get(ctx context.Context, req *models.TicketFilter) ([]*mode
 	w.closedAt(req.ClosedAtFrom, req.ClosedAtTo)
 	w.priorities(req.Priorities)
 	eq(w, "t.equipment_id", req.EquipmentID)
+	eq(w, "t.license_id", req.LicenseID)
 	// Избранные пользователя не режутся по статусам вкладки: звезда ставится на любой
 	// статус (включая закрытые), пин — только на активные (проверка в сервисе
 	// избранного). Archived при этом остаётся — он включает пагинацию архива.
@@ -106,7 +107,8 @@ func (r *TicketRepo) GetByID(ctx context.Context, req *models.GetTicketByIdDTO) 
 			cm.id AS modifier_id, cm.name AS modifier_name,
 			-- Данные площадки
 			s.id, s.name,
-			e.id AS equipment_id, e.name AS equipment_name
+			e.id AS equipment_id, e.name AS equipment_name,
+			lic.id AS license_id, lic.name AS license_name
 		FROM %s t
 		LEFT JOIN %s u_owner ON t.owner_id = u_owner.id
 		JOIN %s u_creator ON t.creator_id = u_creator.id
@@ -118,11 +120,12 @@ func (r *TicketRepo) GetByID(ctx context.Context, req *models.GetTicketByIdDTO) 
 		LEFT JOIN %s cm ON t.category_modifier_id = cm.id
 		JOIN %s s ON t.site_id = s.id
 		LEFT JOIN %s e ON t.equipment_id = e.id
+		LEFT JOIN %s lic ON t.license_id = lic.id
 		LEFT JOIN %s pt ON t.duplicate_of = pt.id
 		WHERE t.id = $1;`,
 		Tables.Tickets, Tables.Users, Tables.Users, Tables.Users, Tables.Users,
 		Tables.Groups, Tables.Categories, Tables.CategoryGroups, Tables.CategoryModifiers, Tables.Sites,
-		Tables.Equipment, Tables.Tickets,
+		Tables.Equipment, Tables.Licenses, Tables.Tickets,
 	)
 
 	ticket := &models.Ticket{
@@ -146,6 +149,7 @@ func (r *TicketRepo) GetByID(ctx context.Context, req *models.GetTicketByIdDTO) 
 		&assoc.ModifierID, &assoc.ModifierName,
 		&ticket.Site.ID, &ticket.Site.Name,
 		&assoc.EquipmentID, &assoc.EquipmentName,
+		&assoc.LicenseID, &assoc.LicenseName,
 	); err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}

@@ -1,0 +1,117 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// Интеграционный тест лицензий на реальной PostgreSQL (гейт TEST_DATABASE_URL):
+// CRUD с ценой/датами, лимит мест под FOR UPDATE, окно авто-задачи и дедуп цикла.
+func TestLicenseRepo_IT(t *testing.T) {
+	pool := itPool(t)
+	ctx := context.Background()
+	repo := NewLicenseRepo(pool, NewTransactionRepo(pool))
+	fixture := newItFixture()
+	t.Cleanup(func() { fixture.cleanup(t, pool) })
+
+	realmID := fixture.realm(ctx, pool)
+	groupID := fixture.group(ctx, pool, realmID, "Группа лицензий")
+	categoryID := fixture.category(ctx, pool, realmID, "Лицензии ПО", &groupID)
+
+	expires := time.Now().UTC().AddDate(0, 0, 10).Format("2006-01-02")
+	price := "12345.67"
+	created, err := repo.Create(ctx, nil, &models.LicenseDTO{
+		RealmID: realmID, Name: "Office", Vendor: "MS", LicenseKey: "KEY-1",
+		TotalSeats: 2, ExpiresAt: &expires, PurchasePrice: &price,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "KEY-1", created.LicenseKey)
+	require.NotNil(t, created.PurchasePrice)
+	assert.Equal(t, "12345.67", *created.PurchasePrice)
+
+	// Две выдачи по месту — ок, третья превышает лимит. Actor не нужен:
+	// assigned_by NULL допустим (FK на users), а случайный id в users нет.
+	actor := (*models.Actor)(nil)
+	for i := 0; i < 2; i++ {
+		_, err := repo.Assign(ctx, nil, &models.AssignLicenseDTO{
+			LicenseID: created.ID, RealmID: realmID, Seats: 1, Actor: actor,
+			Holders: []models.LicenseHolderInput{{HolderName: fmt.Sprintf("User %d", i)}},
+			HolderName: fmt.Sprintf("User %d", i),
+		})
+		require.NoError(t, err)
+	}
+	_, err = repo.Assign(ctx, nil, &models.AssignLicenseDTO{
+		LicenseID: created.ID, RealmID: realmID, Seats: 1, Actor: actor, HolderName: "Extra",
+	})
+	assert.ErrorIs(t, err, models.ErrLicenseSeatsExceeded)
+
+	got, err := repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: created.ID, RealmID: realmID})
+	require.NoError(t, err)
+	assert.Equal(t, 2, got.UsedSeats)
+
+	assignments, err := repo.GetAssignments(ctx, realmID, created.ID)
+	require.NoError(t, err)
+	require.Len(t, assignments, 2)
+	require.NoError(t, repo.ReturnAssignment(ctx, nil, &models.ReturnLicenseDTO{
+		AssignmentID: assignments[0].ID, RealmID: realmID,
+	}))
+	err = repo.ReturnAssignment(ctx, nil, &models.ReturnLicenseDTO{
+		AssignmentID: assignments[0].ID, RealmID: realmID,
+	})
+	assert.ErrorIs(t, err, models.ErrLicenseAssignmentClosed)
+
+	// Настройки и окно авто-задачи: лицензия попадает в expiring-кандидаты.
+	settings := &models.LicenseTaskSettings{
+		RealmID: realmID, Enabled: true, DaysBefore: 30, CategoryID: &categoryID,
+	}
+	require.NoError(t, repo.UpsertTaskSettings(ctx, nil, settings))
+	stored, err := repo.GetTaskSettings(ctx, realmID)
+	require.NoError(t, err)
+	require.NotNil(t, stored)
+	assert.True(t, stored.Configured)
+
+	expiring, err := repo.GetExpiringLicenses(ctx)
+	require.NoError(t, err)
+	found := false
+	for _, item := range expiring {
+		if item.LicenseID == created.ID {
+			found = true
+			assert.Equal(t, categoryID, *item.Settings.CategoryID)
+		}
+	}
+	assert.True(t, found, "лицензия в окне days_before должна быть кандидатом")
+
+	// Авто-цикл: первая строка вставляется, вторая — нет (уникальный индекс).
+	task := &models.LicenseRenewalTask{
+		ID: uuid.New(), RealmID: realmID, LicenseID: created.ID, ExpiresAt: expires,
+		Source: models.LicenseRenewalAuto,
+	}
+	inserted, err := repo.CreateRenewalTask(ctx, nil, task)
+	require.NoError(t, err)
+	assert.True(t, inserted)
+	dup := *task
+	dup.ID = uuid.New()
+	inserted, err = repo.CreateRenewalTask(ctx, nil, &dup)
+	require.NoError(t, err)
+	assert.False(t, inserted, "вторая авто-задача того же цикла запрещена индексом")
+
+	// После строки цикла лицензия уходит из кандидатов.
+	expiring, err = repo.GetExpiringLicenses(ctx)
+	require.NoError(t, err)
+	for _, item := range expiring {
+		assert.NotEqual(t, created.ID, item.LicenseID)
+	}
+
+	// Статистика реалма.
+	stats, err := repo.GetStats(ctx, realmID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, stats.Total)
+	assert.Equal(t, 1, stats.ExpiringSoon)
+}

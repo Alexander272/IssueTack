@@ -57,6 +57,10 @@ var Tables = struct {
 	EquipmentTypePeriodicTasks     string
 	EquipmentPeriodicTaskInstances string
 	EquipmentOperationTasks        string
+	Licenses                       string
+	LicenseAssignments             string
+	LicenseTaskSettings            string
+	LicenseRenewalTasks            string
 	ReminderLastSent               string
 	PriorityReminderSettings       string
 	OverdueReminderSettings        string
@@ -110,6 +114,10 @@ var Tables = struct {
 	EquipmentTypePeriodicTasks:     "equipment_type_periodic_tasks",
 	EquipmentPeriodicTaskInstances: "equipment_periodic_task_instances",
 	EquipmentOperationTasks:        "equipment_operation_tasks",
+	Licenses:                       "licenses",
+	LicenseAssignments:             "license_assignments",
+	LicenseTaskSettings:            "license_task_settings",
+	LicenseRenewalTasks:            "license_renewal_tasks",
 	ReminderLastSent:               "reminder_last_sent",
 	PriorityReminderSettings:       "priority_reminder_settings",
 	OverdueReminderSettings:        "overdue_reminder_settings",

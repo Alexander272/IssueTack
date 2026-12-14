@@ -17,6 +17,7 @@ import {
 	BellIcon,
 	ChartColumnIcon,
 	PackageIcon,
+	FileKeyIcon,
 } from 'lucide-mui'
 
 export interface SidebarItem {
@@ -41,6 +42,7 @@ const homeItems: SidebarItem[] = [
 	{ path: AppRoutes.Favorites, label: 'Избранное', icon: <StarIcon sx={{ fontSize: 18 }} /> },
 	{ path: AppRoutes.Statistics, label: 'Статистика', icon: <ChartColumnIcon sx={{ fontSize: 18 }} /> },
 	{ path: AppRoutes.Equipment, label: 'Оборудование', icon: <PackageIcon sx={{ fontSize: 18 }} />, divider: true },
+	{ path: AppRoutes.Licenses, label: 'Лицензии', icon: <FileKeyIcon sx={{ fontSize: 18 }} /> },
 	{
 		path: AppRoutes.Groups,
 		label: 'Группы',
@@ -75,7 +77,7 @@ const accessesItems: SidebarItem[] = [
 		icon: <UserIcon sx={{ fontSize: 22 }} />,
 	},
 	{ path: AppRoutes.RoleAccess, label: 'Роли', icon: <ShieldCheckIcon sx={{ fontSize: 22 }} /> },
-	{ path: AppRoutes.Permissions, label: 'Права доступа', icon: <KeyRoundIcon fontSize='small' /> }
+	{ path: AppRoutes.Permissions, label: 'Права доступа', icon: <KeyRoundIcon fontSize='small' /> },
 ]
 
 export const sidebarRules: SidebarRule[] = [
@@ -87,13 +89,17 @@ export const sidebarRules: SidebarRule[] = [
 				AppRoutes.Sites,
 				AppRoutes.Equipment,
 				AppRoutes.EquipmentSettings,
+				AppRoutes.Licenses,
 				AppRoutes.Groups,
 				AppRoutes.Categories,
 				AppRoutes.Statistics,
 				AppRoutes.NotificationSettings,
 				AppRoutes.Favorites,
 				'/history',
-			].includes(path) || path.startsWith(`${AppRoutes.Tasks}/`),
+			].includes(path) ||
+			path.startsWith(`${AppRoutes.Tasks}/`) ||
+			path.startsWith(`${AppRoutes.Licenses}/`) ||
+			path.startsWith(`${AppRoutes.Equipment}/`),
 		config: { items: homeItems },
 	},
 	{

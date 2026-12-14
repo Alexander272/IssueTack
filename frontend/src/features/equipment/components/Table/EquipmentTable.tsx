@@ -21,8 +21,14 @@ export const EQUIPMENT_TABLE_COLUMNS = 6
 
 type Props = {
 	isLoading: boolean
+	// shown — сколько позиций на текущей странице («Показано N из M», как в
+	// архиве заявок). Без него — прежняя строка «Всего: M».
+	shown?: number
 	total: number
 	empty: boolean
+	// Пагинация — в той же строке, что и счётчик (как в архиве заявок):
+	// потребитель передаёт готовый <Pagination/>, таблица ставит его по центру.
+	pagination?: ReactNode
 	children: ReactNode
 }
 
@@ -41,13 +47,38 @@ const EmptyState = () => (
 // Каркас списка оборудования: шапка, состояния загрузки/пустоты и итог. Тело собирает
 // потребитель — дерево или плоский список. На узком экране таблица (minWidth 1040 и
 // горизонтальный скролл) заменяется колонкой карточек, как TaskCardList в заявках.
-export const EquipmentTable: FC<Props> = ({ isLoading, total, empty, children }) => {
+export const EquipmentTable: FC<Props> = ({ isLoading, shown, total, empty, pagination, children }) => {
 	const { mobile } = useEquipmentTree()
 
+	// Нижняя строка — как в архиве заявок (TaskListView): счётчик слева,
+	// пагинация по центру (её центрирует правый flex-спейсер), на узком
+	// экране всё в столбик по центру.
 	const totalLine = (
-		<Typography sx={{ mt: 1.5, px: 1, fontSize: '0.875rem', color: '#6b7280' }}>
-			Всего: {total} {pluralize(total, ['позиция', 'позиции', 'позиций'])}
-		</Typography>
+		<Box
+			sx={{
+				display: 'flex',
+				flexDirection: { xs: 'column', sm: 'row' },
+				alignItems: 'center',
+				px: 1,
+				py: 1.5,
+				gap: { xs: 1, sm: 0 },
+			}}
+		>
+			<Typography
+				sx={{
+					flex: 1,
+					fontSize: '0.875rem',
+					color: '#6b7280',
+					textAlign: { xs: 'center', sm: 'left' },
+				}}
+			>
+				{shown !== undefined
+					? `Показано ${shown} из ${total} ${pluralize(total, ['позиции', 'позиции', 'позиций'])}`
+					: `Всего: ${total} ${pluralize(total, ['позиция', 'позиции', 'позиций'])}`}
+			</Typography>
+			{pagination}
+			<Box sx={{ flex: 1, display: { xs: 'none', sm: 'block' } }} />
+		</Box>
 	)
 
 	if (mobile) {

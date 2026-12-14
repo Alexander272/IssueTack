@@ -27,8 +27,8 @@ func (r *TicketRepo) Create(ctx context.Context, tx Tx, dto *models.TicketDTO) e
 	dto.TicketNumber = ticketNumber
 
 	query := fmt.Sprintf(`INSERT INTO %s (id, title, description, status, priority, site_id, category_id,
-		category_modifier_id, creator_id, owner_id, group_id, assignee_id, manager_id, due_date, ticket_number, realm_id, owner_muted, equipment_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+		category_modifier_id, creator_id, owner_id, group_id, assignee_id, manager_id, due_date, ticket_number, realm_id, owner_muted, equipment_id, license_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
 		Tables.Tickets,
 	)
 
@@ -42,7 +42,7 @@ func (r *TicketRepo) Create(ctx context.Context, tx Tx, dto *models.TicketDTO) e
 
 	_, err := r.getExec(tx).Exec(
 		ctx, query, dto.ID, dto.Title, dto.Description, dto.Status, dto.Priority, siteID, categoryID,
-		dto.CategoryModifierID, dto.CreatorID, dto.OwnerID, dto.GroupID, dto.AssigneeID, dto.ManagerID, dto.DueDate, ticketNumber, dto.RealmID, dto.OwnerMuted, dto.EquipmentID,
+		dto.CategoryModifierID, dto.CreatorID, dto.OwnerID, dto.GroupID, dto.AssigneeID, dto.ManagerID, dto.DueDate, ticketNumber, dto.RealmID, dto.OwnerMuted, dto.EquipmentID, dto.LicenseID,
 	)
 	if err != nil {
 		return MapError(fmt.Errorf("failed to execute query: %w", err))
@@ -80,6 +80,7 @@ func (r *TicketRepo) Update(ctx context.Context, tx Tx, dto *models.TicketDTO) e
 	add("closedAt", "closed_at", dto.ClosedAt)
 	add("resolvedAt", "resolved_at", dto.ResolvedAt)
 	add("equipmentId", "equipment_id", dto.EquipmentID)
+	add("licenseId", "license_id", dto.LicenseID)
 
 	if len(sets) == 0 {
 		return nil

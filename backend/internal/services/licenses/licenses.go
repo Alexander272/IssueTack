@@ -1,0 +1,114 @@
+package licenses
+
+import (
+	"context"
+
+	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
+	"github.com/google/uuid"
+)
+
+// LicenseService — сервис учёта лицензий: сами лицензии, выдачи мест,
+// настройки авто-задачи на продление и её запуск.
+type LicenseService struct {
+	repo       repository.Licenses
+	tm         txmanager.Manager
+	tickets    TicketCreator
+	categories LicenseCategories
+	users      LicenseUsers
+	equipment  LicenseEquipment
+	access     LicenseAccessChecker
+	policies   LicensePolicyChecker
+	logs       LicenseActivityLog
+}
+
+// LicenseDeps — зависимости сервиса лицензий.
+type LicenseDeps struct {
+	Repo       repository.Licenses
+	TxManager  txmanager.Manager
+	Tickets    TicketCreator
+	Categories LicenseCategories
+	Users      LicenseUsers
+	Equipment  LicenseEquipment
+	Access     LicenseAccessChecker
+	Policies   LicensePolicyChecker
+	Logs       LicenseActivityLog
+}
+
+func NewLicenseService(deps *LicenseDeps) *LicenseService {
+	return &LicenseService{
+		repo:       deps.Repo,
+		tm:         deps.TxManager,
+		tickets:    deps.Tickets,
+		categories: deps.Categories,
+		users:      deps.Users,
+		equipment:  deps.Equipment,
+		access:     deps.Access,
+		policies:   deps.Policies,
+		logs:       deps.Logs,
+	}
+}
+
+// TicketCreator — минимальный интерфейс создания заявки: задачу на продление
+// создаёт сам TicketService (проверка прав, журнал, уведомления).
+type TicketCreator interface {
+	Create(ctx context.Context, dto *models.TicketDTO) error
+}
+
+// LicenseCategories — узкий срез каталога для валидации категории настроек
+// и сборки заявки на продление.
+type LicenseCategories interface {
+	GetByID(ctx context.Context, req *models.GetCategoryByIdDTO) (*models.Category, error)
+}
+
+// LicenseUsers — узкий срез пользователей: проверка держателя выдачи и
+// человекочитаемое имя автора заявки.
+type LicenseUsers interface {
+	GetByID(ctx context.Context, id uuid.UUID) (*models.UserData, error)
+}
+
+// LicenseEquipment — узкий срез оборудования для привязки выдачи к единице.
+type LicenseEquipment interface {
+	GetByID(ctx context.Context, req *models.GetEquipmentByIdDTO) (*models.Equipment, error)
+}
+
+// LicenseAccessChecker — начальник области (настройки задач меняет supervisor).
+type LicenseAccessChecker interface {
+	IsRealmSupervisor(ctx context.Context, userID uuid.UUID, realm string) (bool, error)
+}
+
+// LicensePolicyChecker — проверка license:write для видимости ключа лицензии.
+type LicensePolicyChecker interface {
+	Enforce(sub, dom, obj, act string) (bool, error)
+}
+
+// LicenseActivityLog — журнал активности (записи в той же транзакции).
+type LicenseActivityLog interface {
+	Create(ctx context.Context, tx repository.Tx, dto []*models.ActivityLogDTO) error
+}
+
+// Licenses — интерфейс сервиса лицензий.
+type Licenses interface {
+	Get(ctx context.Context, actorID uuid.UUID, filter *models.LicenseFilter) ([]*models.License, int, error)
+	GetByID(ctx context.Context, actorID uuid.UUID, req *models.GetLicenseByIdDTO) (*models.License, error)
+	Create(ctx context.Context, dto *models.LicenseDTO) (*models.License, error)
+	Update(ctx context.Context, dto *models.LicenseDTO) (*models.License, error)
+	Delete(ctx context.Context, dto *models.DelLicenseDTO) error
+	GetStats(ctx context.Context, realmID uuid.UUID) (*models.LicenseStats, error)
+
+	Assign(ctx context.Context, dto *models.AssignLicenseDTO) ([]*models.LicenseAssignment, error)
+	ReturnAssignment(ctx context.Context, dto *models.ReturnLicenseDTO) error
+	GetAssignments(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseAssignment, error)
+
+	GetTaskSettings(ctx context.Context, actorID, realmID uuid.UUID) (*models.LicenseTaskSettings, error)
+	SaveTaskSettings(ctx context.Context, actorID, realmID uuid.UUID, dto *models.LicenseTaskSettingsDTO) (*models.LicenseTaskSettings, error)
+
+	// ProcessExpiring создаёт авто-задачи на продление по включённым настройкам реалмов.
+	ProcessExpiring(ctx context.Context) error
+	// ManualRun создаёт задачу на продление вручную из карточки лицензии.
+	ManualRun(ctx context.Context, dto *models.ManualLicenseRenewalDTO) error
+	GetRenewalTasks(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseRenewalTask, error)
+}
+
+var _ Licenses = (*LicenseService)(nil)

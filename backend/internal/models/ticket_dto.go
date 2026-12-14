@@ -40,6 +40,7 @@ type TicketDTO struct {
 	Subtasks []*SubtaskDTO `json:"subtasks,omitempty"`
 
 	EquipmentID *uuid.UUID `json:"equipmentId" db:"equipment_id"`
+	LicenseID   *uuid.UUID `json:"licenseId" db:"license_id"`
 
 	// Наблюдатели заявки (список «Уведомлять»): получают уведомления по ключевым
 	// событиям как владелец и получают read-доступ к заявке. При Update

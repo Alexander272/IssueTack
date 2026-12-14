@@ -1,0 +1,143 @@
+package licenses
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/google/uuid"
+)
+
+func (s *LicenseService) Assign(ctx context.Context, dto *models.AssignLicenseDTO) ([]*models.LicenseAssignment, error) {
+	license, err := s.repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: dto.LicenseID, RealmID: dto.RealmID})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license. error: %w", err)
+	}
+
+	// Держатели: пакетный список (все, кто пользуется лицензией) либо
+	// одиночная форма. Валидация — до транзакции, у каждого держателя.
+	holders := dto.Holders
+	if len(holders) == 0 {
+		holders = []models.LicenseHolderInput{{
+			HolderUserID: dto.HolderUserID,
+			HolderName:   dto.HolderName,
+			EquipmentID:  dto.EquipmentID,
+		}}
+	}
+	for i := range holders {
+		holders[i].HolderName = strings.TrimSpace(holders[i].HolderName)
+		hasHolder := holders[i].HolderUserID != nil && *holders[i].HolderUserID != uuid.Nil
+		if !hasHolder && holders[i].HolderName == "" && holders[i].EquipmentID == nil {
+			return nil, models.ErrInvalidInput
+		}
+		if hasHolder && s.users != nil {
+			if _, err := s.users.GetByID(ctx, *holders[i].HolderUserID); err != nil {
+				if errors.Is(err, models.ErrNotFound) {
+					return nil, models.ErrInvalidInput
+				}
+				return nil, fmt.Errorf("failed to resolve holder user. error: %w", err)
+			}
+		}
+		if holders[i].EquipmentID != nil && s.equipment != nil {
+			if _, err := s.equipment.GetByID(ctx, &models.GetEquipmentByIdDTO{ID: *holders[i].EquipmentID, RealmID: dto.RealmID}); err != nil {
+				if errors.Is(err, models.ErrNotFound) {
+					return nil, models.ErrInvalidInput
+				}
+				return nil, fmt.Errorf("failed to resolve equipment. error: %w", err)
+			}
+		}
+	}
+	if dto.Seats <= 0 {
+		dto.Seats = 1
+	}
+	if dto.AssignedAt != nil && dto.AssignedAt.After(time.Now().UTC()) {
+		return nil, models.ErrInvalidInput
+	}
+	// Площадка выдачи по умолчанию — площадка самой лицензии.
+	if dto.SiteID == nil {
+		dto.SiteID = license.SiteID
+	}
+
+	created := make([]*models.LicenseAssignment, 0, len(holders))
+	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+		for _, holder := range holders {
+			sub := *dto
+			sub.HolderUserID = holder.HolderUserID
+			sub.HolderName = holder.HolderName
+			sub.EquipmentID = holder.EquipmentID
+			sub.Holders = nil
+			item, txErr := s.repo.Assign(ctx, tx, &sub)
+			if txErr != nil {
+				return txErr
+			}
+			created = append(created, item)
+			if txErr := s.logActivity(ctx, tx, dto.Actor, license, "assigned", nil, assignmentSnapshot(item)); txErr != nil {
+				return txErr
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to assign license seats. error: %w", err)
+	}
+	return created, nil
+}
+
+func (s *LicenseService) ReturnAssignment(ctx context.Context, dto *models.ReturnLicenseDTO) error {
+	if dto.ReturnedAt != nil && dto.ReturnedAt.After(time.Now().UTC()) {
+		return models.ErrInvalidInput
+	}
+	licenseID, err := s.repo.GetAssignmentLicenseID(ctx, dto.RealmID, dto.AssignmentID)
+	if err != nil {
+		return fmt.Errorf("failed to resolve license of assignment. error: %w", err)
+	}
+	license, err := s.repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: licenseID, RealmID: dto.RealmID})
+	if err != nil {
+		return fmt.Errorf("failed to get license. error: %w", err)
+	}
+	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+		if err := s.repo.ReturnAssignment(ctx, tx, dto); err != nil {
+			return err
+		}
+		return s.logActivity(ctx, tx, dto.Actor, license, "returned", nil, map[string]any{
+			"assignmentId": dto.AssignmentID.String(),
+			"comment":      dto.Comment,
+		})
+	})
+}
+
+func (s *LicenseService) GetAssignments(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseAssignment, error) {
+	data, err := s.repo.GetAssignments(ctx, realmID, licenseID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license assignments. error: %w", err)
+	}
+	return data, nil
+}
+
+func assignmentSnapshot(a *models.LicenseAssignment) map[string]any {
+	if a == nil {
+		return map[string]any{}
+	}
+	holder := a.HolderFullName
+	if holder == "" {
+		holder = a.HolderName
+	}
+	if holder == "" {
+		holder = a.EquipmentName
+	}
+	if holder == "" {
+		holder = "none"
+	}
+	return map[string]any{
+		"assignmentId": a.ID.String(),
+		"holder":       holder,
+		"seats":        a.Seats,
+		"site":         a.SiteName,
+		"assignedAt":   a.AssignedAt.UTC().Format(time.RFC3339),
+		"comment":      a.Comment,
+	}
+}

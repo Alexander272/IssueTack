@@ -102,6 +102,9 @@ type TicketFavorites interface {
 type Equipment interface {
 	postgres.Equipment
 }
+type Licenses interface {
+	postgres.Licenses
+}
 type DueDateRequests interface {
 	postgres.DueDateRequests
 }
@@ -140,6 +143,7 @@ type Repository struct {
 	TicketSubscriptions
 	TicketFavorites
 	Equipment
+	Licenses
 	DueDateRequests
 	Mattermost
 	Calendar
@@ -177,6 +181,7 @@ func NewRepository(pool *pgxpool.Pool, memDB *redis.Client, conf config.AuthConf
 		TicketSubscriptions: postgres.NewSubscriptionRepo(pool, transaction),
 		TicketFavorites:     postgres.NewFavoriteRepo(pool, transaction),
 		Equipment:           postgres.NewEquipmentRepo(pool, transaction),
+		Licenses:            postgres.NewLicenseRepo(pool, transaction),
 		DueDateRequests:     postgres.NewDueDateRequestRepo(pool, transaction),
 		Mattermost:          postgres.NewMattermostRepo(pool, transaction),
 		Calendar:            postgres.NewCalendarRepo(pool),

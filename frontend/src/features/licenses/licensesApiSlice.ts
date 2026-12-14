@@ -1,0 +1,159 @@
+import type {
+	IAssignLicenseDTO,
+	ILicense,
+	ILicenseAssignment,
+	ILicenseDTO,
+	ILicenseFilter,
+	ILicenseList,
+	ILicenseRenewalTask,
+	ILicenseStats,
+	IReturnLicenseDTO,
+} from './types/license'
+
+import { apiSlice } from '@/app/apiSlice'
+import { API } from '@/app/api'
+import { notifyQueryResult } from './licensesApiToast'
+
+const licensesApiSlice = apiSlice.injectEndpoints({
+	overrideExisting: false,
+	endpoints: builder => ({
+		getLicenses: builder.query<ILicenseList, ILicenseFilter | void>({
+			query: filter => ({
+				url: API.licenses.base,
+				method: 'GET',
+				params: filter ?? undefined,
+			}),
+			providesTags: [{ type: 'Licenses', id: 'ALL' }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		getLicense: builder.query<{ data: ILicense }, string>({
+			query: id => ({
+				url: API.licenses.byId(id),
+				method: 'GET',
+			}),
+			providesTags: (_result, _err, id) => [{ type: 'Licenses', id }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		getLicenseStats: builder.query<{ data: ILicenseStats }, void>({
+			query: () => ({
+				url: API.licenses.stats,
+				method: 'GET',
+			}),
+			providesTags: [{ type: 'Licenses', id: 'ALL' }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		createLicense: builder.mutation<{ id: string; message: string }, ILicenseDTO>({
+			query: body => ({
+				url: API.licenses.base,
+				method: 'POST',
+				body,
+			}),
+			invalidatesTags: [{ type: 'Licenses', id: 'ALL' }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		updateLicense: builder.mutation<{ id: string; message: string }, ILicenseDTO>({
+			query: body => ({
+				url: API.licenses.byId(body.id!),
+				method: 'PUT',
+				body,
+			}),
+			invalidatesTags: (_result, _err, body) => [
+				{ type: 'Licenses', id: 'ALL' },
+				{ type: 'Licenses', id: body.id! },
+			],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		deleteLicense: builder.mutation<void, string>({
+			query: id => ({
+				url: API.licenses.byId(id),
+				method: 'DELETE',
+			}),
+			invalidatesTags: [{ type: 'Licenses', id: 'ALL' }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		getLicenseAssignments: builder.query<{ data: ILicenseAssignment[] }, string>({
+			query: id => ({
+				url: API.licenses.assignments(id),
+				method: 'GET',
+			}),
+			providesTags: (_result, _err, id) => [{ type: 'Licenses', id: `assignments-${id}` }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		assignLicense: builder.mutation<
+			{ data: ILicenseAssignment[] },
+			{ id: string; body: IAssignLicenseDTO }
+		>({
+			query: ({ id, body }) => ({
+				url: API.licenses.assign(id),
+				method: 'POST',
+				body,
+			}),
+			invalidatesTags: (_result, _err, { id }) => [
+				{ type: 'Licenses', id: 'ALL' },
+				{ type: 'Licenses', id },
+				{ type: 'Licenses', id: `assignments-${id}` },
+			],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		returnLicenseAssignment: builder.mutation<
+			{ id: string; message: string },
+			{ id: string; assignmentId: string; body: IReturnLicenseDTO }
+		>({
+			query: ({ id, assignmentId, body }) => ({
+				url: API.licenses.returnAssignment(id, assignmentId),
+				method: 'POST',
+				body,
+			}),
+			invalidatesTags: (_result, _err, { id }) => [
+				{ type: 'Licenses', id: 'ALL' },
+				{ type: 'Licenses', id },
+				{ type: 'Licenses', id: `assignments-${id}` },
+			],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		getLicenseRenewalTasks: builder.query<{ data: ILicenseRenewalTask[] }, string>({
+			query: id => ({
+				url: API.licenses.renewalTasks(id),
+				method: 'GET',
+			}),
+			providesTags: (_result, _err, id) => [{ type: 'Licenses', id: `renewal-${id}` }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		runLicenseRenewal: builder.mutation<{ id: string; message: string }, string>({
+			query: id => ({
+				url: API.licenses.renewalRun(id),
+				method: 'POST',
+			}),
+			invalidatesTags: (_result, _err, id) => [
+				{ type: 'Licenses', id: 'ALL' },
+				{ type: 'Licenses', id },
+				{ type: 'Licenses', id: `renewal-${id}` },
+			],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+	}),
+})
+
+export const {
+	useGetLicensesQuery,
+	useGetLicenseQuery,
+	useGetLicenseStatsQuery,
+	useCreateLicenseMutation,
+	useUpdateLicenseMutation,
+	useDeleteLicenseMutation,
+	useGetLicenseAssignmentsQuery,
+	useAssignLicenseMutation,
+	useReturnLicenseAssignmentMutation,
+	useGetLicenseRenewalTasksQuery,
+	useRunLicenseRenewalMutation,
+} = licensesApiSlice

@@ -13,6 +13,7 @@ const (
 	ResourceTicket    ResourceSlug = "ticket"
 	ResourceChecklist ResourceSlug = "checklist"
 	ResourceEquipment ResourceSlug = "equipment"
+	ResourceLicense   ResourceSlug = "license"
 )
 
 var OrderOfResources = map[ResourceSlug]int{
@@ -22,6 +23,7 @@ var OrderOfResources = map[ResourceSlug]int{
 	ResourceSite:      4,
 	ResourceChecklist: 5,
 	ResourceEquipment: 6,
+	ResourceLicense:   7,
 	ResourceActivity:  10,
 	ResourceAudit:     11,
 	ResourceRealm:     20,
@@ -113,6 +115,13 @@ var Reg = NewRegistry(
 		Name:           "Оборудование",
 		Group:          "Операции",
 		Description:    "Учёт оборудования, комплектов и истории выдач",
+		AllowedActions: actions(All),
+	},
+	Resource{
+		Slug:           ResourceLicense,
+		Name:           "Лицензии",
+		Group:          "Операции",
+		Description:    "Учёт лицензий ПО, выдач мест и задач на продление",
 		AllowedActions: actions(All),
 	},
 )

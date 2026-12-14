@@ -11,6 +11,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/calendar"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/equipment"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/licenses"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
@@ -41,6 +42,8 @@ type SchedulerService struct {
 	// equipmentOperationTasks — правила автозадач (в т.ч. service_life_expiring и
 	// return_due_expiring).
 	equipmentOperationTasks equipment.EquipmentOperationTasks
+	// licenses — авто-задачи на продление лицензий по истечению срока.
+	licenses licenses.Licenses
 	// calendar — производственный календарь: ежемесячная синхронизация праздников.
 	calendar     calendar.WorkCalendar
 	calendarConf config.CalendarConfig
@@ -84,6 +87,7 @@ type SchedulerDeps struct {
 	MMSender                 MattermostSender
 	EquipmentPeriodicTasks   equipment.EquipmentPeriodicTasks
 	EquipmentOperationTasks  equipment.EquipmentOperationTasks
+	Licenses                 licenses.Licenses
 	Calendar                 calendar.WorkCalendar
 	CalendarConf             config.CalendarConfig
 	MattermostSync           MattermostUserSyncer
@@ -130,6 +134,7 @@ func NewSchedulerService(deps *SchedulerDeps) *SchedulerService {
 		}),
 		equipmentPeriodicTasks:  deps.EquipmentPeriodicTasks,
 		equipmentOperationTasks: deps.EquipmentOperationTasks,
+		licenses:                deps.Licenses,
 		calendar:                deps.Calendar,
 		calendarConf:            deps.CalendarConf,
 		mattermostSync:          deps.MattermostSync,
@@ -281,6 +286,18 @@ func (s *SchedulerService) Start(conf *config.TicketConfig) error {
 		registered = true
 		logger.Info(fmt.Sprintf("equipment-service-life scheduler started, schedule: %s, notify before: %s",
 			conf.EquipmentServiceLifeSchedule, conf.EquipmentServiceLifeNotifyBefore))
+	}
+
+	if conf.LicenseExpirySchedule != "" {
+		_, err := s.cron.NewJob(
+			gocron.CronJob(conf.LicenseExpirySchedule, false),
+			gocron.NewTask(s.licenseExpiryJob),
+		)
+		if err != nil {
+			return fmt.Errorf("failed to create license-expiry job. error: %w", err)
+		}
+		registered = true
+		logger.Info("license-expiry scheduler started, schedule: " + conf.LicenseExpirySchedule)
 	}
 
 	if s.calendar != nil && s.calendarConf.Enabled && s.calendarConf.SyncSchedule != "" {

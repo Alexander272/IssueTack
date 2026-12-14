@@ -158,16 +158,22 @@ export const EquipmentList: FC<Props> = ({ onOpen }) => {
 			/>
 
 			<EquipmentTreeContext.Provider value={treeState}>
-				<EquipmentTable isLoading={isLoading} total={total} empty={empty}>
+				{/* Пагинация — в одной строке со счётчиком (как в архиве заявок):
+				    таблицу рисует EquipmentTable, поэтому кнопки уезжают туда пропом. */}
+				<EquipmentTable
+					isLoading={isLoading}
+					shown={treeMode ? (rootsData?.length ?? 0) : flatItems.length}
+					total={total}
+					empty={empty}
+					pagination={
+						totalPages > 1 ? (
+							<Pagination page={safePage + 1} totalPages={totalPages} onClick={handlePageChange} />
+						) : undefined
+					}
+				>
 					{treeMode ? <EquipmentRootRows bundles={bundles} /> : <EquipmentFlatRows items={flatItems} />}
 				</EquipmentTable>
 			</EquipmentTreeContext.Provider>
-
-			{totalPages > 1 && (
-				<Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
-					<Pagination page={safePage + 1} totalPages={totalPages} onClick={handlePageChange} />
-				</Box>
-			)}
 		</Box>
 	)
 }

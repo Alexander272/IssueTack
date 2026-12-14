@@ -79,6 +79,9 @@ type (
 		EquipmentServiceLifeNotifyBefore time.Duration `yaml:"equipment_service_life_notify_before" env:"TICKETS_EQUIPMENT_SERVICE_LIFE_NOTIFY_BEFORE" env-default:"720h"`
 		// Расписание создания периодических задач оборудования ("@hourly", "" — отключено)
 		EquipmentPeriodicTasksSchedule string `yaml:"equipment_periodic_tasks_schedule" env:"TICKETS_EQUIPMENT_PERIODIC_TASKS_SCHEDULE" env-default:"@hourly"`
+		// Расписание создания авто-задач на продление лицензий ("@daily", "" — отключено).
+		// Окно срабатывания задаёт настройка реалма (days_before из UI), не конфиг.
+		LicenseExpirySchedule string `yaml:"license_expiry_schedule" env:"TICKETS_LICENSE_EXPIRY_SCHEDULE" env-default:"@daily"`
 		// Расписание автоматической синхронизации пользователей Mattermost для всех
 		// активных интеграций. Tri-state: ключа нет — код берёт дефолт "@hourly",
 		// явно пустое значение (yaml или env) — автосинк отключён. env-default тут

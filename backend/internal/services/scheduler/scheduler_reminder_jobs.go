@@ -90,6 +90,22 @@ func (s *SchedulerService) equipmentServiceLifeJob(ctx context.Context, notifyBe
 	}
 }
 
+// licenseExpiryJob — фоновая задача cron: создаёт авто-задачи на продление
+// лицензий, попавших в окно настроек своих реалмов. Гейтится рабочим
+// временем, как остальные срочные рассылки: ночной прогон не нужен.
+func (s *SchedulerService) licenseExpiryJob(ctx context.Context) {
+	if s.workingHours != nil && !s.workingHours.Allows(time.Now()) {
+		logger.Debug("license-expiry skipped: outside working hours")
+		return
+	}
+	if s.licenses == nil {
+		return
+	}
+	if err := s.licenses.ProcessExpiring(ctx); err != nil {
+		error_bot.BestEffort("failed to process license expiries", err, nil)
+	}
+}
+
 // calendarSyncJob — фоновая задача cron: синхронизирует производственный календарь
 // (текущий и следующий год) из внешнего источника.
 func (s *SchedulerService) calendarSyncJob(ctx context.Context) {

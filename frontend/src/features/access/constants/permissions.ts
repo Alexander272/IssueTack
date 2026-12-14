@@ -41,6 +41,11 @@ export const PermRules = Object.freeze({
 		Write: 'equipment:write',
 		Delete: 'equipment:delete',
 	},
+	Licenses: {
+		Read: 'license:read',
+		Write: 'license:write',
+		Delete: 'license:delete',
+	},
 })
 
 // Права, дающие доступ к админскому разделу: достаточно любого из них.
