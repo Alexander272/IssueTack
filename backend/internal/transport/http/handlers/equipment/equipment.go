@@ -51,6 +51,7 @@ func registerUnit(read, write, del *gin.RouterGroup, h *Handler) {
 	read.GET("/stats", h.getStats)
 
 	write.POST("", h.create)
+	write.POST("/batch", h.createBatch)
 	write.PUT("/:id", h.update)
 
 	del.DELETE("/:id", h.delete)
@@ -194,6 +195,36 @@ func (h *Handler) create(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, response.IdResponse{Id: data.ID, Message: "Оборудование создано"})
+}
+
+// createBatch — пакетное создание одинаковых единиц (серийники со сканера
+// или количество без серийников). Отчёт по единицам возвращается с результатом:
+// созданные — с присвоенными инвентарными номерами, отказы — по серийникам.
+func (h *Handler) createBatch(c *gin.Context) {
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+
+	dto := &models.EquipmentBatchCreateDTO{}
+	if err := c.BindJSON(dto); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
+	dto.RealmID = realmID
+	dto.CreatedBy = &actor.ID
+	dto.Actor = actor
+
+	data, err := h.service.CreateBatch(c, dto)
+	if err != nil {
+		response.SendError(c, err, dto)
+		return
+	}
+	response.SendData(c, data)
 }
 
 func (h *Handler) update(c *gin.Context) {

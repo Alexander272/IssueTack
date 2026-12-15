@@ -124,6 +124,7 @@ export const API = {
 		defect: (id: string) => `/equipment/${id}/defect` as const,
 		writeOff: (id: string) => `/equipment/${id}/write-off` as const,
 		quantity: '/equipment/quantity' as const,
+		batch: '/equipment/batch' as const,
 		stock: (id: string) => `/equipment/${id}/stock` as const,
 		stockAdd: (id: string) => `/equipment/${id}/stock/add` as const,
 		stockWriteOff: (id: string) => `/equipment/${id}/stock/write-off` as const,

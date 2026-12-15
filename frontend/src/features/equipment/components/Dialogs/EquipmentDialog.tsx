@@ -44,6 +44,7 @@ export const EquipmentDialog: FC<Props> = ({ open, onClose, unit, onDeleted }) =
 		isDeleting,
 		saveHandler,
 		handleDelete,
+		batch,
 	} = useEquipmentDialog({ unit, onClose, onDeleted })
 	const [commissionedAt, siteId, locationId] = useWatch({
 		control: form.control,
@@ -104,6 +105,7 @@ export const EquipmentDialog: FC<Props> = ({ open, onClose, unit, onDeleted }) =
 							isEdit={isEdit}
 							specsPairs={specsPairs}
 							onSpecsChange={setSpecsPairs}
+							batch={batch}
 						/>
 					</DialogContent>
 
@@ -131,6 +133,10 @@ export const EquipmentDialog: FC<Props> = ({ open, onClose, unit, onDeleted }) =
 							) : (
 								<Box />
 							)
+						) : batch.enabled ? (
+							<Typography variant='body2' sx={{ color: 'text.secondary' }}>
+								Будет создано: {batch.total}
+							</Typography>
 						) : (
 							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
 								{willBeCommissioned ? (

@@ -627,6 +627,26 @@ export interface IEquipmentImportRow {
 	quantityAfter?: string
 }
 
+// IEquipmentBatchDTO — пакетное создание одинаковых единиц: поля обычной
+// формы плюс серийные номера (по одному на единицу) или их количество.
+export interface IEquipmentBatchDTO extends IEquipmentDTO {
+	serials?: string[]
+	count?: number
+}
+
+export interface IEquipmentBatchFailure {
+	index: number
+	serial: string
+	error: string
+}
+
+// IEquipmentBatchResult — итог пакетного создания: созданные единицы
+// (с присвоенными инвентарными номерами) и отказы по серийникам.
+export interface IEquipmentBatchResult {
+	created: IEquipment[]
+	failed: IEquipmentBatchFailure[]
+}
+
 // IEquipmentImportResult — итог импорта: счётчики и отчёт по строкам.
 export interface IEquipmentImportResult {
 	total: number

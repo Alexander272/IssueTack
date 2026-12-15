@@ -61,6 +61,7 @@ func baseRoutes() map[string]bool {
 		},
 		[]string{
 			"POST /equipment",
+			"POST /equipment/batch",
 			"POST /equipment/quantity",
 			"POST /equipment/:id/stock/add",
 			"POST /equipment/:id/stock/write-off",

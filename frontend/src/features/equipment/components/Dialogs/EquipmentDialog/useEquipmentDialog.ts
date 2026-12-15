@@ -4,8 +4,14 @@ import { toast } from 'react-toastify'
 
 import { PermRules } from '@/features/access/constants/permissions'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
-import type { ICreateQuantityEquipmentDTO, IEquipment, IEquipmentDTO } from '../../../types/equipment'
+import type {
+	ICreateQuantityEquipmentDTO,
+	IEquipment,
+	IEquipmentBatchFailure,
+	IEquipmentDTO,
+} from '../../../types/equipment'
 import {
+	useCreateEquipmentBatchMutation,
 	useCreateEquipmentMutation,
 	useCreateQuantityEquipmentMutation,
 	useDeleteEquipmentMutation,
@@ -32,12 +38,32 @@ export const useEquipmentDialog = ({ unit, onClose, onDeleted }: Args) => {
 	const shops = (shopsData?.data ?? []).map(shop => shop.name)
 
 	const [create, { isLoading: isCreating }] = useCreateEquipmentMutation()
+	const [createBatch, { isLoading: isCreatingBatch }] = useCreateEquipmentBatchMutation()
 	const [createQuantity, { isLoading: isCreatingQuantity }] = useCreateQuantityEquipmentMutation()
 	const [update, { isLoading: isUpdating }] = useUpdateEquipmentMutation()
 	const [remove, { isLoading: isDeleting }] = useDeleteEquipmentMutation()
 
 	const [deleteOpen, setDeleteOpen] = useState(false)
 	const [specsPairs, setSpecsPairs] = useState<ISpecPair[]>(() => specsToPairs(unit?.specs))
+
+	// Пакетное создание одинаковых единиц: серийники сканируются в список
+	// (сканер завершает каждый ввод Enter), либо задаётся количество без серийников.
+	const [batchEnabled, setBatchEnabled] = useState(false)
+	const [batchSerials, setBatchSerials] = useState<string[]>([])
+	const [batchSerialInput, setBatchSerialInput] = useState('')
+	const [batchCount, setBatchCount] = useState(0)
+	const [batchFailures, setBatchFailures] = useState<IEquipmentBatchFailure[]>([])
+	const batchTotal = batchSerials.length > 0 ? batchSerials.length : batchCount
+
+	const addBatchSerial = () => {
+		const serial = batchSerialInput.trim()
+		if (!serial) return
+		setBatchSerials(prev => [...prev, serial])
+		setBatchSerialInput('')
+	}
+	const removeBatchSerial = (index: number) => {
+		setBatchSerials(prev => prev.filter((_, i) => i !== index))
+	}
 
 	const form = useForm<IEquipmentDTO>({
 		defaultValues: toEquipmentFormDefaults(unit),
@@ -52,7 +78,36 @@ export const useEquipmentDialog = ({ unit, onClose, onDeleted }: Args) => {
 				toast.success('Оборудование обновлено')
 			} else {
 				const quantityType = types.find(type => type.id === values.typeId)?.quantityTracked
-				if (quantityType) {
+				if (!quantityType && batchEnabled) {
+					// Пакетное создание: серийники списком или количество; сервер
+					// создаёт каждую единицу обычным путём и возвращает отчёт.
+					if (batchTotal <= 0) {
+						toast.error('Добавьте серийные номера сканером или укажите количество')
+						return
+					}
+					const result = await createBatch({
+						...payload,
+						serialNumber: null,
+						inventoryNumber: null,
+						serials: batchSerials.length > 0 ? batchSerials : undefined,
+						count: batchSerials.length > 0 ? 0 : batchCount,
+					}).unwrap()
+					const failures = result.data.failed
+					if (failures.length === 0) {
+						toast.success(`Создано единиц: ${result.data.created.length}`)
+					} else {
+						// Частичный успех: диалог остаётся открытым, в списке остаются
+						// только проваленные серийники — повтор не создаст дубли.
+						setBatchFailures(failures)
+						if (batchSerials.length > 0) {
+							setBatchSerials(failures.map(f => f.serial).filter(Boolean))
+						} else {
+							setBatchCount(failures.length)
+						}
+						toast.warning(`Создано: ${result.data.created.length}, не создано: ${failures.length}`)
+						return
+					}
+				} else if (quantityType) {
 					// Количественная позиция создаётся отдельным эндпоинтом: он сливает
 					// дубли по ключу и пишет движение остатка. Обычный POST такой тип
 					// отклоняет, чтобы позиция не обошла ключ слития.
@@ -109,9 +164,23 @@ export const useEquipmentDialog = ({ unit, onClose, onDeleted }: Args) => {
 		setSpecsPairs,
 		deleteOpen,
 		setDeleteOpen,
-		isLoading: isCreating || isCreatingQuantity || isUpdating || isDeleting,
+		isLoading: isCreating || isCreatingBatch || isCreatingQuantity || isUpdating || isDeleting,
 		isDeleting,
 		saveHandler,
 		handleDelete,
+		batch: {
+			enabled: batchEnabled,
+			setEnabled: setBatchEnabled,
+			serials: batchSerials,
+			serialInput: batchSerialInput,
+			setSerialInput: setBatchSerialInput,
+			addSerial: addBatchSerial,
+			removeSerial: removeBatchSerial,
+			count: batchCount,
+			setCount: setBatchCount,
+			total: batchTotal,
+			duplicateSerials: new Set(batchSerials.filter((s, i) => batchSerials.indexOf(s) !== i)),
+			failures: batchFailures,
+		},
 	}
 }

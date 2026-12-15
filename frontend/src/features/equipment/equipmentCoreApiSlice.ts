@@ -1,6 +1,8 @@
 import type {
 	IAddDefectDTO,
 	IAssignEquipmentDTO,
+	IEquipmentBatchDTO,
+	IEquipmentBatchResult,
 	ICompositionOpDTO,
 	IEquipment,
 	IEquipmentAssignment,
@@ -110,6 +112,19 @@ const equipmentCoreApiSlice = apiSlice.injectEndpoints({
 		createEquipment: builder.mutation<{ id: string; message: string }, IEquipmentDTO>({
 			query: body => ({
 				url: API.equipment.base,
+				method: 'POST',
+				body,
+			}),
+			invalidatesTags: [{ type: 'Equipment', id: 'ALL' }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		// Пакетное создание одинаковых единиц (серийники со сканера или
+		// количество): сервер создаёт каждую единицу обычным Create и
+		// возвращает созданные с инвентарными номерами + отказы по серийникам.
+		createEquipmentBatch: builder.mutation<{ data: IEquipmentBatchResult }, IEquipmentBatchDTO>({
+			query: body => ({
+				url: API.equipment.batch,
 				method: 'POST',
 				body,
 			}),
@@ -386,6 +401,7 @@ export const {
 	useGetEquipmentTreeQuery,
 	useGetEquipmentChildrenQuery,
 	useCreateEquipmentMutation,
+	useCreateEquipmentBatchMutation,
 	useUpdateEquipmentMutation,
 	useDeleteEquipmentMutation,
 	useAssignEquipmentMutation,

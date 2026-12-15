@@ -1,11 +1,29 @@
 import type { FC } from 'react'
-import { Autocomplete, Box, Divider, FormHelperText, IconButton, TextField, Tooltip } from '@mui/material'
+import {
+	Alert,
+	Autocomplete,
+	Box,
+	Chip,
+	Divider,
+	FormHelperText,
+	IconButton,
+	Stack,
+	TextField,
+	Tooltip,
+	Typography,
+} from '@mui/material'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
 import { ChevronDownIcon, InfoIcon } from 'lucide-mui'
 import { Controller, useFormContext, useWatch } from 'react-hook-form'
 import dayjs from 'dayjs'
 
-import { EQUIPMENT_UNIT_LABELS, type IEquipmentDTO, type IEquipmentType } from '../../../types/equipment'
+import {
+	EQUIPMENT_UNIT_LABELS,
+	type IEquipmentBatchFailure,
+	type IEquipmentDTO,
+	type IEquipmentType,
+} from '../../../types/equipment'
+import { Switch } from '@/components/Switch/Switch'
 import type { ISpecPair } from '../UnitForm/specs'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { Field } from '../UnitForm/Field'
@@ -15,17 +33,34 @@ import { PlaceSelect } from '../../PlaceSelect'
 import { DurationField } from './DurationField'
 import { SectionLabel } from './SectionLabel'
 
+type BatchControls = {
+	enabled: boolean
+	setEnabled: (enabled: boolean) => void
+	serials: string[]
+	serialInput: string
+	setSerialInput: (value: string) => void
+	addSerial: () => void
+	removeSerial: (index: number) => void
+	count: number
+	setCount: (value: number) => void
+	total: number
+	duplicateSerials: Set<string>
+	failures: IEquipmentBatchFailure[]
+}
+
 type Props = {
 	types: IEquipmentType[]
 	shops: string[]
 	isEdit: boolean
 	specsPairs: ISpecPair[]
 	onSpecsChange: (pairs: ISpecPair[]) => void
+	// Пакетное создание одинаковых единиц (только при создании обычной единицы).
+	batch?: BatchControls
 }
 
 const gridSx = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }
 
-export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onSpecsChange }) => {
+export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onSpecsChange, batch }) => {
 	const { control } = useFormContext<IEquipmentDTO>()
 	const typeId = useWatch({ control, name: 'typeId' })
 	const selectedType = types.find(type => type.id === typeId)
@@ -118,13 +153,15 @@ export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onS
 							)}
 						/>
 					</Field>
-				) : (
+				) : !batch?.enabled ? (
 					<>
 						<Field label='Серийный номер'>
 							<Controller
 								control={control}
 								name='serialNumber'
-								render={({ field }) => <TextField {...field} {...inputProps} placeholder='CN-0XYZ-12345' />}
+								render={({ field }) => (
+									<TextField {...field} {...inputProps} placeholder='CN-0XYZ-12345' />
+								)}
 							/>
 						</Field>
 
@@ -133,13 +170,81 @@ export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onS
 								control={control}
 								name='inventoryNumber'
 								render={({ field }) => (
-									<TextField {...field} {...inputProps} placeholder='Оставьте пустым для автогенерации' />
+									<TextField
+										{...field}
+										{...inputProps}
+										placeholder='Оставьте пустым для автогенерации'
+									/>
 								)}
 							/>
 						</Field>
 					</>
-				)}
+				) : null}
 			</Box>
+
+			{/* Пакетное создание: одинаковые единицы пачкой — серийники сканируются
+			    в список (сканер завершает каждый Enter), либо задаётся количество. */}
+			{batch && !isQuantity && (
+				<Box>
+					<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+						<Switch checked={batch.enabled} onChange={e => batch.setEnabled(e.target.checked)} />
+						<Typography sx={{ fontSize: 13, fontWeight: 500 }}>Несколько одинаковых единиц</Typography>
+					</Box>
+					{batch.enabled && (
+						<Stack spacing={1.5} sx={{ mt: 2 }}>
+							<TextField
+								autoFocus
+								label='Серийные номера'
+								value={batch.serialInput}
+								onChange={e => batch.setSerialInput(e.target.value)}
+								onKeyDown={e => {
+									if (e.key === 'Enter') {
+										e.preventDefault()
+										batch.addSerial()
+									}
+								}}
+								placeholder='Сканируйте серийный номер — он добавится в список'
+								helperText='Каждый скан добавляет единицу; инвентарные номера присвоятся автоматически'
+							/>
+							{batch.serials.length > 0 && (
+								<Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+									{batch.serials.map((serial, index) => (
+										<Chip
+											key={index}
+											size='small'
+											label={serial}
+											color={batch.duplicateSerials.has(serial) ? 'error' : 'default'}
+											variant={batch.duplicateSerials.has(serial) ? 'outlined' : 'filled'}
+											onDelete={() => batch.removeSerial(index)}
+										/>
+									))}
+								</Box>
+							)}
+							{batch.serials.length === 0 && (
+								<TextField
+									label='Количество без серийных номеров'
+									type='number'
+									value={batch.count || ''}
+									onChange={e => batch.setCount(Number(e.target.value))}
+									placeholder='Например, 5'
+									helperText='Если серийники пока неизвестны — просто укажите, сколько единиц создать'
+								/>
+							)}
+							<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+								{batch.total > 0
+									? `Будет создано: ${batch.total}`
+									: 'Отсканируйте первый серийный номер или укажите количество'}
+							</Typography>
+							{batch.failures.length > 0 && (
+								<Alert severity='warning'>
+									Не создано:{' '}
+									{batch.failures.map(f => `${f.serial || `№${f.index + 1}`}: ${f.error}`).join('; ')}
+								</Alert>
+							)}
+						</Stack>
+					)}
+				</Box>
+			)}
 
 			<Divider />
 
@@ -224,88 +329,88 @@ export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onS
 
 					{!isQuantity && (
 						<Box sx={gridSx}>
-						<Field label='Дата покупки'>
-							<Controller
-								control={control}
-								name='purchaseDate'
-								render={({ field }) => (
-									<DatePicker
-										value={field.value ? dayjs(field.value) : null}
-										onChange={date => field.onChange(date ? date.format('YYYY-MM-DD') : null)}
-										slots={{ textField: DateTextField }}
-										slotProps={{ textField: { fullWidth: true, size: 'small' } }}
-									/>
-								)}
-							/>
-						</Field>
+							<Field label='Дата покупки'>
+								<Controller
+									control={control}
+									name='purchaseDate'
+									render={({ field }) => (
+										<DatePicker
+											value={field.value ? dayjs(field.value) : null}
+											onChange={date => field.onChange(date ? date.format('YYYY-MM-DD') : null)}
+											slots={{ textField: DateTextField }}
+											slotProps={{ textField: { fullWidth: true, size: 'small' } }}
+										/>
+									)}
+								/>
+							</Field>
 
-						<Field
-							label='Ввод в эксплуатацию'
-							headerEnd={
-								<Tooltip
-									title='Снятие с места дату не убирает. Повторно разместить можно новой датой ввода или выдачей на место — с прежней датой сохранение не размещает.'
-									placement='top'
-									slotProps={{ tooltip: { sx: { maxWidth: 320 } } }}
-								>
-									<IconButton
-										size='small'
-										aria-label='Подробнее о дате ввода в эксплуатацию'
-										sx={{ p: 0.25, color: '#6b7280' }}
-										onClick={e => {
-											e.preventDefault()
-											e.stopPropagation()
-										}}
+							<Field
+								label='Ввод в эксплуатацию'
+								headerEnd={
+									<Tooltip
+										title='Снятие с места дату не убирает. Повторно разместить можно новой датой ввода или выдачей на место — с прежней датой сохранение не размещает.'
+										placement='top'
+										slotProps={{ tooltip: { sx: { maxWidth: 320 } } }}
 									>
-										<InfoIcon sx={{ fontSize: 16 }} />
-									</IconButton>
-								</Tooltip>
-							}
-						>
-							<Controller
-								control={control}
-								name='commissionedAt'
-								render={({ field }) => (
-									<DatePicker
-										value={field.value ? dayjs(field.value) : null}
-										onChange={date => field.onChange(date ? date.format('YYYY-MM-DD') : null)}
-										slots={{ textField: DateTextField }}
-										slotProps={{ textField: { fullWidth: true, size: 'small' } }}
-										// Будущая дата ввода размещение не создаёт (бэкенд молча
-										// пропускает): не даём выбрать, чтобы сохранение не выглядело
-										// успешным вводом.
-										maxDate={dayjs()}
-									/>
-								)}
+										<IconButton
+											size='small'
+											aria-label='Подробнее о дате ввода в эксплуатацию'
+											sx={{ p: 0.25, color: '#6b7280' }}
+											onClick={e => {
+												e.preventDefault()
+												e.stopPropagation()
+											}}
+										>
+											<InfoIcon sx={{ fontSize: 16 }} />
+										</IconButton>
+									</Tooltip>
+								}
+							>
+								<Controller
+									control={control}
+									name='commissionedAt'
+									render={({ field }) => (
+										<DatePicker
+											value={field.value ? dayjs(field.value) : null}
+											onChange={date => field.onChange(date ? date.format('YYYY-MM-DD') : null)}
+											slots={{ textField: DateTextField }}
+											slotProps={{ textField: { fullWidth: true, size: 'small' } }}
+											// Будущая дата ввода размещение не создаёт (бэкенд молча
+											// пропускает): не даём выбрать, чтобы сохранение не выглядело
+											// успешным вводом.
+											maxDate={dayjs()}
+										/>
+									)}
+								/>
+							</Field>
+
+							<DurationField
+								label='Гарантия'
+								valueName='warrantyDurationValue'
+								unitName='warrantyDurationUnit'
+								baseName='purchaseDate'
+								hint='Дата рассчитывается от даты покупки'
+								presets={[
+									{ label: '6 мес.', value: 6, unit: 'months' },
+									{ label: '1 год', value: 1, unit: 'years' },
+									{ label: '2 года', value: 2, unit: 'years' },
+									{ label: '3 года', value: 3, unit: 'years' },
+								]}
 							/>
-						</Field>
 
-						<DurationField
-							label='Гарантия'
-							valueName='warrantyDurationValue'
-							unitName='warrantyDurationUnit'
-							baseName='purchaseDate'
-							hint='Дата рассчитывается от даты покупки'
-							presets={[
-								{ label: '6 мес.', value: 6, unit: 'months' },
-								{ label: '1 год', value: 1, unit: 'years' },
-								{ label: '2 года', value: 2, unit: 'years' },
-								{ label: '3 года', value: 3, unit: 'years' },
-							]}
-						/>
-
-						<DurationField
-							label='Срок эксплуатации'
-							valueName='serviceLifeDurationValue'
-							unitName='serviceLifeDurationUnit'
-							baseName='commissionedAt'
-							hint='Дата рассчитывается от даты ввода в эксплуатацию'
-							presets={[
-								{ label: '3 года', value: 3, unit: 'years' },
-								{ label: '5 лет', value: 5, unit: 'years' },
-								{ label: '7 лет', value: 7, unit: 'years' },
-								{ label: '10 лет', value: 10, unit: 'years' },
-							]}
-						/>
+							<DurationField
+								label='Срок эксплуатации'
+								valueName='serviceLifeDurationValue'
+								unitName='serviceLifeDurationUnit'
+								baseName='commissionedAt'
+								hint='Дата рассчитывается от даты ввода в эксплуатацию'
+								presets={[
+									{ label: '3 года', value: 3, unit: 'years' },
+									{ label: '5 лет', value: 5, unit: 'years' },
+									{ label: '7 лет', value: 7, unit: 'years' },
+									{ label: '10 лет', value: 10, unit: 'years' },
+								]}
+							/>
 						</Box>
 					)}
 

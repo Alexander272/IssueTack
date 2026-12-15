@@ -39,6 +39,8 @@ type Equipment interface {
 	GetStats(ctx context.Context, realmID uuid.UUID) (*models.EquipmentStats, error)
 	// Create создаёт единицу оборудования (для комплекта — сразу с составом).
 	Create(ctx context.Context, dto *models.CreateEquipmentDTO) (*models.Equipment, error)
+	// CreateBatch создаёт пачку одинаковых единиц по серийным номерам или количеству.
+	CreateBatch(ctx context.Context, dto *models.EquipmentBatchCreateDTO) (*models.EquipmentBatchCreateResult, error)
 	// Update обновляет единицу оборудования (с проверкой циклов в дереве комплектов).
 	Update(ctx context.Context, dto *models.EquipmentDTO) (*models.Equipment, error)
 	// Delete удаляет единицу оборудования.
