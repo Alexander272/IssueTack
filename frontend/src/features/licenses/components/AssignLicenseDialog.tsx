@@ -211,7 +211,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 									value={field.value}
 									onChange={(_e, value) => field.onChange(value)}
 									renderInput={params => (
-										<TextField {...params} size='small' placeholder='Выберите пользователей, кто пользуется лицензией' />
+										<TextField {...params} placeholder='Выберите пользователей, кто пользуется лицензией' />
 									)}
 								/>
 							)}
@@ -220,7 +220,6 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 
 					<Field label='Или свободное ФИО (без учётной записи)'>
 						<TextField
-							size='small'
 							fullWidth
 							value={freeName}
 							onChange={e => setFreeName(e.target.value)}
@@ -240,7 +239,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 									value={field.value}
 									onChange={(_e, value) => field.onChange(value)}
 									renderInput={params => (
-										<TextField {...params} size='small' placeholder='Необязательно: устройство, на котором установлена лицензия' />
+										<TextField {...params} placeholder='Необязательно: устройство, на котором установлена лицензия' />
 									)}
 								/>
 							)}
@@ -254,7 +253,6 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 								control={control}
 								render={({ field }) => (
 									<TextField
-										size='small'
 										fullWidth
 										type='number'
 										value={field.value}
@@ -274,7 +272,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 											field.onChange(value ? (value as dayjs.Dayjs).format('YYYY-MM-DD') : null)
 										}
 										slots={{ textField: DateTextField }}
-										slotProps={{ textField: { size: 'small', fullWidth: true } }}
+										slotProps={{ textField: { fullWidth: true } }}
 									/>
 								)}
 							/>
@@ -288,7 +286,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 						<Controller
 							name='comment'
 							control={control}
-							render={({ field }) => <TextField size='small' fullWidth multiline minRows={2} {...field} />}
+							render={({ field }) => <TextField fullWidth multiline minRows={2} {...field} />}
 						/>
 					</Field>
 				</DialogContent>

@@ -32,6 +32,22 @@ func (s *LicenseService) GetByID(ctx context.Context, actorID uuid.UUID, req *mo
 	return data, nil
 }
 
+func (s *LicenseService) GetHints(ctx context.Context, realmID uuid.UUID) (*models.LicenseHints, error) {
+	vendors, err := s.repo.GetVendors(ctx, realmID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license vendors. error: %w", err)
+	}
+	versions, err := s.repo.GetVersions(ctx, realmID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license versions. error: %w", err)
+	}
+	shops, err := s.repo.GetShops(ctx, realmID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license shops. error: %w", err)
+	}
+	return &models.LicenseHints{Vendors: vendors, Versions: versions, Shops: shops}, nil
+}
+
 func (s *LicenseService) GetStats(ctx context.Context, realmID uuid.UUID) (*models.LicenseStats, error) {
 	data, err := s.repo.GetStats(ctx, realmID)
 	if err != nil {
@@ -46,14 +62,21 @@ func normalizeDates(dto *models.LicenseDTO) error {
 	if dto.PurchaseDate, err = parseLicenseDate(dto.PurchaseDate); err != nil {
 		return err
 	}
+	if dto.ActivationDate, err = parseLicenseDate(dto.ActivationDate); err != nil {
+		return err
+	}
 	if dto.ExpiresAt, err = parseLicenseDate(dto.ExpiresAt); err != nil {
 		return err
 	}
 	if dto.PurchaseDate != nil && dto.ExpiresAt != nil && *dto.ExpiresAt < *dto.PurchaseDate {
 		return models.ErrInvalidInput
 	}
-	if dto.PurchasePrice, err = normalizePrice(dto.PurchasePrice); err != nil {
-		return err
+	// Активация — между покупкой и окончанием.
+	if dto.ActivationDate != nil && dto.PurchaseDate != nil && *dto.ActivationDate < *dto.PurchaseDate {
+		return models.ErrInvalidInput
+	}
+	if dto.ActivationDate != nil && dto.ExpiresAt != nil && *dto.ExpiresAt < *dto.ActivationDate {
+		return models.ErrInvalidInput
 	}
 	return nil
 }
@@ -65,6 +88,8 @@ func trimLicenseFields(dto *models.LicenseDTO) {
 	dto.Version = strings.TrimSpace(dto.Version)
 	dto.Edition = strings.TrimSpace(dto.Edition)
 	dto.Login = strings.TrimSpace(dto.Login)
+	dto.Shop = strings.TrimSpace(dto.Shop)
+	dto.OrderNumber = strings.TrimSpace(dto.OrderNumber)
 }
 
 func (s *LicenseService) Create(ctx context.Context, dto *models.LicenseDTO) (*models.License, error) {

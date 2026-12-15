@@ -1,6 +1,7 @@
 import type { FC, ReactNode } from 'react'
 import {
 	Box,
+	Button,
 	Paper,
 	Table,
 	TableBody,
@@ -10,10 +11,11 @@ import {
 	TableRow,
 	Typography,
 } from '@mui/material'
-import { InboxIcon } from 'lucide-mui'
+import { InboxIcon, PackageOpenIcon, PlusIcon } from 'lucide-mui'
 
 import { Loader } from '@/components/Fallback/Loader'
 import { pluralize } from '@/utils/plural'
+import { solidButtonSx } from '../Detail/consts'
 import { useEquipmentTree } from '../treeState'
 
 // Число колонок таблицы оборудования — для colSpan строк загрузки и пустоты.
@@ -29,25 +31,64 @@ type Props = {
 	// Пагинация — в той же строке, что и счётчик (как в архиве заявок):
 	// потребитель передаёт готовый <Pagination/>, таблица ставит его по центру.
 	pagination?: ReactNode
+	// Реестр пуст целиком (не результат фильтров): пустое состояние тогда
+	// говорит «Оборудования пока нет» с кнопкой создания, а не про фильтры.
+	registryEmpty?: boolean
+	canAdd?: boolean
+	onAdd?: () => void
 	children: ReactNode
 }
 
 // Состояние загрузки/пустоты, общее для таблицы (внутри ячейки) и мобильного
-// списка карточек (отдельным блоком).
-const EmptyState = () => (
-	<Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5 }}>
-		<InboxIcon sx={{ fontSize: 36, color: '#d1d5db', mb: 0.5 }} />
-		<Typography sx={{ fontSize: '0.875rem', fontWeight: 500, color: '#6b7280' }}>Ничего не найдено</Typography>
-		<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af' }}>
-			Попробуйте изменить фильтры или сбросить поиск
-		</Typography>
-	</Box>
-)
+// списка карточек (отдельным блоком). Пустой реестр — отдельный текст с
+// кнопкой создания (как в лицензиях): про фильтры там говорить нечего.
+const EmptyState: FC<{ registryEmpty?: boolean; canAdd?: boolean; onAdd?: () => void }> = ({
+	registryEmpty,
+	canAdd,
+	onAdd,
+}) =>
+	registryEmpty ? (
+		<Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5 }}>
+			<PackageOpenIcon sx={{ fontSize: 36, color: '#d1d5db', mb: 0.5 }} />
+			<Typography sx={{ fontSize: '0.875rem', fontWeight: 500, color: '#6b7280' }}>Оборудования пока нет</Typography>
+			<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af', textAlign: 'center' }}>
+				Добавьте первую единицу, чтобы учитывать технику и её место
+			</Typography>
+			{canAdd && onAdd && (
+				<Button
+					size='small'
+					startIcon={<PlusIcon sx={{ fontSize: 16 }} />}
+					onClick={onAdd}
+					sx={{ ...solidButtonSx, mt: 2, height: 36, px: 2, fontSize: 13 }}
+				>
+					Добавить оборудование
+				</Button>
+			)}
+		</Box>
+	) : (
+		<Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5 }}>
+			<InboxIcon sx={{ fontSize: 36, color: '#d1d5db', mb: 0.5 }} />
+			<Typography sx={{ fontSize: '0.875rem', fontWeight: 500, color: '#6b7280' }}>Ничего не найдено</Typography>
+			<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af' }}>
+				Попробуйте изменить фильтры или сбросить поиск
+			</Typography>
+		</Box>
+	)
 
 // Каркас списка оборудования: шапка, состояния загрузки/пустоты и итог. Тело собирает
 // потребитель — дерево или плоский список. На узком экране таблица (minWidth 1040 и
 // горизонтальный скролл) заменяется колонкой карточек, как TaskCardList в заявках.
-export const EquipmentTable: FC<Props> = ({ isLoading, shown, total, empty, pagination, children }) => {
+export const EquipmentTable: FC<Props> = ({
+	isLoading,
+	shown,
+	total,
+	empty,
+	pagination,
+	registryEmpty,
+	canAdd,
+	onAdd,
+	children,
+}) => {
 	const { mobile } = useEquipmentTree()
 
 	// Нижняя строка — как в архиве заявок (TaskListView): счётчик слева,
@@ -106,7 +147,7 @@ export const EquipmentTable: FC<Props> = ({ isLoading, shown, total, empty, pagi
 							border: '1px solid #f3f4f6',
 						}}
 					>
-						<EmptyState />
+						<EmptyState registryEmpty={registryEmpty} canAdd={canAdd} onAdd={onAdd} />
 					</Box>
 				) : (
 					<Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>{children}</Box>
@@ -146,7 +187,7 @@ export const EquipmentTable: FC<Props> = ({ isLoading, shown, total, empty, pagi
 						) : empty ? (
 							<TableRow>
 								<TableCell colSpan={EQUIPMENT_TABLE_COLUMNS} align='center' sx={{ py: 8 }}>
-									<EmptyState />
+									<EmptyState registryEmpty={registryEmpty} canAdd={canAdd} onAdd={onAdd} />
 								</TableCell>
 							</TableRow>
 						) : (

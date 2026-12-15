@@ -368,6 +368,36 @@ func TestLicenseService_TransferAssignment(t *testing.T) {
 	assert.ErrorIs(t, err, models.ErrLicenseAssignmentClosed)
 }
 
+func TestLicenseService_ActivationDateAndHints(t *testing.T) {
+	d := newTestService()
+	purchase := "2026-01-10"
+	activation := "2026-01-05"
+	expires := "2027-01-10"
+
+	// Активация раньше покупки — невалидно.
+	_, err := d.svc.Create(context.Background(), &models.LicenseDTO{
+		RealmID: d.realmID, Name: "Office", Vendor: "MS", Version: "Office 2021",
+		PurchaseDate: &purchase, ActivationDate: &activation, ExpiresAt: &expires, Actor: d.actor(),
+	})
+	assert.ErrorIs(t, err, models.ErrInvalidInput)
+
+	// Корректный порядок дат проходит, подсказки собирают вендора/версию.
+	activation = "2026-01-15"
+	created, err := d.svc.Create(context.Background(), &models.LicenseDTO{
+		RealmID: d.realmID, Name: "Office", Vendor: "MS", Version: "Office 2021", Shop: "Softline",
+		PurchaseDate: &purchase, ActivationDate: &activation, ExpiresAt: &expires, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+	require.NotNil(t, created.ActivationDate)
+	assert.Equal(t, activation, *created.ActivationDate)
+
+	hints, err := d.svc.GetHints(context.Background(), d.realmID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"MS"}, hints.Vendors)
+	assert.Equal(t, []string{"Office 2021"}, hints.Versions)
+	assert.Equal(t, []string{"Softline"}, hints.Shops)
+}
+
 func TestLicenseService_ManualRunPerpetualRejected(t *testing.T) {
 	d := newTestService()
 	categoryID := d.addCategory()

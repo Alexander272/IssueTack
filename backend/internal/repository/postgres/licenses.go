@@ -64,6 +64,10 @@ type Licenses interface {
 	SetRenewalTaskTicket(ctx context.Context, tx Tx, id, ticketID uuid.UUID) error
 	DeleteRenewalTask(ctx context.Context, tx Tx, id uuid.UUID) error
 	GetRenewalTasks(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseRenewalTask, error)
+	// GetVendors/GetVersions — distinct значения для freeSolo-подсказок формы.
+	GetVendors(ctx context.Context, realmID uuid.UUID) ([]string, error)
+	GetVersions(ctx context.Context, realmID uuid.UUID) ([]string, error)
+	GetShops(ctx context.Context, realmID uuid.UUID) ([]string, error)
 }
 
 // licenseSelectBase — выборка лицензии с площадкой, занятыми местами и
@@ -76,8 +80,8 @@ func licenseSelectBase() string {
 			l.total_seats,
 			COALESCE((SELECT SUM(a.seats) FROM %s a
 				WHERE a.license_id = l.id AND a.returned_at IS NULL), 0) AS used_seats,
-			l.purchase_date::text, l.expires_at::text, l.auto_renew, l.supplier,
-			l.purchase_price::text, l.site_id, COALESCE(s.name, '') AS site_name,
+			l.purchase_date::text, l.activation_date::text, l.expires_at::text, l.auto_renew, l.shop, l.order_number,
+			l.site_id, COALESCE(s.name, '') AS site_name,
 			l.renewal_task_enabled, l.notes, l.created_by, l.created_at, l.updated_at,
 			COUNT(*) OVER() AS total_count
 		FROM %s l
@@ -123,11 +127,11 @@ func (r *LicenseRepo) Get(ctx context.Context, filter *models.LicenseFilter) ([]
 	if filter.Search != nil && *filter.Search != "" {
 		pattern := "%" + *filter.Search + "%"
 		w.idx++
-		w.add(fmt.Sprintf(`(l.name ILIKE $%d OR l.vendor ILIKE $%d OR l.supplier ILIKE $%d
-			OR l.external_id ILIKE $%d OR l.version ILIKE $%d OR l.edition ILIKE $%d OR l.login ILIKE $%d)`,
-			w.idx, w.idx+1, w.idx+2, w.idx+3, w.idx+4, w.idx+5, w.idx+6))
-		w.args = append(w.args, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
-		w.idx += 6
+		w.add(fmt.Sprintf(`(l.name ILIKE $%d OR l.vendor ILIKE $%d OR l.shop ILIKE $%d
+			OR l.external_id ILIKE $%d OR l.version ILIKE $%d OR l.edition ILIKE $%d OR l.login ILIKE $%d OR l.order_number ILIKE $%d)`,
+			w.idx, w.idx+1, w.idx+2, w.idx+3, w.idx+4, w.idx+5, w.idx+6, w.idx+7))
+		w.args = append(w.args, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
+		w.idx += 7
 	}
 	if filter.Vendor != nil && *filter.Vendor != "" {
 		w.idx++
@@ -246,17 +250,20 @@ func (r *LicenseRepo) Create(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 	}
 
 	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, name, vendor, external_id, version, edition, login, password, license_key, total_seats,
-			purchase_date, expires_at, auto_renew, supplier, purchase_price, site_id,
+			purchase_date, activation_date, expires_at, auto_renew, shop, order_number, site_id,
 			renewal_task_enabled, notes, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::date, NULLIF($13, '')::date, $14, $15, NULLIF($16, '')::numeric, $17, $18, $19, $20)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::date, NULLIF($13, '')::date, NULLIF($14, '')::date, $15, $16, $17, $18, $19, $20, $21)`,
 		Tables.Licenses)
 
 	_, err := r.getExec(tx).Exec(ctx, query,
 		id, dto.RealmID, dto.Name, dto.Vendor, dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password, dto.LicenseKey, dto.TotalSeats,
-		dto.PurchaseDate, dto.ExpiresAt, dto.AutoRenew, dto.Supplier, dto.PurchasePrice, dto.SiteID,
+		dto.PurchaseDate, dto.ActivationDate, dto.ExpiresAt, dto.AutoRenew, dto.Shop, dto.OrderNumber, dto.SiteID,
 		enabled, dto.Notes, dto.CreatedBy)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	if err := r.ensureShop(ctx, tx, dto.RealmID, dto.Shop); err != nil {
+		return nil, err
 	}
 	return r.getByID(ctx, tx, &models.GetLicenseByIdDTO{ID: id, RealmID: dto.RealmID})
 }
@@ -269,14 +276,15 @@ func (r *LicenseRepo) Update(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 
 	query := fmt.Sprintf(`UPDATE %s SET name=$2, vendor=$3, external_id=$4, version=$5, edition=$6,
 			login=$7, password=$8, license_key=$9, total_seats=$10,
-			purchase_date=NULLIF($11, '')::date, expires_at=NULLIF($12, '')::date, auto_renew=$13,
-			supplier=$14, purchase_price=NULLIF($15, '')::numeric, site_id=$16,
-			renewal_task_enabled=$17, notes=$18, updated_at=NOW()
-		WHERE id=$1 AND realm_id=$19`, Tables.Licenses)
+			purchase_date=NULLIF($11, '')::date, activation_date=NULLIF($12, '')::date,
+			expires_at=NULLIF($13, '')::date, auto_renew=$14,
+			shop=$15, order_number=$16, site_id=$17,
+			renewal_task_enabled=$18, notes=$19, updated_at=NOW()
+		WHERE id=$1 AND realm_id=$20`, Tables.Licenses)
 
 	res, err := r.getExec(tx).Exec(ctx, query,
 		dto.ID, dto.Name, dto.Vendor, dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password, dto.LicenseKey, dto.TotalSeats,
-		dto.PurchaseDate, dto.ExpiresAt, dto.AutoRenew, dto.Supplier, dto.PurchasePrice, dto.SiteID,
+		dto.PurchaseDate, dto.ActivationDate, dto.ExpiresAt, dto.AutoRenew, dto.Shop, dto.OrderNumber, dto.SiteID,
 		enabled, dto.Notes, dto.RealmID)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
@@ -284,7 +292,86 @@ func (r *LicenseRepo) Update(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 	if res.RowsAffected() == 0 {
 		return nil, models.ErrNotFound
 	}
+	if err := r.ensureShop(ctx, tx, dto.RealmID, dto.Shop); err != nil {
+		return nil, err
+	}
 	return r.getByID(ctx, tx, &models.GetLicenseByIdDTO{ID: *dto.ID, RealmID: dto.RealmID})
+}
+
+// distinctTexts — distinct непустых значений колонки реалма для подсказок формы.
+func (r *LicenseRepo) distinctTexts(ctx context.Context, realmID uuid.UUID, column string) ([]string, error) {
+	query := fmt.Sprintf(`SELECT DISTINCT %s FROM %s WHERE realm_id = $1 AND %s <> '' ORDER BY %s`,
+		column, Tables.Licenses, column, column)
+	rows, err := r.db.Query(ctx, query, realmID)
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	defer rows.Close()
+
+	data := []string{}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, MapError(fmt.Errorf("scan row error: %w", err))
+		}
+		data = append(data, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, MapError(fmt.Errorf("rows iteration error: %w", err))
+	}
+	return data, nil
+}
+
+func (r *LicenseRepo) GetVendors(ctx context.Context, realmID uuid.UUID) ([]string, error) {
+	return r.distinctTexts(ctx, realmID, "vendor")
+}
+
+func (r *LicenseRepo) GetVersions(ctx context.Context, realmID uuid.UUID) ([]string, error) {
+	return r.distinctTexts(ctx, realmID, "version")
+}
+
+// GetShops — общий с оборудованием справочник магазинов (equipment_shops)
+// плюс уже встречавшиеся в лицензиях значения, которых там ещё нет.
+func (r *LicenseRepo) GetShops(ctx context.Context, realmID uuid.UUID) ([]string, error) {
+	query := fmt.Sprintf(`SELECT name FROM (
+			SELECT shop AS name FROM %s WHERE realm_id = $1 AND shop <> ''
+			UNION
+			SELECT name FROM %s WHERE realm_id = $1
+		) shops ORDER BY name`, Tables.Licenses, Tables.EquipmentShops)
+	rows, err := r.db.Query(ctx, query, realmID)
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	defer rows.Close()
+
+	data := []string{}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, MapError(fmt.Errorf("scan row error: %w", err))
+		}
+		data = append(data, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, MapError(fmt.Errorf("rows iteration error: %w", err))
+	}
+	return data, nil
+}
+
+// ensureShop дописывает магазин лицензии в общий с оборудованием справочник
+// (как EnsureShop у оборудования): новое значение сразу доступно подсказкам
+// в обеих формах. Вызывается в той же транзакции сохранения лицензии.
+func (r *LicenseRepo) ensureShop(ctx context.Context, tx Tx, realmID uuid.UUID, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil
+	}
+	query := fmt.Sprintf(`INSERT INTO %s (realm_id, name) VALUES ($1, $2)
+		ON CONFLICT (realm_id, name) DO NOTHING`, Tables.EquipmentShops)
+	if _, err := r.getExec(tx).Exec(ctx, query, realmID, name); err != nil {
+		return MapError(fmt.Errorf("failed to ensure shop: %w", err))
+	}
+	return nil
 }
 
 func (r *LicenseRepo) Delete(ctx context.Context, dto *models.DelLicenseDTO) error {

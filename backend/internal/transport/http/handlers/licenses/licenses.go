@@ -74,6 +74,19 @@ func (h *Handler) getByID(c *gin.Context) {
 	response.SendData(c, data)
 }
 
+func (h *Handler) getHints(c *gin.Context) {
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+	data, err := h.service.GetHints(c, realmID)
+	if err != nil {
+		response.SendError(c, err)
+		return
+	}
+	response.SendData(c, data)
+}
+
 func (h *Handler) getStats(c *gin.Context) {
 	realmID, ok := utils.RequireRealmUUID(c)
 	if !ok {

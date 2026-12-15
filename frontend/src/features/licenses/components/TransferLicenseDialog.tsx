@@ -156,7 +156,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 										isOptionEqualToValue={(o, v) => o.id === v.id}
 										value={field.value}
 										onChange={(_e, value) => field.onChange(value)}
-										renderInput={params => <TextField {...params} size='small' placeholder='Выберите сотрудника' />}
+										renderInput={params => <TextField {...params} placeholder='Выберите сотрудника' />}
 									/>
 								)}
 							/>
@@ -167,7 +167,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 								name='holderName'
 								control={control}
 								render={({ field }) => (
-									<TextField size='small' fullWidth placeholder='Иванов Иван Иванович' {...field} />
+									<TextField fullWidth placeholder='Иванов Иван Иванович' {...field} />
 								)}
 							/>
 						</Field>
@@ -183,7 +183,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 										isOptionEqualToValue={(o, v) => o.id === v.id}
 										value={field.value}
 										onChange={(_e, value) => field.onChange(value)}
-										renderInput={params => <TextField {...params} size='small' placeholder='Устройство, на которое переносится лицензия' />}
+										renderInput={params => <TextField {...params} placeholder='Устройство, на которое переносится лицензия' />}
 									/>
 								)}
 							/>
@@ -196,7 +196,6 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 									control={control}
 									render={({ field }) => (
 										<TextField
-											size='small'
 											fullWidth
 											type='number'
 											value={field.value}
@@ -216,7 +215,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 												field.onChange(value ? (value as dayjs.Dayjs).format('YYYY-MM-DD') : null)
 											}
 											slots={{ textField: DateTextField }}
-											slotProps={{ textField: { size: 'small', fullWidth: true } }}
+											slotProps={{ textField: { fullWidth: true } }}
 										/>
 									)}
 								/>
@@ -227,7 +226,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 							<Controller
 								name='comment'
 								control={control}
-								render={({ field }) => <TextField size='small' fullWidth multiline minRows={2} {...field} />}
+								render={({ field }) => <TextField fullWidth multiline minRows={2} {...field} />}
 							/>
 						</Field>
 					</DialogContent>

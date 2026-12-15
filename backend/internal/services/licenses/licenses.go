@@ -96,6 +96,8 @@ type Licenses interface {
 	Update(ctx context.Context, dto *models.LicenseDTO) (*models.License, error)
 	Delete(ctx context.Context, dto *models.DelLicenseDTO) error
 	GetStats(ctx context.Context, realmID uuid.UUID) (*models.LicenseStats, error)
+	// GetHints — distinct вендоры/версии реалма для freeSolo-подсказок формы.
+	GetHints(ctx context.Context, realmID uuid.UUID) (*models.LicenseHints, error)
 
 	Assign(ctx context.Context, dto *models.AssignLicenseDTO) ([]*models.LicenseAssignment, error)
 	ReturnAssignment(ctx context.Context, dto *models.ReturnLicenseDTO) error

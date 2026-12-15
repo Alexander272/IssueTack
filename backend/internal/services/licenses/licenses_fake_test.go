@@ -120,8 +120,8 @@ func (f *fakeLicenseRepo) Create(_ context.Context, _ repository.Tx, dto *models
 		ID: id, RealmID: dto.RealmID, Name: dto.Name, Vendor: dto.Vendor,
 		ExternalID: dto.ExternalID, Version: dto.Version, Edition: dto.Edition,
 		Login: dto.Login, Password: dto.Password, LicenseKey: dto.LicenseKey,
-		TotalSeats: dto.TotalSeats, PurchaseDate: dto.PurchaseDate, ExpiresAt: dto.ExpiresAt,
-		AutoRenew: dto.AutoRenew, Supplier: dto.Supplier, PurchasePrice: dto.PurchasePrice,
+		TotalSeats: dto.TotalSeats, PurchaseDate: dto.PurchaseDate, ActivationDate: dto.ActivationDate, ExpiresAt: dto.ExpiresAt,
+		AutoRenew: dto.AutoRenew, Shop: dto.Shop, OrderNumber: dto.OrderNumber,
 		SiteID: dto.SiteID, RenewalTaskEnabled: enabled, Notes: dto.Notes, CreatedBy: dto.CreatedBy,
 	}
 	f.licenses[id] = l
@@ -139,8 +139,8 @@ func (f *fakeLicenseRepo) Update(_ context.Context, _ repository.Tx, dto *models
 	}
 	l.Name, l.Vendor, l.LicenseKey, l.TotalSeats = dto.Name, dto.Vendor, dto.LicenseKey, dto.TotalSeats
 	l.ExternalID, l.Version, l.Edition, l.Login, l.Password = dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password
-	l.PurchaseDate, l.ExpiresAt, l.AutoRenew = dto.PurchaseDate, dto.ExpiresAt, dto.AutoRenew
-	l.Supplier, l.PurchasePrice, l.SiteID, l.RenewalTaskEnabled, l.Notes = dto.Supplier, dto.PurchasePrice, dto.SiteID, enabled, dto.Notes
+	l.PurchaseDate, l.ActivationDate, l.ExpiresAt, l.AutoRenew = dto.PurchaseDate, dto.ActivationDate, dto.ExpiresAt, dto.AutoRenew
+	l.Shop, l.OrderNumber, l.SiteID, l.RenewalTaskEnabled, l.Notes = dto.Shop, dto.OrderNumber, dto.SiteID, enabled, dto.Notes
 	return f.withUsed(l), nil
 }
 
@@ -285,6 +285,42 @@ func (f *fakeLicenseRepo) GetKeyHistory(_ context.Context, realmID, licenseID uu
 		if h.LicenseID == licenseID && h.RealmID == realmID {
 			cp := *h
 			data = append(data, &cp)
+		}
+	}
+	return data, nil
+}
+
+func (f *fakeLicenseRepo) GetVendors(_ context.Context, realmID uuid.UUID) ([]string, error) {
+	seen := map[string]bool{}
+	data := []string{}
+	for _, l := range f.licenses {
+		if l.RealmID == realmID && l.Vendor != "" && !seen[l.Vendor] {
+			seen[l.Vendor] = true
+			data = append(data, l.Vendor)
+		}
+	}
+	return data, nil
+}
+
+func (f *fakeLicenseRepo) GetVersions(_ context.Context, realmID uuid.UUID) ([]string, error) {
+	seen := map[string]bool{}
+	data := []string{}
+	for _, l := range f.licenses {
+		if l.RealmID == realmID && l.Version != "" && !seen[l.Version] {
+			seen[l.Version] = true
+			data = append(data, l.Version)
+		}
+	}
+	return data, nil
+}
+
+func (f *fakeLicenseRepo) GetShops(_ context.Context, realmID uuid.UUID) ([]string, error) {
+	seen := map[string]bool{}
+	data := []string{}
+	for _, l := range f.licenses {
+		if l.RealmID == realmID && l.Shop != "" && !seen[l.Shop] {
+			seen[l.Shop] = true
+			data = append(data, l.Shop)
 		}
 	}
 	return data, nil

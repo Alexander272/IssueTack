@@ -26,15 +26,34 @@ func TestLicenseRepo_IT(t *testing.T) {
 	categoryID := fixture.category(ctx, pool, realmID, "Лицензии ПО", &groupID)
 
 	expires := time.Now().UTC().AddDate(0, 0, 10).Format("2006-01-02")
-	price := "12345.67"
+	activation := time.Now().UTC().AddDate(0, 0, -5).Format("2006-01-02")
 	created, err := repo.Create(ctx, nil, &models.LicenseDTO{
 		RealmID: realmID, Name: "Office", Vendor: "MS", LicenseKey: "KEY-1",
-		TotalSeats: 2, ExpiresAt: &expires, PurchasePrice: &price,
+		TotalSeats: 2, ExpiresAt: &expires, ActivationDate: &activation,
+		Shop: "Softline", OrderNumber: "№42",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "KEY-1", created.LicenseKey)
-	require.NotNil(t, created.PurchasePrice)
-	assert.Equal(t, "12345.67", *created.PurchasePrice)
+	assert.Equal(t, "Softline", created.Shop)
+	assert.Equal(t, "№42", created.OrderNumber)
+	require.NotNil(t, created.ActivationDate)
+	assert.Equal(t, activation, *created.ActivationDate)
+
+	// Подсказки формы: distinct вендоры/версии реалма.
+	_, err = repo.Create(ctx, nil, &models.LicenseDTO{
+		RealmID: realmID, Name: "Windows", Vendor: "MS", Version: "Windows 11", LicenseKey: "KEY-2",
+	})
+	require.NoError(t, err)
+	vendors, err := repo.GetVendors(ctx, realmID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"MS"}, vendors)
+	versions, err := repo.GetVersions(ctx, realmID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Windows 11"}, versions)
+	// Магазины: общий с оборудованием справочник + уже встречавшиеся в лицензиях.
+	shops, err := repo.GetShops(ctx, realmID)
+	require.NoError(t, err)
+	assert.Contains(t, shops, "Softline")
 
 	// Две выдачи по месту — ок, третья превышает лимит. Actor не нужен:
 	// assigned_by NULL допустим (FK на users), а случайный id в users нет.
@@ -131,6 +150,6 @@ func TestLicenseRepo_IT(t *testing.T) {
 	// Статистика реалма.
 	stats, err := repo.GetStats(ctx, realmID)
 	require.NoError(t, err)
-	assert.Equal(t, 1, stats.Total)
+	assert.Equal(t, 2, stats.Total)
 	assert.Equal(t, 1, stats.ExpiringSoon)
 }

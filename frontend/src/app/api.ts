@@ -166,6 +166,7 @@ export const API = {
 		base: '/licenses' as const,
 		byId: (id: string) => `/licenses/${id}` as const,
 		stats: '/licenses/stats' as const,
+		hints: '/licenses/hints' as const,
 		assignments: (id: string) => `/licenses/${id}/assignments` as const,
 		assign: (id: string) => `/licenses/${id}/assign` as const,
 		returnAssignment: (id: string, assignmentId: string) =>

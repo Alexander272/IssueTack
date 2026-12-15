@@ -103,8 +103,9 @@ const specsOf = (license: ILicense) => [
 	},
 	{ label: 'Дата покупки', value: fmtDate(license.purchaseDate) },
 	{ label: 'Площадка', value: license.siteName || '—' },
-	{ label: 'Поставщик', value: license.supplier || '—' },
-	{ label: 'Цена покупки', value: license.purchasePrice ?? '—' },
+	{ label: 'Магазин', value: license.shop || '—' },
+	{ label: 'Номер заказа', value: license.orderNumber || '—', mono: Boolean(license.orderNumber) },
+	{ label: 'Дата активации', value: fmtDate(license.activationDate) },
 	{ label: 'Задача на продление', value: license.renewalTaskEnabled ? 'включена' : 'отключена в карточке' },
 	...(license.notes ? [{ label: 'Примечание', value: license.notes }] : []),
 ]

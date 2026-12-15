@@ -1,7 +1,7 @@
 import type { FC } from 'react'
-import { Autocomplete, Box, Divider, FormHelperText, TextField } from '@mui/material'
+import { Autocomplete, Box, Divider, FormHelperText, IconButton, TextField, Tooltip } from '@mui/material'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
-import { ChevronDownIcon } from 'lucide-mui'
+import { ChevronDownIcon, InfoIcon } from 'lucide-mui'
 import { Controller, useFormContext, useWatch } from 'react-hook-form'
 import dayjs from 'dayjs'
 
@@ -239,29 +239,44 @@ export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onS
 							/>
 						</Field>
 
-						<Field label='Ввод в эксплуатацию'>
-							<>
-								<Controller
-									control={control}
-									name='commissionedAt'
-									render={({ field }) => (
-										<DatePicker
-											value={field.value ? dayjs(field.value) : null}
-											onChange={date => field.onChange(date ? date.format('YYYY-MM-DD') : null)}
-											slots={{ textField: DateTextField }}
-											slotProps={{ textField: { fullWidth: true, size: 'small' } }}
-											// Будущая дата ввода размещение не создаёт (бэкенд молча
-											// пропускает): не даём выбрать, чтобы сохранение не выглядело
-											// успешным вводом.
-											maxDate={dayjs()}
-										/>
-									)}
-								/>
-								<FormHelperText sx={{ mt: 0.5 }}>
-									Снятие с места дату не стирает. Повторная установка после снятия — новой датой
-									или выдачей на место: та же дата при сохранении не размещает.
-								</FormHelperText>
-							</>
+						<Field
+							label='Ввод в эксплуатацию'
+							headerEnd={
+								<Tooltip
+									title='Снятие с места дату не убирает. Повторно разместить можно новой датой ввода или выдачей на место — с прежней датой сохранение не размещает.'
+									placement='top'
+									slotProps={{ tooltip: { sx: { maxWidth: 320 } } }}
+								>
+									<IconButton
+										size='small'
+										aria-label='Подробнее о дате ввода в эксплуатацию'
+										sx={{ p: 0.25, color: '#6b7280' }}
+										onClick={e => {
+											e.preventDefault()
+											e.stopPropagation()
+										}}
+									>
+										<InfoIcon sx={{ fontSize: 16 }} />
+									</IconButton>
+								</Tooltip>
+							}
+						>
+							<Controller
+								control={control}
+								name='commissionedAt'
+								render={({ field }) => (
+									<DatePicker
+										value={field.value ? dayjs(field.value) : null}
+										onChange={date => field.onChange(date ? date.format('YYYY-MM-DD') : null)}
+										slots={{ textField: DateTextField }}
+										slotProps={{ textField: { fullWidth: true, size: 'small' } }}
+										// Будущая дата ввода размещение не создаёт (бэкенд молча
+										// пропускает): не даём выбрать, чтобы сохранение не выглядело
+										// успешным вводом.
+										maxDate={dayjs()}
+									/>
+								)}
+							/>
 						</Field>
 
 						<DurationField

@@ -46,7 +46,7 @@ export const EquipmentPage: FC = () => {
 		<Box sx={{ p: { xs: 2, sm: 3 } }}>
 			<Header onCreate={openCreate} onImport={() => setImportOpen(true)} />
 
-			<EquipmentList onOpen={setPickedId} />
+			<EquipmentList onOpen={setPickedId} onCreate={() => openCreate(false)} />
 
 			{/* Комплект собирается в своей модалке: она шлёт единицу и состав одним
 			    запросом, а обычная форма единицы — нет. */}

@@ -3,7 +3,14 @@ import { Box, useMediaQuery, useTheme } from '@mui/material'
 
 import { createDefaultEquipmentFilters, isTreeMode, type EquipmentFilters, type TypeFilter } from '../Toolbar/types'
 import { useDebounce } from '@/hooks/useDebounce'
-import { useGetAllEquipmentQuery, useGetEquipmentTreeQuery, useLazyGetEquipmentExportQuery } from '../../equipmentApiSlice'
+import {
+	useGetAllEquipmentQuery,
+	useGetEquipmentStatsQuery,
+	useGetEquipmentTreeQuery,
+	useLazyGetEquipmentExportQuery,
+} from '../../equipmentApiSlice'
+import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
+import { PermRules } from '@/features/access/constants/permissions'
 import { Pagination } from '@/components/Pagination/Pagination'
 import { EquipmentTable } from '../Table'
 import { EquipmentToolbar } from '../Toolbar'
@@ -19,17 +26,24 @@ const IS_KIT_BY_TYPE: Record<TypeFilter, boolean | undefined> = { all: undefined
 
 type Props = {
 	onOpen: (id: string) => void
+	// Создание единицы — для кнопки пустого реестра; диалог живёт на странице.
+	onCreate?: () => void
 }
 
 // Контейнер списка оборудования. Дерево грузится лениво (корни — страницей, дети —
 // при раскрытии), тип сужает набор корней (единицы/комплекты). Поиск и фильтры,
 // которые дерево не понимает, уводят в плоский серверный список. Так браузер не
 // тянет весь справочник: на страницу приходит ровно то, что показано.
-export const EquipmentList: FC<Props> = ({ onOpen }) => {
+export const EquipmentList: FC<Props> = ({ onOpen, onCreate }) => {
 	const theme = useTheme()
 	// Узкий экран — строки-таблицы заменяются карточками. Считаем один раз здесь и
 	// кладём в контекст: строки дерева получают раскладку без своих media query.
 	const mobile = useMediaQuery(theme.breakpoints.down('md'))
+	const canWrite = useCheckPermissions({ anyOf: [PermRules.Equipment.Write] })
+	// Итог по реалму без фильтров — для пустого состояния реестра (тот же
+	// запрос, что в шапке страницы: RTK Query отдаст из кэша).
+	const { data: statsData } = useGetEquipmentStatsQuery()
+	const registryEmpty = statsData?.data !== undefined && statsData.data.units + statsData.data.kits === 0
 	const [filters, setFilters] = useState<EquipmentFilters>(createDefaultEquipmentFilters)
 	const [page, setPage] = useState(0)
 	const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -165,6 +179,9 @@ export const EquipmentList: FC<Props> = ({ onOpen }) => {
 					shown={treeMode ? (rootsData?.length ?? 0) : flatItems.length}
 					total={total}
 					empty={empty}
+					registryEmpty={registryEmpty}
+					canAdd={canWrite}
+					onAdd={onCreate}
 					pagination={
 						totalPages > 1 ? (
 							<Pagination page={safePage + 1} totalPages={totalPages} onClick={handlePageChange} />

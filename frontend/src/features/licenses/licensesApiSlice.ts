@@ -4,6 +4,7 @@ import type {
 	ILicenseAssignment,
 	ILicenseDTO,
 	ILicenseFilter,
+	ILicenseHints,
 	ILicenseKeyHistory,
 	ILicenseList,
 	ILicenseRenewalTask,
@@ -36,6 +37,14 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 			}),
 			providesTags: (_result, _err, id) => [{ type: 'Licenses', id }],
 			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		getLicenseHints: builder.query<{ data: ILicenseHints }, void>({
+			query: () => ({
+				url: API.licenses.hints,
+				method: 'GET',
+			}),
+			providesTags: [{ type: 'Licenses', id: 'ALL' }],
 		}),
 
 		getLicenseStats: builder.query<{ data: ILicenseStats }, void>({
@@ -177,6 +186,7 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 export const {
 	useGetLicensesQuery,
 	useGetLicenseQuery,
+	useGetLicenseHintsQuery,
 	useGetLicenseStatsQuery,
 	useCreateLicenseMutation,
 	useUpdateLicenseMutation,

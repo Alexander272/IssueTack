@@ -36,14 +36,15 @@ type License struct {
 	// UsedSeats — сумма мест по открытым выдачам (вычисляется SQL).
 	UsedSeats    int     `json:"usedSeats" db:"used_seats"`
 	PurchaseDate *string `json:"purchaseDate" db:"purchase_date"`
-	ExpiresAt    *string `json:"expiresAt" db:"expires_at"`
-	AutoRenew    bool    `json:"autoRenew" db:"auto_renew"`
-	Supplier     string  `json:"supplier" db:"supplier"`
-	// PurchasePrice — цена покупки строкой NUMERIC («12345.67»), потому что
-	// деньги в float64 не кладём.
-	PurchasePrice *string    `json:"purchasePrice" db:"purchase_price"`
-	SiteID        *uuid.UUID `json:"siteId" db:"site_id"`
-	SiteName      string     `json:"siteName" db:"site_name"`
+	// ActivationDate — когда ключ активирован у вендора (между покупкой и
+	// окончанием); NULL — ещё не активирована.
+	ActivationDate *string    `json:"activationDate" db:"activation_date"`
+	ExpiresAt      *string    `json:"expiresAt" db:"expires_at"`
+	AutoRenew      bool       `json:"autoRenew" db:"auto_renew"`
+	Shop           string     `json:"shop" db:"shop"`
+	OrderNumber    string     `json:"orderNumber" db:"order_number"`
+	SiteID         *uuid.UUID `json:"siteId" db:"site_id"`
+	SiteName       string     `json:"siteName" db:"site_name"`
 	// RenewalTaskEnabled — создавать ли автоматическую задачу на продление
 	// для этой лицензии (выключено у бессрочных и у продлеваемых вне системы).
 	RenewalTaskEnabled bool       `json:"renewalTaskEnabled" db:"renewal_task_enabled"`
@@ -51,6 +52,14 @@ type License struct {
 	CreatedBy          *uuid.UUID `json:"createdBy" db:"created_by"`
 	CreatedAt          time.Time  `json:"createdAt" db:"created_at"`
 	UpdatedAt          time.Time  `json:"updatedAt" db:"updated_at"`
+}
+
+// LicenseHints — подсказки freeSolo-полей формы: уже встречавшиеся вендоры
+// и версии продуктов реалма (новое значение свободно вводится с клавиатуры).
+type LicenseHints struct {
+	Vendors  []string `json:"vendors"`
+	Versions []string `json:"versions"`
+	Shops    []string `json:"shops"`
 }
 
 // LicenseShort — сокращённое представление лицензии для заявки.
@@ -108,10 +117,11 @@ type LicenseDTO struct {
 	LicenseKey         string     `json:"licenseKey" db:"license_key"`
 	TotalSeats         int        `json:"totalSeats" db:"total_seats" binding:"min=0"`
 	PurchaseDate       *string    `json:"purchaseDate" db:"purchase_date"`
+	ActivationDate     *string    `json:"activationDate" db:"activation_date"`
 	ExpiresAt          *string    `json:"expiresAt" db:"expires_at"`
 	AutoRenew          bool       `json:"autoRenew" db:"auto_renew"`
-	Supplier           string     `json:"supplier" db:"supplier"`
-	PurchasePrice      *string    `json:"purchasePrice" db:"purchase_price"`
+	Shop               string     `json:"shop" db:"shop"`
+	OrderNumber        string     `json:"orderNumber" db:"order_number"`
 	SiteID             *uuid.UUID `json:"siteId" db:"site_id"`
 	RenewalTaskEnabled *bool      `json:"renewalTaskEnabled" db:"renewal_task_enabled"`
 	Notes              string     `json:"notes" db:"notes"`

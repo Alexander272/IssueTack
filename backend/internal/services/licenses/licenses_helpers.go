@@ -65,33 +65,6 @@ func parseLicenseDate(value *string) (*string, error) {
 	return &formatted, nil
 }
 
-// normalizePrice приводит цену к строке NUMERIC: запятая допустима как
-// разделитель, пусто — nil (цена не указана).
-func normalizePrice(value *string) (*string, error) {
-	if value == nil {
-		return nil, nil
-	}
-	s := strings.ReplaceAll(strings.TrimSpace(*value), ",", ".")
-	if s == "" {
-		return nil, nil
-	}
-	parts := strings.Split(s, ".")
-	if len(parts) > 2 || parts[0] == "" {
-		return nil, models.ErrInvalidInput
-	}
-	for _, p := range parts {
-		for _, r := range p {
-			if r < '0' || r > '9' {
-				return nil, models.ErrInvalidInput
-			}
-		}
-	}
-	if len(parts) == 2 && len(parts[1]) > 2 {
-		return nil, models.ErrInvalidInput
-	}
-	return &s, nil
-}
-
 func actorID(actor *models.Actor) uuid.UUID {
 	if actor == nil {
 		return uuid.Nil
@@ -132,10 +105,11 @@ func licenseSnapshot(l *models.License) map[string]any {
 		"totalSeats":         l.TotalSeats,
 		"usedSeats":          l.UsedSeats,
 		"purchaseDate":       strOrNone(l.PurchaseDate),
+		"activationDate":     strOrNone(l.ActivationDate),
 		"expiresAt":          strOrNone(l.ExpiresAt),
 		"autoRenew":          l.AutoRenew,
-		"supplier":           l.Supplier,
-		"purchasePrice":      strOrNone(l.PurchasePrice),
+		"shop":               l.Shop,
+		"orderNumber":        l.OrderNumber,
 		"site":               site,
 		"renewalTaskEnabled": l.RenewalTaskEnabled,
 		"notes":              l.Notes,

@@ -25,6 +25,7 @@ func Register(api *gin.RouterGroup, deps Deps) {
 
 	read.GET("", h.getAll)
 	read.GET("/stats", h.getStats)
+	read.GET("/hints", h.getHints)
 	read.GET("/:id", h.getByID)
 	read.GET("/:id/assignments", h.getAssignments)
 	read.GET("/:id/key-history", h.getKeyHistory)

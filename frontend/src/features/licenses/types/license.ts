@@ -20,10 +20,13 @@ export interface ILicense {
 	totalSeats: number
 	usedSeats: number
 	purchaseDate: string | null
+	/** Дата активации ключа у вендора; null — не активирована/не ведётся. */
+	activationDate: string | null
 	expiresAt: string | null
 	autoRenew: boolean
-	supplier: string
-	purchasePrice: string | null
+	/** Магазин/поставщик (подсказки свободного ввода, как у оборудования). */
+	shop: string
+	orderNumber: string
 	siteId: string | null
 	siteName: string
 	renewalTaskEnabled: boolean
@@ -45,10 +48,12 @@ export interface ILicenseDTO {
 	licenseKey: string
 	totalSeats: number
 	purchaseDate: string | null
+	activationDate: string | null
 	expiresAt: string | null
 	autoRenew: boolean
-	supplier: string
-	purchasePrice: string | null
+	/** Магазин/поставщик (подсказки свободного ввода, как у оборудования). */
+	shop: string
+	orderNumber: string
 	siteId: string | null
 	renewalTaskEnabled: boolean
 	notes: string
@@ -68,6 +73,13 @@ export interface ILicenseFilter {
 	sort?: string
 	limit?: number
 	offset?: number
+}
+
+/** Подсказки freeSolo-полей формы: уже встречавшиеся вендоры/версии реалма. */
+export interface ILicenseHints {
+	vendors: string[]
+	versions: string[]
+	shops: string[]
 }
 
 export interface ILicenseStats {
