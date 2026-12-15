@@ -218,7 +218,7 @@ func (s *LicenseService) buildRenewalTicket(ctx context.Context, subject renewal
 	if title == "" {
 		title = fmt.Sprintf("Обновить лицензию: %s", subject.name)
 	} else {
-		title = fillRenewalTemplate(title, subject, expiresLabel, siteLabel)
+		title = fillRenewalTemplate(title, subject, settings, expiresLabel, siteLabel)
 	}
 	description := settings.Description
 	if description == "" {
@@ -229,7 +229,7 @@ func (s *LicenseService) buildRenewalTicket(ctx context.Context, subject renewal
 		}
 		description += "\nПосле продления обновите дату окончания в карточке лицензии."
 	} else {
-		description = fillRenewalTemplate(description, subject, expiresLabel, siteLabel)
+		description = fillRenewalTemplate(description, subject, settings, expiresLabel, siteLabel)
 		if holders != "" {
 			description += "\nВыдана: " + holders + "."
 		}
@@ -269,13 +269,20 @@ func (s *LicenseService) buildRenewalTicket(ctx context.Context, subject renewal
 	}, nil
 }
 
-// fillRenewalTemplate подставляет плейсхолдеры настроек в заголовок/текст.
-func fillRenewalTemplate(text string, subject renewalSubject, expiresLabel, siteLabel string) string {
+// fillRenewalTemplate подставляет плейсхолдеры настроек в заголовок/текст:
+// {license} {vendor} {expiresAt} {site} {seats} {daysLeft}.
+func fillRenewalTemplate(text string, subject renewalSubject, settings *models.LicenseTaskSettings, expiresLabel, siteLabel string) string {
+	seats := fmt.Sprintf("%d", subject.usedSeats)
+	if subject.totalSeats > 0 {
+		seats = fmt.Sprintf("%d/%d", subject.usedSeats, subject.totalSeats)
+	}
 	replacer := strings.NewReplacer(
 		"{license}", subject.name,
 		"{vendor}", subject.vendor,
 		"{expiresAt}", expiresLabel,
 		"{site}", siteLabel,
+		"{seats}", seats,
+		"{daysLeft}", fmt.Sprintf("%d", settings.DaysBefore),
 	)
 	return replacer.Replace(text)
 }

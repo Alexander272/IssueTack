@@ -107,6 +107,23 @@ func TestLicenseRepo_IT(t *testing.T) {
 	}
 	assert.True(t, found, "лицензия в окне days_before должна быть кандидатом")
 
+	// skip_auto_renew: лицензия с автопродлением вендора выпадает из кандидатов.
+	_, err = repo.Update(ctx, nil, &models.LicenseDTO{
+		ID: &created.ID, RealmID: realmID, Name: "Office", Vendor: "MS", LicenseKey: "KEY-1",
+		TotalSeats: 2, ExpiresAt: &expires, ActivationDate: &activation,
+		Shop: "Softline", OrderNumber: "№42", AutoRenew: true,
+	})
+	require.NoError(t, err)
+	settings.SkipAutoRenew = true
+	require.NoError(t, repo.UpsertTaskSettings(ctx, nil, settings))
+	expiring, err = repo.GetExpiringLicenses(ctx)
+	require.NoError(t, err)
+	for _, item := range expiring {
+		assert.NotEqual(t, created.ID, item.LicenseID, "автопродление + skip_auto_renew — не кандидат")
+	}
+	settings.SkipAutoRenew = false
+	require.NoError(t, repo.UpsertTaskSettings(ctx, nil, settings))
+
 	// Авто-цикл: первая строка вставляется, вторая — нет (уникальный индекс).
 	task := &models.LicenseRenewalTask{
 		ID: uuid.New(), RealmID: realmID, LicenseID: created.ID, ExpiresAt: expires,

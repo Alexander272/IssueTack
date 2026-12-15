@@ -14,7 +14,7 @@ import { Sites } from '@/pages/sites/SitesLazy'
 import { Groups } from '@/pages/groups/GroupsLazy'
 import { Categories } from '@/pages/categories/CategoriesLazy'
 import { Equipment, EquipmentSettings } from '@/pages/equipment/EquipmentLazy'
-import { Licenses } from '@/pages/licenses/LicensesLazy'
+import { Licenses, LicensesSettings } from '@/pages/licenses/LicensesLazy'
 import { NotificationSettings } from '@/pages/settings/NotificationSettingsLazy'
 import { Dashboard } from '@/pages/accesses/dashboard/DashboardLazy'
 import { Realms } from '@/pages/accesses/realms/RealmsLazy'
@@ -89,6 +89,11 @@ const config: RouteObject[] = [
 							{
 								element: <Licenses />,
 								children: [{ index: true }, { path: ':id' }],
+							},
+							{
+								path: AppRoutes.LicensesSettings,
+								element: <RoleRoute permission={PermRules.Licenses.Write} />,
+								children: [{ index: true, element: <LicensesSettings /> }],
 							},
 						],
 					},

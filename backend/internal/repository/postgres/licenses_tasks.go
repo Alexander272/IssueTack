@@ -14,7 +14,7 @@ import (
 
 func (r *LicenseRepo) GetTaskSettings(ctx context.Context, realmID uuid.UUID) (*models.LicenseTaskSettings, error) {
 	query := fmt.Sprintf(`SELECT s.realm_id, s.enabled, s.days_before, s.category_id,
-			COALESCE(c.name, '') AS category_name, s.priority, s.title, s.description,
+			COALESCE(c.name, '') AS category_name, s.priority, s.title, s.description, s.skip_auto_renew,
 			s.created_by, s.updated_at
 		FROM %s s
 		LEFT JOIN %s c ON c.id = s.category_id
@@ -23,7 +23,7 @@ func (r *LicenseRepo) GetTaskSettings(ctx context.Context, realmID uuid.UUID) (*
 	s := &models.LicenseTaskSettings{}
 	err := r.db.QueryRow(ctx, query, realmID).Scan(
 		&s.RealmID, &s.Enabled, &s.DaysBefore, &s.CategoryID,
-		&s.CategoryName, &s.Priority, &s.Title, &s.Description,
+		&s.CategoryName, &s.Priority, &s.Title, &s.Description, &s.SkipAutoRenew,
 		&s.CreatedBy, &s.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -36,15 +36,15 @@ func (r *LicenseRepo) GetTaskSettings(ctx context.Context, realmID uuid.UUID) (*
 }
 
 func (r *LicenseRepo) UpsertTaskSettings(ctx context.Context, tx Tx, settings *models.LicenseTaskSettings) error {
-	query := fmt.Sprintf(`INSERT INTO %s (realm_id, enabled, days_before, category_id, priority, title, description, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	query := fmt.Sprintf(`INSERT INTO %s (realm_id, enabled, days_before, category_id, priority, title, description, skip_auto_renew, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (realm_id) DO UPDATE SET enabled = EXCLUDED.enabled, days_before = EXCLUDED.days_before,
 			category_id = EXCLUDED.category_id, priority = EXCLUDED.priority, title = EXCLUDED.title,
-			description = EXCLUDED.description, updated_at = NOW()`,
+			description = EXCLUDED.description, skip_auto_renew = EXCLUDED.skip_auto_renew, updated_at = NOW()`,
 		Tables.LicenseTaskSettings)
 	_, err := r.getExec(tx).Exec(ctx, query,
 		settings.RealmID, settings.Enabled, settings.DaysBefore, settings.CategoryID,
-		settings.Priority, settings.Title, settings.Description, settings.CreatedBy)
+		settings.Priority, settings.Title, settings.Description, settings.SkipAutoRenew, settings.CreatedBy)
 	if err != nil {
 		return MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -63,13 +63,14 @@ func (r *LicenseRepo) GetExpiringLicenses(ctx context.Context) ([]*models.Licens
 			COALESCE(s.name, '') AS site_name, l.total_seats,
 			COALESCE((SELECT SUM(a.seats) FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL), 0) AS used_seats,
 			st.realm_id, st.enabled, st.days_before, st.category_id, COALESCE(c.name, '') AS category_name,
-			st.priority, st.title, st.description, st.created_by, st.updated_at
+			st.priority, st.title, st.description, st.skip_auto_renew, st.created_by, st.updated_at
 		FROM %s l
 		JOIN %s st ON st.realm_id = l.realm_id AND st.enabled AND st.category_id IS NOT NULL
 		LEFT JOIN %s c ON c.id = st.category_id
 		LEFT JOIN %s s ON s.id = l.site_id
 		WHERE l.expires_at IS NOT NULL
 			AND l.renewal_task_enabled
+			AND NOT (st.skip_auto_renew AND l.auto_renew)
 			AND l.expires_at <= CURRENT_DATE + st.days_before
 			AND l.expires_at >= CURRENT_DATE - st.days_before
 			AND NOT EXISTS (
@@ -98,7 +99,7 @@ func (r *LicenseRepo) GetExpiringLicenses(ctx context.Context) ([]*models.Licens
 			&item.SiteName, &item.TotalSeats, &item.UsedSeats,
 			&item.Settings.RealmID, &item.Settings.Enabled, &item.Settings.DaysBefore, &categoryID,
 			&item.Settings.CategoryName, &item.Settings.Priority, &item.Settings.Title, &item.Settings.Description,
-			&item.Settings.CreatedBy, &item.Settings.UpdatedAt,
+			&item.Settings.SkipAutoRenew, &item.Settings.CreatedBy, &item.Settings.UpdatedAt,
 		); err != nil {
 			return nil, MapError(fmt.Errorf("scan row error: %w", err))
 		}

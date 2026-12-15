@@ -183,11 +183,12 @@ func TestLicenseService_TaskSettingsSupervisorAndCategory(t *testing.T) {
 
 	// Первое сохранение фиксирует автора правила; второе (другим) его сохраняет.
 	saved, err := d.svc.SaveTaskSettings(context.Background(), d.actorID, d.realmID, &models.LicenseTaskSettingsDTO{
-		Enabled: true, DaysBefore: 14, CategoryID: &categoryID, Priority: "high", Actor: d.actor(),
+		Enabled: true, DaysBefore: 14, CategoryID: &categoryID, Priority: "high", SkipAutoRenew: true, Actor: d.actor(),
 	})
 	require.NoError(t, err)
 	require.NotNil(t, saved.CreatedBy)
 	assert.Equal(t, d.actorID, *saved.CreatedBy)
+	assert.True(t, saved.SkipAutoRenew)
 
 	otherActor := uuid.New()
 	saved, err = d.svc.SaveTaskSettings(context.Background(), otherActor, d.realmID, &models.LicenseTaskSettingsDTO{
@@ -218,7 +219,9 @@ func (d *testDeps) expiringFixture(t *testing.T) (*models.License, uuid.UUID, *m
 
 func TestLicenseService_ProcessExpiringOncePerCycle(t *testing.T) {
 	d := newTestService()
-	license, _, _ := d.expiringFixture(t)
+	license, _, settings := d.expiringFixture(t)
+	settings.Title = "Обновить {license} ({seats}) за {daysLeft} дн."
+	settings.Description = "Действует до {expiresAt}, площадка {site}"
 
 	require.NoError(t, d.svc.ProcessExpiring(context.Background()))
 	require.Len(t, d.tickets.created, 1)
@@ -227,6 +230,8 @@ func TestLicenseService_ProcessExpiringOncePerCycle(t *testing.T) {
 	require.NotNil(t, ticket.DueDate)
 	assert.Equal(t, "2027-01-15", ticket.DueDate.Format("2006-01-02"), "срок задачи — дата истечения лицензии")
 	assert.Nil(t, ticket.AssigneeID, "исполнитель — из категории (autoAssign), не автор правила")
+	assert.Equal(t, "Обновить Office (0/5) за 30 дн.", ticket.Title)
+	assert.Contains(t, ticket.Description, "Действует до 15.01.2027")
 
 	// Повторный прогон того же цикла — без новой заявки.
 	require.NoError(t, d.svc.ProcessExpiring(context.Background()))

@@ -89,9 +89,10 @@ func (s *LicenseService) SaveTaskSettings(ctx context.Context, actorID, realmID 
 		DaysBefore:  dto.DaysBefore,
 		CategoryID:  dto.CategoryID,
 		Priority:    dto.Priority,
-		Title:       strings.TrimSpace(dto.Title),
-		Description: strings.TrimSpace(dto.Description),
-		CreatedBy:   &createdBy,
+		Title:         strings.TrimSpace(dto.Title),
+		Description:   strings.TrimSpace(dto.Description),
+		SkipAutoRenew: dto.SkipAutoRenew,
+		CreatedBy:     &createdBy,
 	}
 	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		return s.repo.UpsertTaskSettings(ctx, tx, settings)

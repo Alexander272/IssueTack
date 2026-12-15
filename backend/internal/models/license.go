@@ -264,7 +264,9 @@ type LicenseTaskSettings struct {
 	Priority     string     `json:"priority" db:"priority"`
 	Title        string     `json:"title" db:"title"`
 	Description  string     `json:"description" db:"description"`
-	CreatedBy    *uuid.UUID `json:"createdBy" db:"created_by"`
+	// SkipAutoRenew — не создавать авто-задачу для лицензий с автопродлением вендора.
+	SkipAutoRenew bool       `json:"skipAutoRenew" db:"skip_auto_renew"`
+	CreatedBy     *uuid.UUID `json:"createdBy" db:"created_by"`
 	// Configured — строка настроек в БД существует (иначе отданы дефолты UI).
 	Configured bool      `json:"configured" db:"-"`
 	UpdatedAt  time.Time `json:"updatedAt" db:"updated_at"`
@@ -279,7 +281,8 @@ type LicenseTaskSettingsDTO struct {
 	Priority    string     `json:"priority" db:"priority"`
 	Title       string     `json:"title" db:"title"`
 	Description string     `json:"description" db:"description"`
-	CreatedBy   *uuid.UUID `json:"-" db:"created_by"`
+	SkipAutoRenew bool     `json:"skipAutoRenew" db:"skip_auto_renew"`
+	CreatedBy   *uuid.UUID   `json:"-" db:"created_by"`
 	Actor       *Actor     `json:"-"`
 }
 

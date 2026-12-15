@@ -177,6 +177,8 @@ export interface ILicenseTaskSettings {
 	priority: string
 	title: string
 	description: string
+	/** Не создавать авто-задачу для лицензий с автопродлением вендора. */
+	skipAutoRenew: boolean
 	createdBy: string | null
 	configured: boolean
 	updatedAt: string
@@ -189,4 +191,5 @@ export interface ILicenseTaskSettingsDTO {
 	priority: string
 	title: string
 	description: string
+	skipAutoRenew: boolean
 }
