@@ -203,39 +203,45 @@ export const TaskRow = ({ task, view, onClick, expanded, onToggleDescription, sx
 
 				{show('site') && (
 					<TableCell sx={{ py: 1, px: cellPaddingX('site') }}>
-						<Tooltip title={task.site?.name ?? '—'} placement='top'>
-							<Box
-								sx={{
-									display: 'inline-flex',
-									alignItems: 'center',
-									px: 1.5,
-									py: 1,
-									borderRadius: '999px',
-									fontSize: '0.75rem',
-									fontWeight: 500,
-									bgcolor: '#f3f4f6',
-									color: '#374151',
-									maxWidth: '100%',
-									minWidth: 0,
-								}}
-							>
-								<Typography
-									component='span'
+						{/* Без площадки — простое серое «—»: пилюля с одним тире
+						    выглядела серым кружком без смысла. */}
+						{task.site?.name ? (
+							<Tooltip title={task.site.name} placement='top'>
+								<Box
 									sx={{
-										display: 'block',
-										minWidth: 0,
-										overflow: 'hidden',
-										textOverflow: 'ellipsis',
-										whiteSpace: 'nowrap',
+										display: 'inline-flex',
+										alignItems: 'center',
+										px: 1.5,
+										py: 1,
+										borderRadius: '999px',
 										fontSize: '0.75rem',
 										fontWeight: 500,
-										lineHeight: 1,
+										bgcolor: '#f3f4f6',
+										color: '#374151',
+										maxWidth: '100%',
+										minWidth: 0,
 									}}
 								>
-									{task.site?.name ?? '—'}
-								</Typography>
-							</Box>
-						</Tooltip>
+									<Typography
+										component='span'
+										sx={{
+											display: 'block',
+											minWidth: 0,
+											overflow: 'hidden',
+											textOverflow: 'ellipsis',
+											whiteSpace: 'nowrap',
+											fontSize: '0.75rem',
+											fontWeight: 500,
+											lineHeight: 1,
+										}}
+									>
+										{task.site.name}
+									</Typography>
+								</Box>
+							</Tooltip>
+						) : (
+							<Typography sx={{ fontSize: '0.875rem', color: '#9ca3af' }}>—</Typography>
+						)}
 					</TableCell>
 				)}
 

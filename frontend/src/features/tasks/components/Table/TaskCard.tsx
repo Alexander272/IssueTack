@@ -142,22 +142,24 @@ export const TaskCard = ({ task, view, onClick }: Props) => {
 					>
 						{task.category.name}
 					</Box>
-					<Box
-						component='span'
-						sx={{
-							display: 'inline-flex',
-							alignItems: 'center',
-							px: 1.25,
-							py: 0.25,
-							borderRadius: '999px',
-							fontSize: '0.7rem',
-							fontWeight: 500,
-							bgcolor: '#f3f4f6',
-							color: '#374151',
-						}}
-					>
-						{task.site?.name ?? '—'}
-					</Box>
+					{task.site?.name && (
+						<Box
+							component='span'
+							sx={{
+								display: 'inline-flex',
+								alignItems: 'center',
+								px: 1.25,
+								py: 0.25,
+								borderRadius: '999px',
+								fontSize: '0.7rem',
+								fontWeight: 500,
+								bgcolor: '#f3f4f6',
+								color: '#374151',
+							}}
+						>
+							{task.site.name}
+						</Box>
+					)}
 				</Stack>
 
 				<Box sx={{ mb: subtaskProgress && subtaskProgress.total > 0 ? 1.5 : 0 }}>
