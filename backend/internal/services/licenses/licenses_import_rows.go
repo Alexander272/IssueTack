@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -208,6 +209,9 @@ func parseLicenseImportBool(text string) (*bool, error) {
 // splitLicenseHolders режет ячейку держателей. Основной разделитель — «;»;
 // если его в ячейке нет, список мог быть записан через запятую («Иванов И.И.,
 // Петров П.П.») — тогда режем по запятой. «|» и перевод строки режут всегда.
+// Дополнительно сегмент без разделителей, целиком состоящий из групп
+// «Фамилия И.О.»/«Фамилия ИИ» («Кононец В.А. Маркова М.Д. Бабин АВ.»),
+// разбивается на людей — в исходных Excel-выгрузках такое встречается.
 func splitLicenseHolders(text string) []string {
 	separator := func(r rune) bool { return r == ';' || r == '|' || r == '\n' }
 	if !strings.Contains(text, ";") {
@@ -217,10 +221,37 @@ func splitLicenseHolders(text string) []string {
 	holders := []string{}
 	for _, part := range parts {
 		if trimmed := strings.TrimSpace(part); trimmed != "" {
-			holders = append(holders, trimmed)
+			holders = append(holders, splitRunTogetherHolders(trimmed)...)
 		}
 	}
 	return holders
+}
+
+// licenseHolderPersonRun — один человек в склеенной строке: фамилия (кириллица
+// или латиница, дефис допустим в обеих частях) и инициалы с точками
+// («В.А.») или без («АВ»). Зеркалит фронтовый splitFreeNameIntoPeople —
+// тот нужен уже импортированным данным, этот — новым импортам.
+var licenseHolderPersonRun = regexp.MustCompile(
+	`[А-ЯЁA-Z][а-яёa-z]+(?:-[А-ЯЁA-Z][а-яёa-z]+)*\s+(?:[А-ЯЁA-Z]\.\s*){1,2}|[А-ЯЁA-Z][а-яёa-z]+(?:-[А-ЯЁA-Z][а-яёa-z]+)*\s+[А-ЯЁA-Z]{1,2}\.?`)
+
+// splitRunTogetherHolders разбивает сегмент на отдельных людей, только если
+// сегмент ЦЕЛИКОМ состоит из таких групп (минимум две): иначе возвращает его
+// как есть — оборудование, подразделения со скобками и полные ФИО с
+// отчеством не должны резаться эвристикой.
+func splitRunTogetherHolders(part string) []string {
+	matches := licenseHolderPersonRun.FindAllString(part, -1)
+	if len(matches) < 2 {
+		return []string{part}
+	}
+	normalize := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	trimmed := make([]string, len(matches))
+	for i, m := range matches {
+		trimmed[i] = strings.TrimSpace(m)
+	}
+	if normalize(strings.Join(trimmed, " ")) != normalize(part) {
+		return []string{part}
+	}
+	return trimmed
 }
 
 func licenseImportErrorMessage(err error) string {

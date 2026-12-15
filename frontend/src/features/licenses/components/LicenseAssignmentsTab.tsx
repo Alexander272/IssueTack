@@ -1,6 +1,18 @@
 import { type FC, useState } from 'react'
-import { Box, Button, Stack, Typography } from '@mui/material'
-import { ArrowRightLeftIcon, Undo2Icon, UserPlusIcon } from 'lucide-mui'
+import {
+	Autocomplete,
+	Box,
+	Button,
+	IconButton,
+	InputAdornment,
+	Stack,
+	TextField,
+	Tooltip,
+	Typography,
+	useMediaQuery,
+	useTheme,
+} from '@mui/material'
+import { ArrowRightLeftIcon, MonitorIcon, SearchIcon, Undo2Icon, UserIcon, UserPlusIcon, UsersIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
@@ -10,34 +22,7 @@ import { TransferLicenseDialog } from './TransferLicenseDialog'
 import { useReturnLicenseAssignmentMutation } from '../licensesApiSlice'
 import { hasFreeSeats, licenseHolderLabel } from '../utils/licenseStatus'
 import { Loader } from '@/components/Fallback/Loader'
-import { softButtonSx } from './detailConsts'
-import { DetailCard } from './DetailCard'
-
-// Пилюля статуса выдачи в стиле EquipmentStatusBadge: фон-точка.
-const StatusPill: FC<{ active: boolean }> = ({ active }) => {
-	const color = active ? '#16a34a' : '#64748b'
-	return (
-		<Box
-			sx={{
-				display: 'inline-flex',
-				alignItems: 'center',
-				gap: 0.75,
-				px: 1.25,
-				py: 0.5,
-				borderRadius: '999px',
-				bgcolor: `${color}1a`,
-				color,
-				whiteSpace: 'nowrap',
-				flexShrink: 0,
-			}}
-		>
-			<Box component='span' sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: color }} />
-			<Typography component='span' sx={{ fontSize: '0.75rem', fontWeight: 500, lineHeight: 1 }}>
-				{active ? 'Активна' : 'Возвращена'}
-			</Typography>
-		</Box>
-	)
-}
+import { LICENSE_ACCENT, sectionLabelSx, softButtonSx } from './detailConsts'
 
 type Props = {
 	license: ILicense
@@ -47,11 +32,23 @@ type Props = {
 	onAssign: () => void
 }
 
+const holderKindOf = (a: ILicenseAssignment) => (a.holderUserId ? 'employee' : a.holderName ? 'free' : 'device')
+
+const KIND_META = {
+	employee: { Icon: UserIcon, label: 'Сотрудник', bgcolor: `${LICENSE_ACCENT}1a`, color: LICENSE_ACCENT },
+	free: { Icon: UsersIcon, label: 'Свободное ФИО', bgcolor: '#8b5cf61a', color: '#8b5cf6' },
+	device: { Icon: MonitorIcon, label: 'Устройство', bgcolor: '#f1f5f9', color: '#64748b' },
+} as const
+
 export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoading, canWrite, onAssign }) => {
+	const theme = useTheme()
+	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const licenseId = license.id
 	const [returnAssignment] = useReturnLicenseAssignmentMutation()
 	const [returnTarget, setReturnTarget] = useState<ILicenseAssignment | null>(null)
 	const [transferTarget, setTransferTarget] = useState<ILicenseAssignment | null>(null)
+	const [query, setQuery] = useState('')
+	const [siteIdFilter, setSiteIdFilter] = useState('all')
 
 	const handleReturn = async () => {
 		if (!returnTarget) return
@@ -71,106 +68,313 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 			</Box>
 		)
 
-	const open = (assignments ?? []).filter(a => !a.returnedAt)
-	const closed = (assignments ?? []).filter(a => a.returnedAt)
+	const allAssignments = assignments ?? []
+	const open = allAssignments.filter(a => !a.returnedAt)
+	const closed = allAssignments.filter(a => a.returnedAt)
+	const showSiteFilter = allAssignments.length > 10
+	const hasSiteColumn = allAssignments.some(a => a.siteName)
 
-	const row = (a: ILicenseAssignment) => (
-		<Box
-			key={a.id}
-			sx={{
-				display: 'flex',
-				alignItems: 'center',
-				gap: 2,
-				px: 2,
-				py: 1.5,
-				border: '1px solid #e9eef5',
-				borderRadius: '12px',
-				bgcolor: '#fff',
-				flexWrap: 'wrap',
-				opacity: a.returnedAt ? 0.75 : 1,
-			}}
-		>
-			<Box sx={{ flexGrow: 1, minWidth: 180 }}>
-				<Typography sx={{ fontSize: '0.875rem', fontWeight: 600, color: '#111827' }}>
-					{licenseHolderLabel(a)}
-					{a.seats > 1 && (
-						<Typography component='span' sx={{ fontSize: '0.875rem', fontWeight: 500, color: '#6b7280' }}>
-							{' · '}
-							{a.seats} мест
-						</Typography>
-					)}
-				</Typography>
-				<Typography sx={{ fontSize: '0.75rem', color: '#6b7280' }}>
-					{[
-						a.equipmentName && `Оборудование: ${a.equipmentName}`,
-						a.siteName && `Площадка: ${a.siteName}`,
-						a.transferredFromHolderName && `Перенесена от: ${a.transferredFromHolderName}`,
-						`Выдано: ${getDate(a.assignedAt)}`,
-						a.returnedAt && `Возвращено: ${getDate(a.returnedAt)}`,
-					]
-						.filter(Boolean)
-						.join(' · ')}
-				</Typography>
-				{a.comment && (
-					<Typography variant='body2' sx={{ color: '#9ca3af' }}>
-						{a.comment}
-					</Typography>
-				)}
-			</Box>
-			<StatusPill active={!a.returnedAt} />
-			{canWrite && !a.returnedAt && (
-				<>
-					<Button
-						size='small'
-						startIcon={<ArrowRightLeftIcon sx={{ fontSize: 14 }} />}
-						onClick={() => setTransferTarget(a)}
-						sx={softButtonSx}
-					>
-						Передать
-					</Button>
-					<Button
-						size='small'
-						startIcon={<Undo2Icon sx={{ fontSize: 14 }} />}
-						onClick={() => setReturnTarget(a)}
-						sx={softButtonSx}
-					>
-						Вернуть
-					</Button>
-				</>
+	const sitesById = new Map<string, string>()
+	allAssignments.forEach(a => {
+		if (a.siteId && a.siteName) sitesById.set(a.siteId, a.siteName)
+	})
+	const siteOptions = [
+		{ id: 'all', name: 'Все площадки' },
+		...Array.from(sitesById.entries())
+			.map(([id, name]) => ({ id, name }))
+			.sort((x, y) => x.name.localeCompare(y.name, 'ru')),
+	]
+
+	const matchesFilter = (a: ILicenseAssignment) => {
+		if (siteIdFilter !== 'all' && a.siteId !== siteIdFilter) return false
+		const q = query.trim().toLowerCase()
+		if (!q) return true
+		return `${a.holderFullName} ${a.holderName} ${a.equipmentName}`.toLowerCase().includes(q)
+	}
+	const visibleOpen = open.filter(matchesFilter)
+	const visibleClosed = closed.filter(matchesFilter)
+
+	const columnsSx = {
+		display: 'grid',
+		alignItems: 'center',
+		gap: 2,
+		px: { xs: 1.5, sm: 2 },
+		gridTemplateColumns: {
+			xs: 'minmax(0, 1fr) auto',
+			sm: hasSiteColumn ? 'minmax(200px, 2fr) 130px 150px 110px 84px' : 'minmax(200px, 2fr) 130px 110px 84px',
+		},
+	} as const
+
+	const headerCellSx = { fontSize: 12, fontWeight: 600, color: '#64748b' } as const
+
+	const renderHeader = () => (
+		<Box sx={{ ...columnsSx, py: 1.25, bgcolor: '#f8fafc', borderBottom: '1px solid #e5e7eb' }}>
+			<Typography sx={headerCellSx}>Держатель</Typography>
+			<Typography sx={{ ...headerCellSx, display: { xs: 'none', sm: 'block' } }}>Тип</Typography>
+			{hasSiteColumn && (
+				<Typography sx={{ ...headerCellSx, display: { xs: 'none', sm: 'block' } }}>Площадка</Typography>
 			)}
+			<Typography sx={{ ...headerCellSx, display: { xs: 'none', sm: 'block' } }}>Выдано</Typography>
+			<Box />
 		</Box>
 	)
 
-	return (
-		<Stack spacing={2}>
-			<DetailCard
-				title={`Кто пользуется (${open.length})`}
-				action={
-					canWrite && hasFreeSeats(license) ? (
+	const renderRow = (a: ILicenseAssignment) => {
+		const kind = holderKindOf(a)
+		const meta = KIND_META[kind]
+		const KindIcon = meta.Icon
+		const secondary = [
+			isMobile && meta.label,
+			isMobile && getDate(a.assignedAt),
+			kind !== 'device' && a.equipmentName && `Оборудование: ${a.equipmentName}`,
+			a.transferredFromHolderName && `Перенесена от: ${a.transferredFromHolderName}`,
+			a.returnedAt && `Возвращено: ${getDate(a.returnedAt)}`,
+			a.comment,
+		]
+			.filter(Boolean)
+			.join(' · ')
+		return (
+			<Box
+				key={a.id}
+				sx={{
+					...columnsSx,
+					py: 1.25,
+					bgcolor: '#fff',
+					opacity: a.returnedAt ? 0.75 : 1,
+					'&:not(:last-child)': { borderBottom: '1px solid #eef2f6' },
+				}}
+			>
+				<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+					<Box
+						title={meta.label}
+						sx={{
+							width: 32,
+							height: 32,
+							// На мобильном плитка круглая (как аватар в макете), на десктопе — скруглённый квадрат.
+							borderRadius: { xs: '50%', sm: '10px' },
+							flexShrink: 0,
+							display: 'flex',
+							alignItems: 'center',
+							justifyContent: 'center',
+							bgcolor: meta.bgcolor,
+							color: meta.color,
+						}}
+					>
+						<KindIcon sx={{ fontSize: 16 }} />
+					</Box>
+					<Box sx={{ minWidth: 0 }}>
+						{/* На мобильном имя переносится (как в макете), на десктопе
+						    режется многоточием в пределах колонки таблицы. */}
+						<Typography
+							sx={{
+								fontSize: 14,
+								fontWeight: 600,
+								color: '#111827',
+								overflow: 'hidden',
+								textOverflow: 'ellipsis',
+								whiteSpace: { xs: 'normal', sm: 'nowrap' },
+							}}
+							title={licenseHolderLabel(a)}
+						>
+							{licenseHolderLabel(a)}
+							{a.seats > 1 && (
+								<Typography component='span' sx={{ fontSize: 14, fontWeight: 500, color: '#6b7280' }}>
+									{` · ${a.seats} мест`}
+								</Typography>
+							)}
+						</Typography>
+						{secondary && (
+							<Typography
+								sx={{
+									fontSize: '0.75rem',
+									color: '#6b7280',
+									overflow: 'hidden',
+									textOverflow: 'ellipsis',
+									whiteSpace: { xs: 'normal', sm: 'nowrap' },
+								}}
+								title={secondary}
+							>
+								{secondary}
+							</Typography>
+						)}
+					</Box>
+				</Box>
+				<Typography sx={{ fontSize: 14, color: '#374151', display: { xs: 'none', sm: 'block' } }}>
+					{meta.label}
+				</Typography>
+				{hasSiteColumn && (
+					<Typography sx={{ fontSize: 14, color: '#374151', display: { xs: 'none', sm: 'block' } }} noWrap>
+						{a.siteName || '—'}
+					</Typography>
+				)}
+				<Typography sx={{ fontSize: 14, color: '#374151', display: { xs: 'none', sm: 'block' } }}>
+					{getDate(a.assignedAt)}
+				</Typography>
+				{canWrite && !a.returnedAt ? (
+					<Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.25 }}>
+						<Tooltip title='Передать' placement='top'>
+							<IconButton
+								size='small'
+								aria-label='Передать'
+								onClick={() => setTransferTarget(a)}
+								sx={{
+									color: '#64748b',
+									p: isMobile ? 1.25 : 0.75,
+									'&:hover': { color: 'primary.main', bgcolor: '#f8fafc' },
+								}}
+							>
+								<ArrowRightLeftIcon sx={{ fontSize: 16 }} />
+							</IconButton>
+						</Tooltip>
+						<Tooltip title='Вернуть' placement='top'>
+							<IconButton
+								size='small'
+								aria-label='Вернуть'
+								onClick={() => setReturnTarget(a)}
+								sx={{
+									color: '#64748b',
+									p: isMobile ? 1.25 : 0.75,
+									'&:hover': { color: 'primary.main', bgcolor: '#f8fafc' },
+								}}
+							>
+								<Undo2Icon sx={{ fontSize: 16 }} />
+							</IconButton>
+						</Tooltip>
+					</Box>
+				) : (
+					<Box />
+				)}
+			</Box>
+		)
+	}
+
+	const renderTable = (list: ILicenseAssignment[]) => (
+		<Box sx={{ border: '1px solid #e5e7eb', borderRadius: '12px', overflow: 'hidden', bgcolor: '#fff' }}>
+			{renderHeader()}
+			{list.map(renderRow)}
+		</Box>
+	)
+
+	const assignAction = canWrite ? (
+		// Счётчик мест — под кнопкой: не ужимает строку поиска и привязан именно
+		// к действию выдачи (объясняет disabled-состояние кнопки при лимите).
+		// На мобильном кнопка — во всю ширину строки тулбара, счётчик под ней по центру.
+		// На маленьких экранах кнопка выдачи — над поиском (порядок тулбара ниже),
+		// поиск примыкает вплотную к таблице.
+		<Box
+			sx={{
+				display: 'flex',
+				flexDirection: 'column',
+				alignItems: { xs: 'stretch', sm: 'flex-end' },
+				gap: 0.25,
+				flexShrink: 0,
+				width: { xs: '100%', sm: 'auto' },
+				order: { xs: -1, sm: 0 },
+			}}
+		>
+			{hasFreeSeats(license) ? (
+				<Button
+					size='small'
+					startIcon={<UserPlusIcon sx={{ fontSize: 14 }} />}
+					onClick={onAssign}
+					sx={{ ...softButtonSx, width: { xs: '100%', sm: 'auto' } }}
+				>
+					Выдать
+				</Button>
+			) : (
+				<Tooltip title={`Нет свободных мест (${license.usedSeats}/${license.totalSeats})`}>
+					<Box component='span' sx={{ display: 'block', width: { xs: '100%', sm: 'auto' } }}>
 						<Button
 							size='small'
 							startIcon={<UserPlusIcon sx={{ fontSize: 14 }} />}
-							onClick={onAssign}
-							sx={softButtonSx}
+							disabled
+							sx={{
+								...softButtonSx,
+								width: { xs: '100%', sm: 'auto' },
+								'&.Mui-disabled': { borderColor: '#e2e8f0', color: '#94a3b8', bgcolor: '#fff' },
+							}}
 						>
 							Выдать
 						</Button>
-					) : undefined
-				}
-			>
-				{open.length === 0 && !isLoading ? (
-					<Typography variant='body2' sx={{ color: '#6b7280' }}>
-						Сейчас лицензия никому не выдана.
-					</Typography>
-				) : (
-					<Stack spacing={1.25}>{open.map(row)}</Stack>
+					</Box>
+				</Tooltip>
+			)}
+			{license.totalSeats > 0 && (
+				<Typography
+					variant='caption'
+					sx={{ color: 'text.secondary', whiteSpace: 'nowrap', textAlign: { xs: 'center', sm: 'right' } }}
+				>
+					{`Занято ${license.usedSeats} из ${license.totalSeats} мест`}
+				</Typography>
+			)}
+		</Box>
+	) : undefined
+
+	return (
+		<Stack spacing={2}>
+			{/* Тулбар и первая таблица — одной группой с малым интервалом:
+			    поиск вплотную к таблице, общий spacing=2 только между секциями. */}
+			<Stack spacing={1.25}>
+			{/* Поиск, фильтр площадки и кнопка выдачи — одна строка без переноса
+			    на десктопе; счётчик мест — под кнопкой (колонкой assignAction). */}
+			<Box sx={{ display: 'flex', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' }, alignItems: 'flex-start' }}>
+				<TextField
+					fullWidth
+					value={query}
+					onChange={e => setQuery(e.target.value)}
+					placeholder='Поиск по держателям'
+					sx={{ flexGrow: 1, minWidth: { xs: 220, sm: 160 } }}
+					slotProps={{
+						input: {
+							startAdornment: (
+								<InputAdornment position='start'>
+									<SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+								</InputAdornment>
+							),
+						},
+					}}
+				/>
+				{showSiteFilter && siteOptions.length > 1 && (
+					<Autocomplete
+						options={siteOptions}
+						getOptionLabel={option => option.name}
+						getOptionKey={option => option.id}
+						isOptionEqualToValue={(o, v) => o.id === v.id}
+						value={siteOptions.find(o => o.id === siteIdFilter) ?? siteOptions[0]}
+						onChange={(_e, value) => setSiteIdFilter(value?.id ?? 'all')}
+						sx={{ width: 200 }}
+						renderInput={params => <TextField {...params} placeholder='Площадка' />}
+					/>
 				)}
-			</DetailCard>
+				{assignAction}
+			</Box>
+
+			{open.length === 0 && !isLoading ? (
+				<Typography variant='body2' sx={{ color: '#6b7280' }}>
+					Сейчас лицензия никому не выдана.
+				</Typography>
+			) : visibleOpen.length === 0 ? (
+				<Typography variant='body2' sx={{ color: '#6b7280' }}>
+					Ничего не нашлось по текущему поиску.
+				</Typography>
+			) : (
+				renderTable(visibleOpen)
+			)}
+			</Stack>
 
 			{closed.length > 0 && (
-				<DetailCard title={`История возвратов (${closed.length})`}>
-					<Stack spacing={1.25}>{closed.map(row)}</Stack>
-				</DetailCard>
+				<Box>
+					<Typography sx={{ ...sectionLabelSx, display: 'block', mb: 1.25 }}>
+						{`История возвратов (${closed.length})`}
+					</Typography>
+					{visibleClosed.length === 0 ? (
+						<Typography variant='body2' sx={{ color: '#6b7280' }}>
+							Ничего не нашлось по текущему поиску.
+						</Typography>
+					) : (
+						renderTable(visibleClosed)
+					)}
+				</Box>
 			)}
 
 			<ConfirmDialog

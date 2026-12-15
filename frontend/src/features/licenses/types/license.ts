@@ -46,6 +46,9 @@ export interface ILicenseDTO {
 	login: string
 	password: string
 	licenseKey: string
+	// Причина смены ключа из формы — пишется в историю только при реальной
+	// смене ключа при правке.
+	keyChangeReason?: string
 	totalSeats: number
 	purchaseDate: string | null
 	activationDate: string | null
@@ -127,6 +130,8 @@ export interface ILicenseKeyHistory {
 	/** Старый и новый ключи; без license:write оба — маска «••••••••». */
 	oldKey: string
 	newKey: string
+	/** Причина смены из формы («Продление», «Компрометация…»); null — не указана. */
+	reason: string | null
 	changedBy: string | null
 	changedByName: string
 	createdAt: string
@@ -163,6 +168,10 @@ export interface ILicenseRenewalTask {
 	ticketNumber: number | null
 	ticketTitle: string
 	ticketStatus: string
+	// Исполнитель/группа и срок связанной заявки — подписи из джойнов бэкенда.
+	ticketAssigneeName: string
+	ticketGroupName: string
+	ticketDueDate: string | null
 	source: 'auto' | 'manual'
 	createdBy: string | null
 	createdAt: string

@@ -149,9 +149,13 @@ type nullableTicketAssoc struct {
 	EquipmentID                                                                   *uuid.UUID
 	EquipmentName                                                                 *string
 	LicenseID                                                                     *uuid.UUID
-	LicenseName                                                                     *string
+	LicenseName                                                                   *string
 	ModifierID                                                                    *uuid.UUID
 	ModifierName                                                                  *string
+	// Площадка nullable (tickets.site_id FK ON DELETE SET NULL; заявки без
+	// площадки легасны — например задачи на продление лицензии без площадки).
+	SiteID   *uuid.UUID
+	SiteName *string
 }
 
 func (a *nullableTicketAssoc) assign(ticket *models.Ticket) {
@@ -196,6 +200,13 @@ func (a *nullableTicketAssoc) assign(ticket *models.Ticket) {
 		}
 		ticket.CategoryModifier = &models.CategoryModifierShort{ID: *a.ModifierID, Name: name}
 	}
+	if a.SiteID != nil {
+		name := ""
+		if a.SiteName != nil {
+			name = *a.SiteName
+		}
+		ticket.Site = &models.SiteShort{ID: *a.SiteID, Name: name}
+	}
 }
 
 // ticketSelectBase — общий SELECT с джойнами для постраничной выборки заявок
@@ -224,7 +235,7 @@ func ticketSelectBase() string {
 		JOIN %s c ON t.category_id = c.id
 		LEFT JOIN %s cg ON c.category_group_id = cg.id
 		LEFT JOIN %s cm ON t.category_modifier_id = cm.id
-		JOIN %s s ON t.site_id = s.id
+		LEFT JOIN %s s ON t.site_id = s.id
 		LEFT JOIN %s e ON t.equipment_id = e.id
 		LEFT JOIN %s lic ON t.license_id = lic.id
 		LEFT JOIN %s pt ON t.duplicate_of = pt.id`,
@@ -256,7 +267,7 @@ func scanTicketRow(row rowScanner) (*models.Ticket, int, error) {
 		&assoc.GroupID, &assoc.GroupName,
 		&ticket.Category.ID, &ticket.Category.Name, &ticket.Category.CategoryGroupName,
 		&assoc.ModifierID, &assoc.ModifierName,
-		&ticket.Site.ID, &ticket.Site.Name,
+		&assoc.SiteID, &assoc.SiteName,
 		&assoc.EquipmentID, &assoc.EquipmentName,
 		&assoc.LicenseID, &assoc.LicenseName,
 		&total,

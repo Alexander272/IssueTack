@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/google/uuid"
@@ -183,11 +184,14 @@ func (r *LicenseRepo) DeleteRenewalTask(ctx context.Context, tx Tx, id uuid.UUID
 func (r *LicenseRepo) GetRenewalTasks(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseRenewalTask, error) {
 	query := fmt.Sprintf(`SELECT rt.id, rt.realm_id, rt.license_id, rt.expires_at::text,
 			rt.ticket_id, t.ticket_number, COALESCE(t.title, '') AS ticket_title, COALESCE(t.status::text, '') AS ticket_status,
-			rt.source, rt.created_by, rt.created_at
+			rt.source, rt.created_by, rt.created_at,
+			%s AS ticket_assignee_name, COALESCE(g.name, '') AS ticket_group_name, t.due_date AS ticket_due_date
 		FROM %s rt
 		LEFT JOIN %s t ON t.id = rt.ticket_id
+		LEFT JOIN %s ua ON ua.id = t.assignee_id
+		LEFT JOIN %s g ON g.id = t.group_id
 		WHERE rt.license_id = $1 AND rt.realm_id = $2
-		ORDER BY rt.created_at DESC`, Tables.LicenseRenewalTasks, Tables.Tickets)
+		ORDER BY rt.created_at DESC`, fullNameSQL("ua"), Tables.LicenseRenewalTasks, Tables.Tickets, Tables.Users, Tables.Groups)
 
 	rows, err := r.db.Query(ctx, query, licenseID, realmID)
 	if err != nil {
@@ -198,11 +202,21 @@ func (r *LicenseRepo) GetRenewalTasks(ctx context.Context, realmID, licenseID uu
 	data := []*models.LicenseRenewalTask{}
 	for rows.Next() {
 		task := &models.LicenseRenewalTask{}
+		var assigneeName, groupName *string
+		var dueDate *time.Time
 		if err := rows.Scan(&task.ID, &task.RealmID, &task.LicenseID, &task.ExpiresAt,
 			&task.TicketID, &task.TicketNumber, &task.TicketTitle, &task.TicketStatus,
-			&task.Source, &task.CreatedBy, &task.CreatedAt); err != nil {
+			&task.Source, &task.CreatedBy, &task.CreatedAt,
+			&assigneeName, &groupName, &dueDate); err != nil {
 			return nil, MapError(fmt.Errorf("scan row error: %w", err))
 		}
+		if assigneeName != nil {
+			task.TicketAssigneeName = *assigneeName
+		}
+		if groupName != nil {
+			task.TicketGroupName = *groupName
+		}
+		task.TicketDueDate = dueDate
 		data = append(data, task)
 	}
 	if err := rows.Err(); err != nil {

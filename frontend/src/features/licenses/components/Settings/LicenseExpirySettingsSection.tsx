@@ -35,7 +35,7 @@ const toFormValues = (settings: ILicenseTaskSettings | undefined): FormValues =>
 })
 
 // Переменные шаблонов задачи — те же токены, что подставляет бэкенд.
-const TEMPLATE_VARIABLES = ['{license}', '{vendor}', '{expiresAt}', '{daysLeft}', '{seats}', '{site}'] as const
+const TEMPLATE_VARIABLES = ['{license}', '{vendor}', '{expiresAt}', '{daysLeft}', '{seats}', '{site}', '{holders}'] as const
 const DAY_PRESETS = [7, 14, 30, 60] as const
 
 const TASK_TITLE_ID = 'license-task-title'

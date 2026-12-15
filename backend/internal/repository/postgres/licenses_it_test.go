@@ -138,6 +138,24 @@ func TestLicenseRepo_IT(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, inserted, "вторая авто-задача того же цикла запрещена индексом")
 
+	// Подписи связанной заявки (исполнитель/группа/срок) приходят JOIN'ами.
+	assigneeID := fixture.user(ctx, pool, "renewal-assignee-"+realmID.String()[:8])
+	_, err = pool.Exec(ctx, `UPDATE users SET first_name = 'Иван', last_name = 'Тестов' WHERE id = $1`, assigneeID)
+	require.NoError(t, err)
+	ticketID := fixture.ticket(ctx, pool, realmID, groupID, assigneeID, assigneeID)
+	due := time.Now().UTC().AddDate(0, 0, 3)
+	_, err = pool.Exec(ctx, `UPDATE tickets SET assignee_id = $1, group_id = $2, due_date = $3 WHERE id = $4`,
+		assigneeID, groupID, due, ticketID)
+	require.NoError(t, err)
+	require.NoError(t, repo.SetRenewalTaskTicket(ctx, nil, task.ID, ticketID))
+	renewalTasks, err := repo.GetRenewalTasks(ctx, realmID, created.ID)
+	require.NoError(t, err)
+	require.Len(t, renewalTasks, 1)
+	assert.Contains(t, renewalTasks[0].TicketAssigneeName, "Тестов")
+	assert.Equal(t, "Группа лицензий", renewalTasks[0].TicketGroupName)
+	require.NotNil(t, renewalTasks[0].TicketDueDate)
+	assert.WithinDuration(t, due, *renewalTasks[0].TicketDueDate, time.Minute)
+
 	// После строки цикла лицензия уходит из кандидатов.
 	expiring, err = repo.GetExpiringLicenses(ctx)
 	require.NoError(t, err)

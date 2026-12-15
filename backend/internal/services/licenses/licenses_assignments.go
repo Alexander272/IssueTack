@@ -206,6 +206,38 @@ func (s *LicenseService) GetKeyHistory(ctx context.Context, actorID, realmID, li
 	return data, nil
 }
 
+// LogKeyReveal записывает в журнал активности факт раскрытия секрета
+// пользователем (глаз в UI). Раскрытие доступно только с license:write
+// (без него сервер отдаёт маску) — тот же предикат гейтит и журнал: писать
+// «показал» может только тот, кому секрет вообще показывали. Значение
+// секрета в снапшот не кладётся — только имя поля.
+func (s *LicenseService) LogKeyReveal(ctx context.Context, dto *models.LogKeyRevealDTO) error {
+	if dto.Actor == nil {
+		return models.ErrPermissionDenied
+	}
+	if dto.Field != "licenseKey" && dto.Field != "password" {
+		return models.ErrInvalidInput
+	}
+	logAction := "key_revealed"
+	switch dto.Action {
+	case "", "revealed":
+	case "copied":
+		logAction = "key_copied"
+	default:
+		return models.ErrInvalidInput
+	}
+	if !s.canSeeKey(ctx, dto.Actor.ID, dto.RealmID) {
+		return models.ErrPermissionDenied
+	}
+	license, err := s.repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: dto.LicenseID, RealmID: dto.RealmID})
+	if err != nil {
+		return fmt.Errorf("failed to get license. error: %w", err)
+	}
+	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+		return s.logActivity(ctx, tx, dto.Actor, license, logAction, nil, map[string]any{"field": dto.Field})
+	})
+}
+
 func (s *LicenseService) GetAssignments(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseAssignment, error) {
 	data, err := s.repo.GetAssignments(ctx, realmID, licenseID)
 	if err != nil {

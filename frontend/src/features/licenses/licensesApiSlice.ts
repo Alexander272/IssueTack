@@ -208,6 +208,19 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
 		}),
 
+		// Аудит раскрытия секрета: факт показа пишется в журнал активности
+		// (без значения). Ошибки не тостим — показ не должен зависеть от лога.
+		logLicenseKeyReveal: builder.mutation<
+			{ id: string; message: string },
+			{ id: string; field: string; action: 'revealed' | 'copied' }
+		>({
+			query: ({ id, field, action }) => ({
+				url: API.licenses.keyReveal(id),
+				method: 'POST',
+				body: { field, action },
+			}),
+		}),
+
 		runLicenseRenewal: builder.mutation<{ id: string; message: string }, string>({
 			query: id => ({
 				url: API.licenses.renewalRun(id),
@@ -240,4 +253,5 @@ export const {
 	useGetLicenseKeyHistoryQuery,
 	useGetLicenseRenewalTasksQuery,
 	useRunLicenseRenewalMutation,
+	useLogLicenseKeyRevealMutation,
 } = licensesApiSlice

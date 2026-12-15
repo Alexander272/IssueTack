@@ -162,6 +162,30 @@ func TestParseLicenseInitials(t *testing.T) {
 	}
 }
 
+// Склеенные без разделителей люди внутри сегмента («Кононец В.А. Маркова М.Д.»)
+// разбиваются по одному на человека; всё, что не является целиком такими
+// группами, остаётся одним сегментом.
+func TestSplitLicenseHolders_RunTogether(t *testing.T) {
+	assert.Equal(t,
+		[]string{"Кононец В.А.", "Маркова М.Д.", "Бабин АВ."},
+		splitLicenseHolders("Кононец В.А. Маркова М.Д. Бабин АВ."))
+
+	assert.Equal(t,
+		[]string{
+			"Холкина ИВ", "Лазарев НА (1905)", "Плюснин АЛ", "TEMES-sealur",
+			"Кононец В.А.", "Маркова М.Д.", "Бабин АВ.", "Малышев В.",
+		},
+		splitLicenseHolders("Холкина ИВ, Лазарев НА (1905), Плюснин АЛ, TEMES-sealur, Кононец В.А. Маркова М.Д. Бабин АВ., Малышев В."))
+
+	// Обычные ФИО и имена со скобками эвристика не трогает.
+	assert.Equal(t,
+		[]string{"Иванов Иван Иванович"},
+		splitLicenseHolders("Иванов Иван Иванович"))
+	assert.Equal(t,
+		[]string{"SmarTest2 (ХП)"},
+		splitLicenseHolders("SmarTest2 (ХП)"))
+}
+
 func TestLicenseImportService_MissingNameColumn(t *testing.T) {
 	d := newTestService()
 	svc := newImportService(d, uuid.New(), uuid.New())

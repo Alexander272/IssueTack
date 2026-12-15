@@ -105,16 +105,19 @@ func LicenseStatusOf(expiresAt *string, today time.Time) string {
 // обновлении — «не менять». LicenseKey при обновлении: пустая строка или
 // маска означает «не менять» (сервис подставляет прежний ключ).
 type LicenseDTO struct {
-	ID                 *uuid.UUID `json:"id" db:"id"`
-	RealmID            uuid.UUID  `json:"realmId" db:"realm_id"`
-	Name               string     `json:"name" db:"name" binding:"required"`
-	Vendor             string     `json:"vendor" db:"vendor"`
-	ExternalID         string     `json:"externalId" db:"external_id"`
-	Version            string     `json:"version" db:"version"`
-	Edition            string     `json:"edition" db:"edition"`
-	Login              string     `json:"login" db:"login"`
-	Password           string     `json:"password" db:"password"`
-	LicenseKey         string     `json:"licenseKey" db:"license_key"`
+	ID         *uuid.UUID `json:"id" db:"id"`
+	RealmID    uuid.UUID  `json:"realmId" db:"realm_id"`
+	Name       string     `json:"name" db:"name" binding:"required"`
+	Vendor     string     `json:"vendor" db:"vendor"`
+	ExternalID string     `json:"externalId" db:"external_id"`
+	Version    string     `json:"version" db:"version"`
+	Edition    string     `json:"edition" db:"edition"`
+	Login      string     `json:"login" db:"login"`
+	Password   string     `json:"password" db:"password"`
+	LicenseKey string     `json:"licenseKey" db:"license_key"`
+	// KeyChangeReason — причина смены ключа из формы (пишется в историю только
+	// если ключ реально сменился при правке); на создании игнорируется.
+	KeyChangeReason    string     `json:"keyChangeReason" db:"-"`
 	TotalSeats         int        `json:"totalSeats" db:"total_seats" binding:"min=0"`
 	PurchaseDate       *string    `json:"purchaseDate" db:"purchase_date"`
 	ActivationDate     *string    `json:"activationDate" db:"activation_date"`
@@ -233,11 +236,14 @@ type TransferLicenseDTO struct {
 // LicenseKeyHistory — запись смены ключа при продлении (прежний/новый ключи
 // встречно маскируются сервисом без license:write).
 type LicenseKeyHistory struct {
-	ID            uuid.UUID  `json:"id" db:"id"`
-	RealmID       uuid.UUID  `json:"realmId" db:"realm_id"`
-	LicenseID     uuid.UUID  `json:"licenseId" db:"license_id"`
-	OldKey        string     `json:"oldKey" db:"old_key"`
-	NewKey        string     `json:"newKey" db:"new_key"`
+	ID        uuid.UUID `json:"id" db:"id"`
+	RealmID   uuid.UUID `json:"realmId" db:"realm_id"`
+	LicenseID uuid.UUID `json:"licenseId" db:"license_id"`
+	OldKey    string    `json:"oldKey" db:"old_key"`
+	NewKey    string    `json:"newKey" db:"new_key"`
+	// Reason — причина смены (продление, компрометация, плановая ротация…),
+	// указывается в форме при замене ключа; nil — не указана (старые записи).
+	Reason        *string    `json:"reason" db:"reason"`
 	ChangedBy     *uuid.UUID `json:"changedBy" db:"changed_by"`
 	ChangedByName string     `json:"changedByName" db:"changed_by_name"`
 	CreatedAt     time.Time  `json:"createdAt" db:"created_at"`
@@ -275,15 +281,15 @@ type LicenseTaskSettings struct {
 // LicenseTaskSettingsDTO — тело PUT настроек из UI. RealmID — из маршрута,
 // CreatedBy проставляет сервис (автор первого сохранения).
 type LicenseTaskSettingsDTO struct {
-	Enabled     bool       `json:"enabled" db:"enabled"`
-	DaysBefore  int        `json:"daysBefore" db:"days_before"`
-	CategoryID  *uuid.UUID `json:"categoryId" db:"category_id"`
-	Priority    string     `json:"priority" db:"priority"`
-	Title       string     `json:"title" db:"title"`
-	Description string     `json:"description" db:"description"`
-	SkipAutoRenew bool     `json:"skipAutoRenew" db:"skip_auto_renew"`
-	CreatedBy   *uuid.UUID   `json:"-" db:"created_by"`
-	Actor       *Actor     `json:"-"`
+	Enabled       bool       `json:"enabled" db:"enabled"`
+	DaysBefore    int        `json:"daysBefore" db:"days_before"`
+	CategoryID    *uuid.UUID `json:"categoryId" db:"category_id"`
+	Priority      string     `json:"priority" db:"priority"`
+	Title         string     `json:"title" db:"title"`
+	Description   string     `json:"description" db:"description"`
+	SkipAutoRenew bool       `json:"skipAutoRenew" db:"skip_auto_renew"`
+	CreatedBy     *uuid.UUID `json:"-" db:"created_by"`
+	Actor         *Actor     `json:"-"`
 }
 
 // DefaultLicenseTaskSettings — значения для UI, когда строки в БД ещё нет.
@@ -307,9 +313,14 @@ type LicenseRenewalTask struct {
 	TicketNumber *int       `json:"ticketNumber" db:"ticket_number"`
 	TicketTitle  string     `json:"ticketTitle" db:"ticket_title"`
 	TicketStatus string     `json:"ticketStatus" db:"ticket_status"`
-	Source       string     `json:"source" db:"source"`
-	CreatedBy    *uuid.UUID `json:"createdBy" db:"created_by"`
-	CreatedAt    time.Time  `json:"createdAt" db:"created_at"`
+	// Подписи связанной заявки для вкладки продления: исполнитель (ФИО),
+	// группа и срок заявки — первый вопрос при виде открытой задачи.
+	TicketAssigneeName string     `json:"ticketAssigneeName" db:"ticket_assignee_name"`
+	TicketGroupName    string     `json:"ticketGroupName" db:"ticket_group_name"`
+	TicketDueDate      *time.Time `json:"ticketDueDate" db:"ticket_due_date"`
+	Source             string     `json:"source" db:"source"`
+	CreatedBy          *uuid.UUID `json:"createdBy" db:"created_by"`
+	CreatedAt          time.Time  `json:"createdAt" db:"created_at"`
 }
 
 // Источники задачи на продление.
@@ -337,5 +348,16 @@ type LicenseExpiring struct {
 type ManualLicenseRenewalDTO struct {
 	LicenseID uuid.UUID `json:"-" db:"license_id"`
 	RealmID   uuid.UUID `json:"-" db:"realm_id"`
+	Actor     *Actor    `json:"-"`
+}
+
+// LogKeyRevealDTO — запись в журнал факта показа/копирования секрета
+// (ключ/пароль) пользователем. Значение секрета в журнал не пишется —
+// только имя поля и действие (revealed по умолчанию, copied).
+type LogKeyRevealDTO struct {
+	LicenseID uuid.UUID `json:"-" db:"license_id"`
+	RealmID   uuid.UUID `json:"-" db:"realm_id"`
+	Field     string    `json:"field" binding:"required"`
+	Action    string    `json:"action"`
 	Actor     *Actor    `json:"-"`
 }

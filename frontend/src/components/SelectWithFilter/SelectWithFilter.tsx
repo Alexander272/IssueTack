@@ -1,4 +1,4 @@
-import { type FC, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type FC, useMemo, useRef, useState } from 'react'
 import {
 	Autocomplete,
 	autocompleteClasses,
@@ -20,6 +20,8 @@ import {
 
 import { XIcon } from 'lucide-mui'
 
+import { useFitCount } from '@/hooks/useFitCount'
+import { measureTextWidth } from '@/utils/textMeasure'
 import { SearchIcon } from '../Icons/SearchIcon'
 import { ListboxComponent } from './Listbox'
 
@@ -57,8 +59,6 @@ export const SelectWithFilter: FC<Props> = ({
 	const [anchor, setAnchor] = useState<HTMLInputElement | null>(null)
 	const [inputValue, setInputValue] = useState('')
 	const inputRef = useRef<HTMLInputElement | null>(null)
-	const [displayValue, setDisplayValue] = useState('')
-	const [extraCount, setExtraCount] = useState(0)
 	// Наведение на закрытое поле: рядом с бейджем «+N» появляется кнопка очистки
 	// выбранного (крестик в поиске попапа чистит запрос, а не выбранное).
 	const [fieldHovered, setFieldHovered] = useState(false)
@@ -82,77 +82,20 @@ export const SelectWithFilter: FC<Props> = ({
 		return values.map(v => v.label).join('; ')
 	}, [values])
 
-	useLayoutEffect(() => {
-		const input = inputRef.current
-		if (!input) {
-			setDisplayValue(fullValue)
-			setExtraCount(0)
-			return
-		}
-
-		const compute = () => {
-			const el = inputRef.current
-			if (!el) return
-
-			const labels = values.map(v => v.label)
-			if (labels.length === 0) {
-				setDisplayValue('')
-				setExtraCount(0)
-				return
-			}
-
-			const style = window.getComputedStyle(el)
-			const canvas = document.createElement('canvas')
-			const ctx = canvas.getContext('2d')
-			if (!ctx) {
-				setDisplayValue(fullValue)
-				setExtraCount(0)
-				return
-			}
-
-			ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-
-			const paddingLeft = parseFloat(style.paddingLeft) || 0
-			const paddingRight = parseFloat(style.paddingRight) || 0
-			const available = el.clientWidth - paddingLeft - paddingRight
-
-			const separator = '; '
-			const sepWidth = ctx.measureText(separator).width
-			// Запас под бейдж "+99" (ширина текста + боковые паддинги + отступ от инпута)
-			const getBadgeReserve = (n: number) => ctx.measureText(`+${n}`).width + 24
-
-			let used = 0
-			let visible = 0
-
-			for (let i = 0; i < labels.length; i++) {
-				const text = labels[i] ?? ''
-				const w = ctx.measureText(text).width + (i > 0 ? sepWidth : 0)
-				const remaining = labels.length - i - 1
-				const reserve = remaining > 0 ? getBadgeReserve(remaining) : 0
-
-				if (used + w + reserve <= available) {
-					used += w
-					visible = i + 1
-				} else {
-					break
-				}
-			}
-
-			if (visible === 0) {
-				// Если даже первый элемент длиннее поля — показываем его (обрежется через ellipsis) + остальные в бейдже
-				setDisplayValue(labels[0] ?? '')
-				setExtraCount(labels.length - 1)
-			} else {
-				setDisplayValue(labels.slice(0, visible).join(separator))
-				setExtraCount(labels.length - visible)
-			}
-		}
-
-		compute()
-		const ro = new ResizeObserver(compute)
-		ro.observe(input)
-		return () => ro.disconnect()
-	}, [fullValue, values])
+	// Сколько подписей влезает в поле: общий хук замера (canvas + ResizeObserver),
+	// остаток — бейджем «+N». Минимум один: длинная первая подпись обрежется CSS.
+	const labels = values.map(v => v.label)
+	const visibleCount = useFitCount(inputRef, labels, {
+		separator: '; ',
+		inset: el => {
+			const s = window.getComputedStyle(el)
+			return (parseFloat(s.paddingLeft) || 0) + (parseFloat(s.paddingRight) || 0)
+		},
+		reserveForHidden: (n, font) => measureTextWidth(`+${n}`, font) + 24,
+		minVisible: 1,
+	})
+	const displayValue = labels.slice(0, visibleCount).join('; ')
+	const extraCount = labels.length - visibleCount
 
 	return (
 		<Stack sx={{ width: '100%', ...sx }}>

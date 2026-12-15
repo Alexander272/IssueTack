@@ -17,7 +17,8 @@ type Props = {
 // колонки мест/даты/площадки/статуса. Истёкшие подсвечены красным фоном.
 export const LicenseRow: FC<Props> = ({ license, onOpen }) => {
 	const expired = licenseStatusOf(license) === 'expired'
-	const subtitle = [license.vendor, license.version, license.edition, license.shop]
+	// Подпись различает одноимённые лицензии: вендор/версия/редакция/идентификатор.
+	const subtitle = [license.vendor, license.version, license.edition, license.externalId, license.shop]
 		.filter(Boolean)
 		.join(' · ')
 

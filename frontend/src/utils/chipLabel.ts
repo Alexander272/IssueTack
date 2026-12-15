@@ -1,3 +1,5 @@
+import { measureTextWidth } from './textMeasure'
+
 // Ограничение ширины чипа фильтра: если значений много, показываем столько,
 // сколько помещается, а остаток отдаём суффиксом « +N».
 export const CHIP_MAX_WIDTH = 300
@@ -8,22 +10,7 @@ const CHIP_FONT = '500 14px Roboto, Helvetica, Arial, sans-serif'
 // Паддинги чипа (12 + 12) и место под delete-иконку.
 const CHIP_TEXT_BUDGET = CHIP_MAX_WIDTH - 52
 
-let context: CanvasRenderingContext2D | null = null
-
-const getContext = (): CanvasRenderingContext2D | null => {
-	if (typeof document === 'undefined') return null
-	if (!context) {
-		context = document.createElement('canvas').getContext('2d')
-		if (context) context.font = CHIP_FONT
-	}
-	return context
-}
-
-const measure = (text: string): number => {
-	const ctx = getContext()
-	// Грубая оценка, если canvas недоступен (SSR/тесты).
-	return ctx ? ctx.measureText(text).width : text.length * 7.2
-}
+const measure = (text: string): number => measureTextWidth(text, CHIP_FONT)
 
 export interface FittedChipLabel {
 	// «Префикс: v1, v2» — без суффикса скрытых значений.

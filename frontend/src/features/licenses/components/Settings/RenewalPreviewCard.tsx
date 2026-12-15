@@ -14,13 +14,14 @@ type Props = {
 
 // Образец заявки на продление на живых значениях формы настроек и фиктивной
 // лицензии из мокапа — заголовок/текст с подстановкой тех же токенов, что
-// подставляет бэкенд ({license} {vendor} {expiresAt} {site} {seats} {daysLeft}).
+// подставляет бэкенд ({license} {vendor} {expiresAt} {site} {seats} {daysLeft} {holders}).
 const SAMPLE = {
 	license: 'Microsoft 365 Business',
 	vendor: 'Microsoft',
 	expiresAt: '15.01.2027',
 	site: 'Центральный офис',
 	seats: '23/25',
+	holders: 'Иванов Иван Иванович, Петров Пётр Петрович, Сидорова Анна Сергеевна',
 }
 
 const PRIORITY_STYLES: Record<string, { label: string; bgcolor: string; color: string }> = {
@@ -62,11 +63,12 @@ export const RenewalPreviewCard: FC<Props> = ({
 			.replaceAll('{site}', SAMPLE.site)
 			.replaceAll('{seats}', SAMPLE.seats)
 			.replaceAll('{daysLeft}', String(days))
+			.replaceAll('{holders}', SAMPLE.holders)
 
 	const previewTitle = title.trim() ? fill(title) : `Обновить лицензию: ${SAMPLE.license} (${SAMPLE.vendor})`
 	const previewBody = description.trim()
 		? fill(description)
-		: `Лицензия «${SAMPLE.license}» (${SAMPLE.vendor}) истекает ${SAMPLE.expiresAt}.\nПлощадка: ${SAMPLE.site}. Мест занято: ${SAMPLE.seats}.\nПосле продления обновите дату окончания в карточке лицензии.`
+		: `Лицензия «${SAMPLE.license}» (${SAMPLE.vendor}) истекает ${SAMPLE.expiresAt}.\nПлощадка: ${SAMPLE.site}. Мест занято: ${SAMPLE.seats}.\nВыдана: ${SAMPLE.holders}.\nПосле продления обновите дату окончания в карточке лицензии.`
 
 	const priorityStyle = PRIORITY_STYLES[priority]
 

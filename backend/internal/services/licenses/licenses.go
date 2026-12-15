@@ -108,6 +108,9 @@ type Licenses interface {
 	// GetKeyHistory — история смены ключа при продлении; без license:write
 	// ключи маскируются сервисом.
 	GetKeyHistory(ctx context.Context, actorID, realmID, licenseID uuid.UUID) ([]*models.LicenseKeyHistory, error)
+	// LogKeyReveal фиксирует в журнале факт раскрытия секрета (ключ/пароль)
+	// пользователем; само значение в журнал не попадает.
+	LogKeyReveal(ctx context.Context, dto *models.LogKeyRevealDTO) error
 
 	GetTaskSettings(ctx context.Context, actorID, realmID uuid.UUID) (*models.LicenseTaskSettings, error)
 	SaveTaskSettings(ctx context.Context, actorID, realmID uuid.UUID, dto *models.LicenseTaskSettingsDTO) (*models.LicenseTaskSettings, error)

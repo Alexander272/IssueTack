@@ -136,6 +136,9 @@ func (s *LicenseService) Update(ctx context.Context, dto *models.LicenseDTO) (*m
 	if dto.TotalSeats < 0 {
 		return nil, models.ErrInvalidInput
 	}
+	if len(strings.TrimSpace(dto.KeyChangeReason)) > 200 {
+		return nil, models.ErrInvalidInput
+	}
 	if err := normalizeDates(dto); err != nil {
 		return nil, err
 	}
@@ -172,9 +175,16 @@ func (s *LicenseService) Update(ctx context.Context, dto *models.LicenseDTO) (*m
 		// истории ключей в той же транзакции (журнал ключ не содержит).
 		if dto.LicenseKey != previous.LicenseKey {
 			changedBy := actorID(dto.Actor)
+			// Причина пока фиксированная: форма её не спрашивает, но поле в DTO
+			// и колонка уже есть — вернётся вместе с полем, когда понадобится.
+			reasonText := strings.TrimSpace(dto.KeyChangeReason)
+			if reasonText == "" {
+				reasonText = "Продление"
+			}
+			reason := &reasonText
 			if err := s.repo.CreateKeyHistory(ctx, tx, &models.LicenseKeyHistory{
 				RealmID: dto.RealmID, LicenseID: *dto.ID,
-				OldKey: previous.LicenseKey, NewKey: dto.LicenseKey,
+				OldKey: previous.LicenseKey, NewKey: dto.LicenseKey, Reason: reason,
 				ChangedBy: &changedBy,
 			}); err != nil {
 				return err

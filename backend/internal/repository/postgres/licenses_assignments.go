@@ -270,9 +270,9 @@ func (r *LicenseRepo) CreateKeyHistory(ctx context.Context, tx Tx, h *models.Lic
 	if h.ID == uuid.Nil {
 		h.ID = uuid.New()
 	}
-	_, err := r.getExec(tx).Exec(ctx, fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, old_key, new_key, changed_by)
-		VALUES ($1, $2, $3, $4, $5, $6)`, Tables.LicenseKeyHistory),
-		h.ID, h.RealmID, h.LicenseID, h.OldKey, h.NewKey, h.ChangedBy)
+	_, err := r.getExec(tx).Exec(ctx, fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, old_key, new_key, reason, changed_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`, Tables.LicenseKeyHistory),
+		h.ID, h.RealmID, h.LicenseID, h.OldKey, h.NewKey, h.Reason, h.ChangedBy)
 	if err != nil {
 		return MapError(fmt.Errorf("failed to create key history: %w", err))
 	}
@@ -280,7 +280,7 @@ func (r *LicenseRepo) CreateKeyHistory(ctx context.Context, tx Tx, h *models.Lic
 }
 
 func (r *LicenseRepo) GetKeyHistory(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseKeyHistory, error) {
-	query := fmt.Sprintf(`SELECT h.id, h.realm_id, h.license_id, h.old_key, h.new_key, h.changed_by,
+	query := fmt.Sprintf(`SELECT h.id, h.realm_id, h.license_id, h.old_key, h.new_key, h.reason, h.changed_by,
 			%s AS changed_by_name, h.created_at
 		FROM %s h
 		LEFT JOIN %s u ON u.id = h.changed_by
@@ -296,7 +296,7 @@ func (r *LicenseRepo) GetKeyHistory(ctx context.Context, realmID, licenseID uuid
 	for rows.Next() {
 		h := &models.LicenseKeyHistory{}
 		var name *string
-		if err := rows.Scan(&h.ID, &h.RealmID, &h.LicenseID, &h.OldKey, &h.NewKey, &h.ChangedBy, &name, &h.CreatedAt); err != nil {
+		if err := rows.Scan(&h.ID, &h.RealmID, &h.LicenseID, &h.OldKey, &h.NewKey, &h.Reason, &h.ChangedBy, &name, &h.CreatedAt); err != nil {
 			return nil, MapError(fmt.Errorf("scan row error: %w", err))
 		}
 		if name != nil {

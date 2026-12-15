@@ -71,10 +71,12 @@ const config: RouteObject[] = [
 						path: AppRoutes.Equipment,
 						element: <RoleRoute permission={PermRules.Equipment.Read} />,
 						children: [
-							{
-								element: <Equipment />,
-								children: [{ index: true }, { path: ':id' }],
-							},
+							// Одна страница на оба пути: EquipmentPage сама читает :id
+							// через useMatch (deep-link в карточку). Вложенный маршрут без
+							// element давал варнинг «Matched leaf route … does not have
+							// an element» на пустом Outlet.
+							{ index: true, element: <Equipment /> },
+							{ path: ':id', element: <Equipment /> },
 							{
 								path: AppRoutes.EquipmentSettings,
 								element: <RoleRoute permission={PermRules.Equipment.Write} />,
@@ -86,10 +88,11 @@ const config: RouteObject[] = [
 						path: AppRoutes.Licenses,
 						element: <RoleRoute permission={PermRules.Licenses.Read} />,
 						children: [
-							{
-								element: <Licenses />,
-								children: [{ index: true }, { path: ':id' }],
-							},
+							// Как у оборудования выше: страница сама читает :id через
+							// useMatch; маршруты без element давали варнинг про пустой
+							// leaf route и лишний рендер Outlet.
+							{ index: true, element: <Licenses /> },
+							{ path: ':id', element: <Licenses /> },
 							{
 								path: AppRoutes.LicensesSettings,
 								element: <RoleRoute permission={PermRules.Licenses.Write} />,

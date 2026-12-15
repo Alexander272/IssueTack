@@ -91,6 +91,9 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 		name: ['unlimited', 'perpetual', 'expiresAt', 'renewalTaskEnabled', 'purchaseDate'],
 	})
 
+	// Причина смены ключа не спрашивается (бэкенд фиксирует «Продление») —
+	// поле вернётся в форму вместе с потребностью в разных причинах.
+
 	const dateField = (name: 'purchaseDate' | 'activationDate' | 'expiresAt', label: string, disabled = false) => (
 		<Field label={label}>
 			<Controller

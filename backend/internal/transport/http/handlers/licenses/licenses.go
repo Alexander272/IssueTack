@@ -291,6 +291,34 @@ func (h *Handler) getKeyHistory(c *gin.Context) {
 	response.SendData(c, data, len(data))
 }
 
+func (h *Handler) logKeyReveal(c *gin.Context) {
+	licenseID, ok := parseID(c, "id")
+	if !ok {
+		return
+	}
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+	dto := &models.LogKeyRevealDTO{}
+	if err := c.BindJSON(dto); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
+	dto.LicenseID = licenseID
+	dto.RealmID = realmID
+	dto.Actor = actor
+	if err := h.service.LogKeyReveal(c, dto); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response.IdResponse{Id: licenseID, Message: "Показ секрета записан"})
+}
+
 func (h *Handler) getAssignments(c *gin.Context) {
 	licenseID, ok := parseID(c, "id")
 	if !ok {

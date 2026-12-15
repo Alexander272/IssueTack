@@ -243,6 +243,34 @@ func TestLicenseService_ProcessExpiringOncePerCycle(t *testing.T) {
 	assert.Len(t, d.tickets.created, 1)
 }
 
+// Держатели в тексте задачи — только через токен {holders} там, где его
+// поставили в шаблоне; без токена список сам не дописывается.
+func TestLicenseService_RenewalTemplateHolders(t *testing.T) {
+	addHolder := func(d *testDeps, licenseID uuid.UUID) {
+		id := uuid.New()
+		d.repo.assignments[id] = &models.LicenseAssignment{
+			ID: id, RealmID: d.realmID, LicenseID: licenseID, HolderFullName: "Иванов Иван", Seats: 1,
+		}
+	}
+
+	d := newTestService()
+	license, _, settings := d.expiringFixture(t)
+	settings.Description = "Лицензия {license}\nВыдана: {holders}"
+	addHolder(d, license.ID)
+	require.NoError(t, d.svc.ProcessExpiring(context.Background()))
+	require.Len(t, d.tickets.created, 1)
+	assert.Equal(t, "Лицензия Office\nВыдана: Иванов Иван", d.tickets.created[0].Description)
+
+	d = newTestService()
+	license, _, settings = d.expiringFixture(t)
+	settings.Description = "Действует до {expiresAt}"
+	addHolder(d, license.ID)
+	require.NoError(t, d.svc.ProcessExpiring(context.Background()))
+	require.Len(t, d.tickets.created, 1)
+	assert.Equal(t, "Действует до 15.01.2027", d.tickets.created[0].Description,
+		"без токена {holders} список держателей не дописывается")
+}
+
 func TestLicenseService_ManualRun(t *testing.T) {
 	d := newTestService()
 	categoryID := d.addCategory()
@@ -313,6 +341,8 @@ func TestLicenseService_KeyHistoryAndPasswordMasking(t *testing.T) {
 	require.Len(t, history, 1)
 	assert.Equal(t, "OLD-KEY", history[0].OldKey)
 	assert.Equal(t, "NEW-KEY", history[0].NewKey)
+	require.NotNil(t, history[0].Reason)
+	assert.Equal(t, "Продление", *history[0].Reason, "без причины из формы — текущая фиксированная")
 
 	// Пустой пароль при правке не сбрасывает сохранённый.
 	byID, err = d.svc.GetByID(context.Background(), d.actorID, &models.GetLicenseByIdDTO{ID: created.ID, RealmID: d.realmID})
@@ -326,6 +356,37 @@ func TestLicenseService_KeyHistoryAndPasswordMasking(t *testing.T) {
 	require.Len(t, history, 1)
 	assert.Equal(t, maskedKeyPlaceholder, history[0].OldKey)
 	assert.Equal(t, maskedKeyPlaceholder, history[0].NewKey)
+}
+
+// LogKeyReveal: факт раскрытия пишется в журнал только с license:write,
+// только для известных полей, и без самого значения секрета.
+func TestLicenseService_LogKeyReveal(t *testing.T) {
+	d := newTestService()
+	created := d.createLicense(t, 1, nil)
+	logsBefore := len(d.logs.entries)
+
+	d.policies.write = false
+	err := d.svc.LogKeyReveal(context.Background(), &models.LogKeyRevealDTO{
+		LicenseID: created.ID, RealmID: d.realmID, Field: "licenseKey", Actor: d.actor(),
+	})
+	assert.ErrorIs(t, err, models.ErrPermissionDenied)
+	assert.Len(t, d.logs.entries, logsBefore, "без права секрет не показывали — и журнал пуст")
+
+	d.policies.write = true
+	err = d.svc.LogKeyReveal(context.Background(), &models.LogKeyRevealDTO{
+		LicenseID: created.ID, RealmID: d.realmID, Field: "bogus", Actor: d.actor(),
+	})
+	assert.ErrorIs(t, err, models.ErrInvalidInput)
+
+	require.NoError(t, d.svc.LogKeyReveal(context.Background(), &models.LogKeyRevealDTO{
+		LicenseID: created.ID, RealmID: d.realmID, Field: "licenseKey", Actor: d.actor(),
+	}))
+	require.Len(t, d.logs.entries, logsBefore+1)
+	entry := d.logs.entries[logsBefore]
+	assert.Equal(t, "key_revealed", entry.Action)
+	require.NotNil(t, entry.NewValues)
+	assert.Contains(t, string(*entry.NewValues), `"field":"licenseKey"`)
+	assert.NotContains(t, string(*entry.NewValues), "SECRET-KEY", "значение секрета в журнал не попадает")
 }
 
 func TestLicenseService_TransferAssignment(t *testing.T) {

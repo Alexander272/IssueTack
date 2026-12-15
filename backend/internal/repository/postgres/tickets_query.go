@@ -118,7 +118,7 @@ func (r *TicketRepo) GetByID(ctx context.Context, req *models.GetTicketByIdDTO) 
 		JOIN %s c ON t.category_id = c.id
 		LEFT JOIN %s cg ON c.category_group_id = cg.id
 		LEFT JOIN %s cm ON t.category_modifier_id = cm.id
-		JOIN %s s ON t.site_id = s.id
+		LEFT JOIN %s s ON t.site_id = s.id
 		LEFT JOIN %s e ON t.equipment_id = e.id
 		LEFT JOIN %s lic ON t.license_id = lic.id
 		LEFT JOIN %s pt ON t.duplicate_of = pt.id
@@ -147,7 +147,7 @@ func (r *TicketRepo) GetByID(ctx context.Context, req *models.GetTicketByIdDTO) 
 		&assoc.GroupID, &assoc.GroupName,
 		&ticket.Category.ID, &ticket.Category.Name, &ticket.Category.CategoryGroupName,
 		&assoc.ModifierID, &assoc.ModifierName,
-		&ticket.Site.ID, &ticket.Site.Name,
+		&assoc.SiteID, &assoc.SiteName,
 		&assoc.EquipmentID, &assoc.EquipmentName,
 		&assoc.LicenseID, &assoc.LicenseName,
 	); err != nil {

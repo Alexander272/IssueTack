@@ -177,6 +177,7 @@ export const API = {
 		import: '/licenses/import' as const,
 		importTemplate: '/licenses/import/template' as const,
 		keyHistory: (id: string) => `/licenses/${id}/key-history` as const,
+		keyReveal: (id: string) => `/licenses/${id}/key-reveal` as const,
 		transferAssignment: (id: string, assignmentId: string) =>
 			`/licenses/${id}/assignments/${assignmentId}/transfer` as const,
 	},

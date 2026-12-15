@@ -69,7 +69,7 @@ export const DetailModal: FC<Props> = ({ open, unitId, onClose, onOpenUnit }) =>
 							variant={isMobile ? 'scrollable' : 'standard'}
 							scrollButtons='auto'
 							allowScrollButtonsMobile
-							sx={{ mt: { xs: 1.5, sm: 2 }, borderBottom: '1px solid #eef2f6' }}
+							sx={{ mt: { xs: 0.5, sm: 1 }, borderBottom: '1px solid #eef2f6' }}
 						>
 							<Tab label='Обзор' />
 							<Tab label='Вложения' />

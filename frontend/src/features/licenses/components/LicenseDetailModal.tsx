@@ -22,8 +22,14 @@ import { Loader } from '@/components/Fallback/Loader'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { PermRules } from '@/features/access/constants/permissions'
 import { getDate } from '@/utils/date'
+import { pluralize } from '@/utils/plural'
 import type { ILicense } from '../types/license'
-import { useGetLicenseAssignmentsQuery, useGetLicenseQuery } from '../licensesApiSlice'
+import {
+	useGetLicenseAssignmentsQuery,
+	useGetLicenseQuery,
+	useGetLicenseRenewalTasksQuery,
+	useLogLicenseKeyRevealMutation,
+} from '../licensesApiSlice'
 import { LICENSE_STATUS_LABELS, hasFreeSeats, licenseDaysLeft, licenseStatusOf } from '../utils/licenseStatus'
 import { AssignLicenseDialog } from './AssignLicenseDialog'
 import { LICENSE_ACCENT } from './detailConsts'
@@ -80,7 +86,7 @@ type TabKey = 'overview' | 'assignments' | 'renewal' | 'keys'
 
 const fmtDate = (d: string | null) => (d ? getDate(d) : '—')
 
-type SpecRow = { label: string; value: string; mono?: boolean; secret?: boolean; masked?: boolean }
+type SpecRow = { label: string; value: string; mono?: boolean; secret?: boolean; masked?: boolean; badge?: boolean }
 
 // Характеристики лицензии — плоский список пар для сетки, как specsOf у оборудования.
 // Секретные строки (ключ/пароль) рендерятся SecretValue: маска по умолчанию,
@@ -105,16 +111,18 @@ const specsOf = (license: ILicense): SpecRow[] => [
 	},
 	{
 		label: 'Действует до',
-		value: license.expiresAt
-			? `${fmtDate(license.expiresAt)} · автопродление: ${license.autoRenew ? 'да' : 'нет'}`
-			: 'бессрочная',
+		value: license.expiresAt ? fmtDate(license.expiresAt) : 'бессрочная',
+	},
+	{
+		label: 'Автопродление',
+		value: license.autoRenew ? 'Включено' : 'Выключено',
+		badge: true,
 	},
 	{ label: 'Дата покупки', value: fmtDate(license.purchaseDate) },
 	{ label: 'Площадка', value: license.siteName || '—' },
 	{ label: 'Магазин', value: license.shop || '—' },
 	{ label: 'Номер заказа', value: license.orderNumber || '—', mono: Boolean(license.orderNumber) },
 	{ label: 'Дата активации', value: fmtDate(license.activationDate) },
-	{ label: 'Задача на продление', value: license.renewalTaskEnabled ? 'включена' : 'отключена в карточке' },
 	...(license.notes ? [{ label: 'Примечание', value: license.notes }] : []),
 ]
 
@@ -122,19 +130,50 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 	const theme = useTheme()
 	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const [tab, setTab] = useState<TabKey>('overview')
+	// По умолчанию в характеристиках только заполненные строки; пустые (—)
+	// прячутся под «Все характеристики», чтобы не тонуть в прочерках.
+	const [showAllSpecs, setShowAllSpecs] = useState(false)
 	const [editOpen, setEditOpen] = useState(false)
 	const [assignOpen, setAssignOpen] = useState(false)
 	const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null)
 	const closeMenu = () => setMenuAnchor(null)
 	const canWrite = useCheckPermissions({ anyOf: [PermRules.Licenses.Write] })
 	const canDelete = useCheckPermissions({ anyOf: [PermRules.Licenses.Delete] })
+	// Раскрытие секретов в характеристиках пишется в журнал (best-effort:
+	// показ не должен зависеть от успеха аудита).
+	const [logKeyReveal] = useLogLicenseKeyRevealMutation()
 
 	const { data, isLoading } = useGetLicenseQuery(licenseId ?? '', { skip: !licenseId })
 	const license: ILicense | undefined = data?.data
 	const { data: assignmentsData } = useGetLicenseAssignmentsQuery(licenseId ?? '', { skip: !licenseId })
 	const assignments = assignmentsData?.data ?? []
 	const openHolders = assignments.filter(a => !a.returnedAt)
+	// Счётчик на табе продления — как число задач в заголовке самой вкладки.
+	const { data: renewalTasksData } = useGetLicenseRenewalTasksQuery(licenseId ?? '', { skip: !licenseId })
+	const renewalTasksCount = renewalTasksData?.data?.length ?? 0
 	const daysLeft = license ? licenseDaysLeft(license) : null
+	const specs = license ? specsOf(license) : []
+	const visibleSpecs = showAllSpecs
+		? specs
+		: specs.filter(s => s.value !== '—' && s.value !== 'не указан')
+	// Дата — обычным текстом как в остальных строках; градацию по срочности
+	// несёт только «осталось N дней»: чем меньше дней, тем краснее.
+	const dueText = !license?.expiresAt ? 'Бессрочно' : fmtDate(license.expiresAt)
+	const dueRemaining =
+		daysLeft !== null && daysLeft > 0
+			? `осталось ${daysLeft} ${pluralize(daysLeft, ['день', 'дня', 'дней'])}`
+			: null
+	// Градация от нейтрального: большой запас серый, ближе к сроку — теплее.
+	const dueRemainingColor =
+		daysLeft === null
+			? undefined
+			: daysLeft <= 7
+				? '#dc2626'
+				: daysLeft <= 14
+					? '#ea580c'
+					: daysLeft <= 30
+						? '#d97706'
+						: '#64748b'
 
 	return (
 		<Dialog
@@ -190,7 +229,11 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 									<Typography variant='h6' sx={{ fontWeight: 'bold', color: '#1f2937' }}>
 										{license.name}
 									</Typography>
-									<HeaderStatusChip license={license} />
+									{/* На мобильном пилюля уезжает в ряд действий ниже: у названия
+									    с крестиком своя строка, пилюля под ним выглядела оторванно. */}
+									<Box sx={{ display: { xs: 'none', sm: 'block' } }}>
+										<HeaderStatusChip license={license} />
+									</Box>
 								</Stack>
 								{/* Подпись на телефоне скрыта (как в DetailHeader): строку
 								    отжимает название, а реквизиты есть в характеристиках. */}
@@ -218,6 +261,9 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 								>
 									{/* Действия — как в DetailHeader оборудования: одно меню
 									    под тремя точками, а не ряд кнопок в шапке. */}
+									<Box sx={{ display: { xs: 'block', sm: 'none' } }}>
+										<HeaderStatusChip license={license} />
+									</Box>
 									<Button
 										variant='outlined'
 										size='small'
@@ -278,12 +324,17 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 							variant={isMobile ? 'scrollable' : 'standard'}
 							scrollButtons='auto'
 							allowScrollButtonsMobile
-							sx={{ mt: { xs: 1.5, sm: 2 }, borderBottom: '1px solid #eef2f6' }}
+							sx={{
+								mt: { xs: 0.5, sm: 1 },
+								borderBottom: '1px solid #eef2f6',
+								// Узкие табы на мобильном: четыре подписи должны влезать без скролла.
+								'& .MuiTab-root': { minWidth: 'auto', px: { xs: 1, sm: 2 } },
+							}}
 						>
 							<Tab value='overview' label='Обзор' />
 							<Tab value='assignments' label={`Выдачи (${openHolders.length})`} />
-							<Tab value='renewal' label='Задачи на продление' />
-							<Tab value='keys' label='История ключей' />
+							<Tab value='renewal' label={`Задачи (${renewalTasksCount})`} />
+							<Tab value='keys' label='Ключи' />
 						</Tabs>
 					</Box>
 
@@ -306,18 +357,78 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 									assignments={assignments}
 									canWrite={canWrite}
 									onAssign={() => setAssignOpen(true)}
+									onOpenAssignments={() => setTab('assignments')}
 								/>
 
 								<DetailCard title='Характеристики' divided>
 									<Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, columnGap: 4 }}>
-										{specsOf(license).map(spec => (
+										{visibleSpecs.map(spec => (
 											<Box
 												key={spec.label}
 												sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, py: 0.75 }}
 											>
-												<Typography sx={{ fontSize: 14, color: '#64748b' }}>{spec.label}</Typography>
-												{spec.secret ? (
-													<SecretValue value={spec.value} masked={spec.masked} />
+												<Typography sx={{ fontSize: 14, color: '#64748b', whiteSpace: 'nowrap', flexShrink: 0 }}>
+													{spec.label}
+												</Typography>
+												{spec.label === 'Действует до' ? (
+													<Typography
+														sx={{ fontSize: 14, fontWeight: 500, color: '#0f172a', textAlign: 'right', minWidth: 0 }}
+													>
+														{dueText}
+														{dueRemaining && (
+															<>
+																{' · '}
+																{/* На мобильном остаток — отдельной строкой под датой, а не обрубком «…5 / дней». */}
+																<Box
+																	component='span'
+																	sx={{
+																		color: dueRemainingColor,
+																		fontWeight: 600,
+																		fontSize: '0.8rem',
+																		display: { xs: 'block', sm: 'inline' },
+																	}}
+																>
+																	{dueRemaining}
+																</Box>
+															</>
+														)}
+													</Typography>
+												) : spec.secret ? (
+													<SecretValue
+														value={spec.value}
+														masked={spec.masked}
+														maskTail={spec.label === 'Ключ лицензии'}
+														onReveal={() =>
+															logKeyReveal({
+																id: license.id,
+																field: spec.label === 'Пароль' ? 'password' : 'licenseKey',
+																action: 'revealed',
+															})
+														}
+														onCopy={() =>
+															logKeyReveal({
+																id: license.id,
+																field: spec.label === 'Пароль' ? 'password' : 'licenseKey',
+																action: 'copied',
+															})
+														}
+													/>
+												) : spec.badge ? (
+													<Box
+														component='span'
+														sx={{
+															px: 1,
+															py: 0.25,
+															borderRadius: '999px',
+															fontSize: 12,
+															fontWeight: 600,
+															whiteSpace: 'nowrap',
+															bgcolor: spec.value.startsWith('Включ') ? '#ecfdf5' : '#f1f5f9',
+															color: spec.value.startsWith('Включ') ? '#047857' : '#64748b',
+														}}
+													>
+														{spec.value}
+													</Box>
 												) : spec.mono ? (
 													<Box
 														component='span'
@@ -343,6 +454,26 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 											</Box>
 										))}
 									</Box>
+									{visibleSpecs.length < specs.length && !showAllSpecs && (
+										<Button
+											size='small'
+											variant='text'
+											onClick={() => setShowAllSpecs(true)}
+											sx={{ textTransform: 'none', px: 0, mt: 0.5 }}
+										>
+											Все характеристики
+										</Button>
+									)}
+									{showAllSpecs && (
+										<Button
+											size='small'
+											variant='text'
+											onClick={() => setShowAllSpecs(false)}
+											sx={{ textTransform: 'none', px: 0, mt: 0.5 }}
+										>
+											Скрыть пустые поля
+										</Button>
+									)}
 									{daysLeft !== null && daysLeft <= 0 && (
 										<Typography variant='caption' sx={{ color: '#b91c1c', display: 'block', mt: 1 }}>
 											Срок действия истёк {-daysLeft} дн. назад. Продлите лицензию и обновите дату в карточке.
@@ -364,7 +495,17 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 
 						{tab === 'renewal' && <LicenseRenewalTab license={license} canWrite={canWrite} />}
 
-						{tab === 'keys' && <LicenseKeyHistoryTab licenseId={license.id} />}
+						{tab === 'keys' && (
+							<LicenseKeyHistoryTab
+								licenseId={license.id}
+								currentKey={license.licenseKey}
+								currentKeyMasked={license.keyMasked}
+								currentKeySince={license.createdAt}
+								currentKeyUntil={license.expiresAt}
+								canWrite={canWrite}
+								onReplaceKey={() => setEditOpen(true)}
+							/>
+						)}
 					</DialogContent>
 				</>
 			)}

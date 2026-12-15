@@ -290,7 +290,12 @@ func (s *TicketService) Create(ctx context.Context, dto *models.TicketDTO) error
 
 	created, err := s.repo.GetByID(ctx, &models.GetTicketByIdDTO{ID: *dto.ID})
 	if err != nil {
-		return fmt.Errorf("failed to load created ticket for notification: %w", err)
+		// Билет уже закоммичен транзакцией выше: сбой перезагрузки ради
+		// уведомления не должен превращать успешное создание в ошибку
+		// вызывающей стороны (иначе, напр., продление лицензии удалит строку
+		// цикла и при повторе создаст дубль заявки).
+		s.notifyBestEffort("load created ticket", *dto.ID, dto.Title, err)
+		return nil
 	}
 	if err := s.notifications.TicketCreated(ctx, created, dto.Actor.ID); err != nil {
 		s.notifyBestEffort("create", *dto.ID, dto.Title, err)

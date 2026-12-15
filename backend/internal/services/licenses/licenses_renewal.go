@@ -218,10 +218,12 @@ func (s *LicenseService) buildRenewalTicket(ctx context.Context, subject renewal
 	if title == "" {
 		title = fmt.Sprintf("Обновить лицензию: %s", subject.name)
 	} else {
-		title = fillRenewalTemplate(title, subject, settings, expiresLabel, siteLabel)
+		title = fillRenewalTemplate(title, subject, settings, expiresLabel, siteLabel, holders)
 	}
 	description := settings.Description
 	if description == "" {
+		// Без пользовательского шаблона список держателей дописываем сами;
+		// в шаблоне это делает токен {holders} — куда поставили, там и есть.
 		description = fmt.Sprintf("Лицензия «%s» не будет продлена автоматически.\nСрок действия до: %s\nПлощадка: %s\n%s.",
 			subject.name, expiresLabel, siteLabel, seatsLabel)
 		if holders != "" {
@@ -229,10 +231,7 @@ func (s *LicenseService) buildRenewalTicket(ctx context.Context, subject renewal
 		}
 		description += "\nПосле продления обновите дату окончания в карточке лицензии."
 	} else {
-		description = fillRenewalTemplate(description, subject, settings, expiresLabel, siteLabel)
-		if holders != "" {
-			description += "\nВыдана: " + holders + "."
-		}
+		description = fillRenewalTemplate(description, subject, settings, expiresLabel, siteLabel, holders)
 	}
 	if subject.vendor != "" && settings.Title == "" {
 		title += fmt.Sprintf(" (%s)", subject.vendor)
@@ -270,8 +269,10 @@ func (s *LicenseService) buildRenewalTicket(ctx context.Context, subject renewal
 }
 
 // fillRenewalTemplate подставляет плейсхолдеры настроек в заголовок/текст:
-// {license} {vendor} {expiresAt} {site} {seats} {daysLeft}.
-func fillRenewalTemplate(text string, subject renewalSubject, settings *models.LicenseTaskSettings, expiresLabel, siteLabel string) string {
+// {license} {vendor} {expiresAt} {site} {seats} {daysLeft} {holders}.
+// {holders} — список открытых держателей через запятую (пусто, если их нет);
+// подставляется только где стоит в шаблоне — сам не дописывается.
+func fillRenewalTemplate(text string, subject renewalSubject, settings *models.LicenseTaskSettings, expiresLabel, siteLabel, holders string) string {
 	seats := fmt.Sprintf("%d", subject.usedSeats)
 	if subject.totalSeats > 0 {
 		seats = fmt.Sprintf("%d/%d", subject.usedSeats, subject.totalSeats)
@@ -283,6 +284,7 @@ func fillRenewalTemplate(text string, subject renewalSubject, settings *models.L
 		"{site}", siteLabel,
 		"{seats}", seats,
 		"{daysLeft}", fmt.Sprintf("%d", settings.DaysBefore),
+		"{holders}", holders,
 	)
 	return replacer.Replace(text)
 }
