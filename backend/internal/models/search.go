@@ -5,10 +5,11 @@ import (
 )
 
 // GlobalSearchResults — результат глобального поиска (Ctrl+K): компактные
-// карточки сущностей трёх реестров. Списки всегда инициализированы (не null).
+// карточки сущностей реестров. Списки всегда инициализированы (не null).
 type GlobalSearchResults struct {
 	Tickets   []*SearchTicketResult    `json:"tickets"`
 	Equipment []*SearchEquipmentResult `json:"equipment"`
+	Licenses  []*SearchLicenseResult   `json:"licenses"`
 	People    []*SearchPersonResult    `json:"people"`
 }
 
@@ -29,6 +30,19 @@ type SearchEquipmentResult struct {
 	SerialNumber    *string         `json:"serialNumber"`
 	Status          EquipmentStatus `json:"status"`
 	Holder          string          `json:"holder"`
+}
+
+// SearchLicenseResult — лицензия в глобальном поиске: переход по id открывает
+// карточку лицензии (deep-link модалки). Ключ сюда не попадает сознательно —
+// только публичные подписи реестра.
+type SearchLicenseResult struct {
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	Vendor     string    `json:"vendor"`
+	Version    string    `json:"version"`
+	Edition    string    `json:"edition"`
+	ExternalID string    `json:"externalId"`
+	ExpiresAt  *string   `json:"expiresAt"`
 }
 
 // SearchPersonResult — человек в глобальном поиске: переход ведёт к списку

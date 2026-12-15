@@ -203,10 +203,20 @@ func (s *LicenseService) Delete(ctx context.Context, dto *models.DelLicenseDTO) 
 	if err != nil {
 		return fmt.Errorf("failed to get license. error: %w", err)
 	}
-	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
+	err = s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.logActivity(ctx, tx, dto.Actor, previous, "deleted", licenseSnapshot(previous), nil); err != nil {
 			return err
 		}
+		// Вложения: записи — в той же транзакции, файлы с диска — только после коммита.
+		if s.attachments != nil {
+			if err := s.attachments.DeleteByEntity(ctx, tx, "license", dto.ID); err != nil {
+				return err
+			}
+		}
 		return s.repo.Delete(ctx, dto)
 	})
+	if err == nil && s.attachments != nil {
+		s.attachments.RemoveEntityDir("license", dto.ID)
+	}
+	return err
 }

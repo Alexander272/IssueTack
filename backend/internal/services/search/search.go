@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Глобальный поиск (Ctrl+K) по трём реестрам: заявки, оборудование, люди.
+// Глобальный поиск (Ctrl+K) по реестрам: заявки, оборудование, лицензии, люди.
 // Каждый раздел открывается только при coarse-праве read на его ресурс в
 // реалме запроса: без права раздел просто пуст — поиск не должен расширять
 // доступ сверх того, что дают обычные списки. Внутри разделов скоупинг тот
@@ -31,6 +31,11 @@ type EquipmentSearcher interface {
 	Get(ctx context.Context, filter *models.EquipmentFilter) ([]*models.Equipment, int, error)
 }
 
+// LicenseSearcher — лицензии поиском (реализуется licenses.Service.Get).
+type LicenseSearcher interface {
+	Get(ctx context.Context, actorID uuid.UUID, filter *models.LicenseFilter) ([]*models.License, int, error)
+}
+
 // UserSearcher — пользователи реалма (реализуется users.Service.GetAll).
 type UserSearcher interface {
 	GetAll(ctx context.Context, realmID *uuid.UUID) ([]*models.UserData, error)
@@ -45,6 +50,7 @@ type PolicyChecker interface {
 type Deps struct {
 	Tickets   TicketSearcher
 	Equipment EquipmentSearcher
+	Licenses  LicenseSearcher
 	Users     UserSearcher
 	Policies  PolicyChecker
 }
@@ -53,6 +59,7 @@ type Deps struct {
 type Service struct {
 	tickets   TicketSearcher
 	equipment EquipmentSearcher
+	licenses  LicenseSearcher
 	users     UserSearcher
 	policies  PolicyChecker
 }
@@ -62,6 +69,7 @@ func NewSearchService(deps *Deps) *Service {
 	return &Service{
 		tickets:   deps.Tickets,
 		equipment: deps.Equipment,
+		licenses:  deps.Licenses,
 		users:     deps.Users,
 		policies:  deps.Policies,
 	}
@@ -71,11 +79,12 @@ func emptyResults() *models.GlobalSearchResults {
 	return &models.GlobalSearchResults{
 		Tickets:   []*models.SearchTicketResult{},
 		Equipment: []*models.SearchEquipmentResult{},
+		Licenses:  []*models.SearchLicenseResult{},
 		People:    []*models.SearchPersonResult{},
 	}
 }
 
-// Search ищет по трём реестрам в пределах одного запроса (топ-N на раздел).
+// Search ищет по реестрам в пределах одного запроса (топ-N на раздел).
 // Запрос короче двух символов результатов не даёт — иначе палитра дёргала бы
 // реестры на каждый символ одиночных букв.
 func (s *Service) Search(ctx context.Context, actorID, realmID uuid.UUID, rawQuery string) (*models.GlobalSearchResults, error) {
@@ -140,6 +149,32 @@ func (s *Service) Search(ctx context.Context, actorID, realmID uuid.UUID, rawQue
 				SerialNumber:    u.SerialNumber,
 				Status:          u.Status,
 				Holder:          holder,
+			})
+		}
+	}
+
+	// Лицензии: тот же поиск, что в реестре (название/вендор/версия/редакция/
+	// идентификатор/держатели), ключ и пароль в результат не попадают.
+	if ok, err := s.enforce(ctx, actorID, realmStr, access.ResourceLicense); err != nil {
+		return nil, err
+	} else if ok && s.licenses != nil {
+		licenses, _, err := s.licenses.Get(ctx, actorID, &models.LicenseFilter{
+			RealmID: realmID,
+			Search:  &q,
+			Limit:   searchLimit,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("failed to search licenses: %w", err)
+		}
+		for _, l := range licenses {
+			results.Licenses = append(results.Licenses, &models.SearchLicenseResult{
+				ID:         l.ID,
+				Name:       l.Name,
+				Vendor:     l.Vendor,
+				Version:    l.Version,
+				Edition:    l.Edition,
+				ExternalID: l.ExternalID,
+				ExpiresAt:  l.ExpiresAt,
 			})
 		}
 	}

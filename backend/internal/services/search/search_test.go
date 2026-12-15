@@ -42,6 +42,16 @@ func (f *fakeEquipment) Get(_ context.Context, req *models.EquipmentFilter) ([]*
 	return f.items, len(f.items), nil
 }
 
+type fakeLicenses struct {
+	filter *models.LicenseFilter
+	items  []*models.License
+}
+
+func (f *fakeLicenses) Get(_ context.Context, _ uuid.UUID, filter *models.LicenseFilter) ([]*models.License, int, error) {
+	f.filter = filter
+	return f.items, len(f.items), nil
+}
+
 type fakeUsers struct {
 	items []*models.UserData
 }
@@ -114,6 +124,30 @@ func TestService_Search_GroupsGatedByPolicies(t *testing.T) {
 	// Люди: подстрока по ФИО/логину, неактивные пропущены.
 	require.Len(t, res.People, 1)
 	assert.Equal(t, "Иванов Иван (iivanov)", res.People[0].Label)
+}
+
+func TestService_Search_LicensesGated(t *testing.T) {
+	expires := "2027-01-15"
+	policies := &fakePolicies{allowed: map[string]bool{
+		string(access.ResourceLicense): true,
+	}}
+	licenses := &fakeLicenses{items: []*models.License{
+		{ID: uuid.New(), Name: "Kaspersky Endpoint", Vendor: "Kaspersky Lab", ExternalID: "SUB-1", ExpiresAt: &expires},
+	}}
+	svc := NewSearchService(&Deps{
+		Licenses: licenses,
+		Policies: policies,
+	})
+
+	res, err := svc.Search(context.Background(), uuid.New(), uuid.New(), "kasp")
+	require.NoError(t, err)
+	require.Len(t, res.Licenses, 1)
+	assert.Equal(t, "Kaspersky Endpoint", res.Licenses[0].Name)
+	assert.Equal(t, "SUB-1", res.Licenses[0].ExternalID)
+	require.NotNil(t, licenses.filter)
+	require.NotNil(t, licenses.filter.Search)
+	assert.Equal(t, "kasp", *licenses.filter.Search)
+	assert.Equal(t, searchLimit, licenses.filter.Limit)
 }
 
 func TestService_Search_EquipmentHolderFallback(t *testing.T) {

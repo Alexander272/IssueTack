@@ -2,6 +2,7 @@ package licenses
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
@@ -288,6 +289,19 @@ func (f *fakeLicenseRepo) GetKeyHistory(_ context.Context, realmID, licenseID uu
 		}
 	}
 	return data, nil
+}
+
+func (f *fakeLicenseRepo) GetKeys(_ context.Context, realmID uuid.UUID) ([]string, error) {
+	seen := map[string]bool{}
+	keys := []string{}
+	for _, l := range f.licenses {
+		key := strings.TrimSpace(l.LicenseKey)
+		if l.RealmID == realmID && key != "" && !seen[key] {
+			seen[key] = true
+			keys = append(keys, key)
+		}
+	}
+	return keys, nil
 }
 
 func (f *fakeLicenseRepo) GetVendors(_ context.Context, realmID uuid.UUID) ([]string, error) {

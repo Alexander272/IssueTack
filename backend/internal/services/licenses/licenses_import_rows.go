@@ -40,6 +40,14 @@ func (s *LicenseImportService) importRow(
 		return fail(fmt.Errorf("не указано название лицензии"))
 	}
 
+	// Дедуп по ключу: повторный импорт того же файла (или дубль внутри файла)
+	// не плодит вторую карточку с тем же ключом. Пустой ключ не дедупится —
+	// разные покупки без ключа могут быть разными лицензиями.
+	licenseKey := strings.TrimSpace(columns.cell(row, licColKey))
+	if licenseKey != "" && refs.keys[licenseKey] {
+		return fail(fmt.Errorf("пропущено: лицензия с таким ключом уже существует"))
+	}
+
 	totalSeats, err := parseLicenseImportInt(columns.cell(row, licColTotal))
 	if err != nil {
 		return fail(fmt.Errorf("не удалось разобрать количество мест «%s»", columns.cell(row, licColTotal)))
@@ -119,6 +127,9 @@ func (s *LicenseImportService) importRow(
 
 	result.Status = models.LicenseImportRowCreated
 	result.LicenseID = &created.ID
+	if licenseKey != "" {
+		refs.keys[licenseKey] = true
+	}
 
 	notes := []string{}
 

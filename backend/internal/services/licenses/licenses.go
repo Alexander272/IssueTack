@@ -9,44 +9,54 @@ import (
 	"github.com/google/uuid"
 )
 
+// LicenseAttachments — срез AttachmentService для каскадной чистки вложений
+// при удалении лицензии (DeleteByEntity внутри транзакции, файлы — после коммита).
+type LicenseAttachments interface {
+	DeleteByEntity(ctx context.Context, tx repository.Tx, entityType string, entityID uuid.UUID) error
+	RemoveEntityDir(entityType string, entityID uuid.UUID)
+}
+
 // LicenseService — сервис учёта лицензий: сами лицензии, выдачи мест,
 // настройки авто-задачи на продление и её запуск.
 type LicenseService struct {
-	repo       repository.Licenses
-	tm         txmanager.Manager
-	tickets    TicketCreator
-	categories LicenseCategories
-	users      LicenseUsers
-	equipment  LicenseEquipment
-	access     LicenseAccessChecker
-	policies   LicensePolicyChecker
-	logs       LicenseActivityLog
+	repo        repository.Licenses
+	tm          txmanager.Manager
+	tickets     TicketCreator
+	categories  LicenseCategories
+	users       LicenseUsers
+	equipment   LicenseEquipment
+	access      LicenseAccessChecker
+	policies    LicensePolicyChecker
+	logs        LicenseActivityLog
+	attachments LicenseAttachments
 }
 
 // LicenseDeps — зависимости сервиса лицензий.
 type LicenseDeps struct {
-	Repo       repository.Licenses
-	TxManager  txmanager.Manager
-	Tickets    TicketCreator
-	Categories LicenseCategories
-	Users      LicenseUsers
-	Equipment  LicenseEquipment
-	Access     LicenseAccessChecker
-	Policies   LicensePolicyChecker
-	Logs       LicenseActivityLog
+	Repo        repository.Licenses
+	TxManager   txmanager.Manager
+	Tickets     TicketCreator
+	Categories  LicenseCategories
+	Users       LicenseUsers
+	Equipment   LicenseEquipment
+	Access      LicenseAccessChecker
+	Policies    LicensePolicyChecker
+	Logs        LicenseActivityLog
+	Attachments LicenseAttachments
 }
 
 func NewLicenseService(deps *LicenseDeps) *LicenseService {
 	return &LicenseService{
-		repo:       deps.Repo,
-		tm:         deps.TxManager,
-		tickets:    deps.Tickets,
-		categories: deps.Categories,
-		users:      deps.Users,
-		equipment:  deps.Equipment,
-		access:     deps.Access,
-		policies:   deps.Policies,
-		logs:       deps.Logs,
+		repo:        deps.Repo,
+		tm:          deps.TxManager,
+		tickets:     deps.Tickets,
+		categories:  deps.Categories,
+		users:       deps.Users,
+		equipment:   deps.Equipment,
+		access:      deps.Access,
+		policies:    deps.Policies,
+		logs:        deps.Logs,
+		attachments: deps.Attachments,
 	}
 }
 

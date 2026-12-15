@@ -7,19 +7,21 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
 	licenseSvc "github.com/Alexander272/IssueTrack/backend/internal/services/licenses"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
 type Handler struct {
-	service  licenseSvc.Licenses
-	importer LicenseImporter
-	maxSize  int64
+	service     licenseSvc.Licenses
+	importer    LicenseImporter
+	attachments tickets.Attachments
+	maxSize     int64
 }
 
 func NewHandler(deps Deps) *Handler {
-	return &Handler{service: deps.Service, importer: deps.Importer, maxSize: deps.MaxSize}
+	return &Handler{service: deps.Service, importer: deps.Importer, attachments: deps.Attachments, maxSize: deps.MaxSize}
 }
 
 func parseID(c *gin.Context, name string) (uuid.UUID, bool) {

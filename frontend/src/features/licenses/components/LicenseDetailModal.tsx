@@ -39,6 +39,7 @@ import { LicenseDialog } from './LicenseDialog'
 import { LicenseHoldersCard } from './LicenseHoldersCard'
 import { SecretValue } from './SecretValue'
 import { LicenseKeyHistoryTab } from './LicenseKeyHistoryTab'
+import { LicenseAttachments } from './LicenseAttachments'
 import { LicenseRenewalTab } from './LicenseRenewalTab'
 
 // Статус-чип шапки — как StatusChip в DetailHeader оборудования: прямоугольный,
@@ -82,7 +83,7 @@ type Props = {
 	onClose: () => void
 }
 
-type TabKey = 'overview' | 'assignments' | 'renewal' | 'keys'
+type TabKey = 'overview' | 'assignments' | 'renewal' | 'keys' | 'attachments'
 
 const fmtDate = (d: string | null) => (d ? getDate(d) : '—')
 
@@ -335,6 +336,7 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 							<Tab value='assignments' label={`Выдачи (${openHolders.length})`} />
 							<Tab value='renewal' label={`Задачи (${renewalTasksCount})`} />
 							<Tab value='keys' label='Ключи' />
+							<Tab value='attachments' label='Вложения' />
 						</Tabs>
 					</Box>
 
@@ -494,6 +496,8 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 						)}
 
 						{tab === 'renewal' && <LicenseRenewalTab license={license} canWrite={canWrite} />}
+
+						{tab === 'attachments' && <LicenseAttachments licenseId={license.id} canWrite={canWrite} />}
 
 						{tab === 'keys' && (
 							<LicenseKeyHistoryTab

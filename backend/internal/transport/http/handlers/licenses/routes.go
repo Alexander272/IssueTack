@@ -3,16 +3,18 @@ package licenses
 import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	licenseSvc "github.com/Alexander272/IssueTrack/backend/internal/services/licenses"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
 	"github.com/gin-gonic/gin"
 )
 
 // Deps — зависимости хендлеров лицензий.
 type Deps struct {
-	Service    licenseSvc.Licenses
-	Importer   LicenseImporter
-	MaxSize    int64
-	Middleware *middleware.Middleware
+	Service     licenseSvc.Licenses
+	Importer    LicenseImporter
+	Attachments tickets.Attachments
+	MaxSize     int64
+	Middleware  *middleware.Middleware
 }
 
 // Register собирает дерево маршрутов лицензий тремя явными группами прав
@@ -29,6 +31,8 @@ func Register(api *gin.RouterGroup, deps Deps) {
 	read.GET("/stats", h.getStats)
 	read.GET("/hints", h.getHints)
 	registerImport(read, write, h)
+	registerAttachments(read, write, del, h)
+	registerExport(read, h)
 	read.GET("/:id", h.getByID)
 	read.GET("/:id/assignments", h.getAssignments)
 	read.GET("/:id/key-history", h.getKeyHistory)

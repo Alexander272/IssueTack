@@ -64,6 +64,9 @@ type Licenses interface {
 	SetRenewalTaskTicket(ctx context.Context, tx Tx, id, ticketID uuid.UUID) error
 	DeleteRenewalTask(ctx context.Context, tx Tx, id uuid.UUID) error
 	GetRenewalTasks(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseRenewalTask, error)
+	// GetKeys — все непустые ключи лицензий реалма (дедуп при импорте: повторный
+	// импорт того же файла не должен плодить дубликаты с тем же ключом).
+	GetKeys(ctx context.Context, realmID uuid.UUID) ([]string, error)
 	// GetVendors/GetVersions — distinct значения для freeSolo-подсказок формы.
 	GetVendors(ctx context.Context, realmID uuid.UUID) ([]string, error)
 	GetVersions(ctx context.Context, realmID uuid.UUID) ([]string, error)
@@ -332,6 +335,11 @@ func (r *LicenseRepo) distinctTexts(ctx context.Context, realmID uuid.UUID, colu
 		return nil, MapError(fmt.Errorf("rows iteration error: %w", err))
 	}
 	return data, nil
+}
+
+// GetKeys возвращает непустые ключи всех лицензий реалма (для дедупа импорта).
+func (r *LicenseRepo) GetKeys(ctx context.Context, realmID uuid.UUID) ([]string, error) {
+	return r.distinctTexts(ctx, realmID, "license_key")
 }
 
 func (r *LicenseRepo) GetVendors(ctx context.Context, realmID uuid.UUID) ([]string, error) {

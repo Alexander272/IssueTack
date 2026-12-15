@@ -496,6 +496,67 @@ func TestAttachmentService_EquipmentAccess(t *testing.T) {
 	})
 }
 
+type fakeAttachmentLicenseRepo struct {
+	license *models.License
+}
+
+func (f *fakeAttachmentLicenseRepo) GetByID(_ context.Context, req *models.GetLicenseByIdDTO) (*models.License, error) {
+	if f.license == nil || req.ID != f.license.ID || req.RealmID != f.license.RealmID {
+		return nil, models.ErrNotFound
+	}
+	return f.license, nil
+}
+
+// TestAttachmentService_LicenseAccess — зеркало equipment-доступа: coarse
+// license:{read,write} в реалме самой лицензии; чужая лицензия не находится.
+func TestAttachmentService_LicenseAccess(t *testing.T) {
+	ctx := context.Background()
+	realmID := uuid.New()
+	licenseID := uuid.New()
+	actorID := uuid.New()
+
+	newSvc := func() (*mocks.MockAttachmentsRepo, *mocks.MockAccessPolicies, *AttachmentService) {
+		mockRepo, _, _, svc := attachmentFixtures(t)
+		svc.licenses = &fakeAttachmentLicenseRepo{license: &models.License{ID: licenseID, RealmID: realmID}}
+		mockPolicies := new(mocks.MockAccessPolicies)
+		svc.policies = mockPolicies
+		return mockRepo, mockPolicies, svc
+	}
+	dto := func() *models.EntityAccessDTO {
+		return &models.EntityAccessDTO{
+			EntityType: "license", EntityID: licenseID, ActorID: actorID, Realm: realmID.String(),
+		}
+	}
+
+	t.Run("read разрешён политикой реалма лицензии", func(t *testing.T) {
+		mockRepo, mockPolicies, svc := newSvc()
+		mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceLicense), string(access.Read)).Return(true, nil)
+		mockRepo.On("GetByEntity", mock.Anything, "license", licenseID).
+			Return([]*models.Attachment{{ID: uuid.New(), FileName: "contract.pdf"}}, nil)
+
+		got, err := svc.GetByEntity(ctx, dto())
+		assert.NoError(t, err)
+		assert.Len(t, got, 1)
+	})
+
+	t.Run("read без права отклоняется", func(t *testing.T) {
+		_, mockPolicies, svc := newSvc()
+		mockPolicies.On("Enforce", actorID.String(), realmID.String(), string(access.ResourceLicense), string(access.Read)).Return(false, nil)
+
+		_, err := svc.GetByEntity(ctx, dto())
+		assert.ErrorIs(t, err, models.ErrPermissionDenied)
+	})
+
+	t.Run("лицензия чужого реалма не находится", func(t *testing.T) {
+		_, _, svc := newSvc()
+		foreign := &models.EntityAccessDTO{
+			EntityType: "license", EntityID: licenseID, ActorID: actorID, Realm: uuid.New().String(),
+		}
+		err := svc.checkEntityAccess(ctx, foreign, string(access.Read))
+		assert.ErrorIs(t, err, models.ErrNotFound)
+	})
+}
+
 // fakeTx — заглушка repository.Tx: нужна, чтобы проверить ветку Delete с транзакцией
 // вызывающего (момент коммита снаружи неизвестен, поэтому файл удаляться не должен).
 type fakeTx struct{}

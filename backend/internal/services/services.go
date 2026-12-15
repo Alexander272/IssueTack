@@ -203,6 +203,7 @@ func NewServices(deps *Deps) *Services {
 		TicketAccess: access,
 		Subtasks:     subtasks,
 		Equipment:    deps.Repo.Equipment,
+		Licenses:     deps.Repo.Licenses,
 		Policies:     policies,
 	})
 	checklists := tickets.NewChecklistService(deps.Repo.Checklists, subtasks, policies)
@@ -275,21 +276,23 @@ func NewServices(deps *Deps) *Services {
 	// Лицензии: после TicketService (авто-задачи на продление) и оборудования
 	// (привязка выдачи к единице). Журнал — общий ActivityLogService.
 	licensesSvc := licenses.NewLicenseService(&licenses.LicenseDeps{
-		Repo:       deps.Repo.Licenses,
-		TxManager:  transaction,
-		Tickets:    ticketsSvc,
-		Categories: categories,
-		Users:      usersSvc,
-		Equipment:  equipmentSvc,
-		Access:     access,
-		Policies:   policies,
-		Logs:       logs,
+		Repo:        deps.Repo.Licenses,
+		TxManager:   transaction,
+		Tickets:     ticketsSvc,
+		Categories:  categories,
+		Users:       usersSvc,
+		Equipment:   equipmentSvc,
+		Access:      access,
+		Policies:    policies,
+		Logs:        logs,
+		Attachments: attachments,
 	})
 	licensesImport := licenses.NewLicenseImportService(&licenses.LicenseImportDeps{
 		Licenses:  licensesSvc,
 		Sites:     deps.Repo.Sites,
 		Users:     deps.Repo.Users,
 		Equipment: deps.Repo.Equipment,
+		Keys:      deps.Repo.Licenses,
 	})
 
 	// Цикл tickets → attachments разорван: уведомление о вложении рассылает сам
@@ -390,6 +393,7 @@ func NewServices(deps *Deps) *Services {
 		GlobalSearch: search.NewSearchService(&search.Deps{
 			Tickets:   ticketsSvc,
 			Equipment: equipmentSvc,
+			Licenses:  licensesSvc,
 			Users:     usersSvc,
 			Policies:  policies,
 		}),

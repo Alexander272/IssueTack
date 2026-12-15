@@ -143,6 +143,37 @@ func TestLicenseImportService_CSV(t *testing.T) {
 	assert.True(t, foundIDs[petrovID])
 }
 
+// Дедуп по ключу: существующий ключ реалма и повтор внутри того же файла
+// пропускаются с пометкой в отчёте, остальные строки импортируются как раньше.
+func TestLicenseImportService_DuplicateKeySkipped(t *testing.T) {
+	d := newTestService()
+	svc := newImportService(d, uuid.New(), uuid.New())
+	svc.keys = d.repo
+
+	d.createLicense(t, 5, nil) // ключ SECRET-KEY уже в реестре
+
+	csvContent := "Название;Ключ;Всего мест\n" +
+		"Дубль существующей;SECRET-KEY;5\n" +
+		"Новая;KEY-NEW;5\n" +
+		"Дубль внутри файла;KEY-NEW;5\n" +
+		"Без ключа; ;5\n"
+
+	result, err := svc.Import(context.Background(), &models.LicenseImportDTO{
+		RealmID: d.realmID, FileName: "licenses.csv", Actor: d.actor(),
+		File: strings.NewReader(csvContent),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 4, result.Total)
+	assert.Equal(t, 2, result.Created)
+	assert.Equal(t, 2, result.Failed)
+	assert.Equal(t, models.LicenseImportRowFailed, result.Rows[0].Status)
+	assert.Contains(t, result.Rows[0].Error, "таким ключом")
+	assert.Equal(t, models.LicenseImportRowCreated, result.Rows[1].Status)
+	assert.Equal(t, models.LicenseImportRowFailed, result.Rows[2].Status)
+	assert.Contains(t, result.Rows[2].Error, "таким ключом")
+	assert.Equal(t, models.LicenseImportRowCreated, result.Rows[3].Status, "пустой ключ не дедупится")
+}
+
 func TestParseLicenseInitials(t *testing.T) {
 	for _, tt := range []struct {
 		input    string

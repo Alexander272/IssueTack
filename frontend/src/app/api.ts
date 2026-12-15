@@ -178,6 +178,10 @@ export const API = {
 		importTemplate: '/licenses/import/template' as const,
 		keyHistory: (id: string) => `/licenses/${id}/key-history` as const,
 		keyReveal: (id: string) => `/licenses/${id}/key-reveal` as const,
+		exportList: '/licenses/export' as const,
+		attachments: (id: string) => `/licenses/${id}/attachments` as const,
+		attachmentById: (id: string, attId: string) => `/licenses/${id}/attachments/${attId}` as const,
+		attachmentContent: (id: string) => `/licenses/attachments/content/${id}` as const,
 		transferAssignment: (id: string, assignmentId: string) =>
 			`/licenses/${id}/assignments/${assignmentId}/transfer` as const,
 	},

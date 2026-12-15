@@ -21,6 +21,13 @@ var allowedEntityTypes = map[string]bool{
 	"ticket":    true,
 	"subtask":   true,
 	"equipment": true,
+	"license":   true,
+}
+
+// licenseGetter — минимальный срез репозитория лицензий для проверки доступа
+// к вложениям (загрузка лицензии ради реалма, как единица оборудования).
+type licenseGetter interface {
+	GetByID(ctx context.Context, req *models.GetLicenseByIdDTO) (*models.License, error)
 }
 
 // AttachmentService — сервис управления вложениями (загрузка, чтение, удаление) с проверкой доступа к сущности.
@@ -35,7 +42,9 @@ type AttachmentService struct {
 	// грузится для определения реалма, право — coarse equipment:{read,write,delete}
 	// в этом реалме (своей атрибутной модели у оборудования нет).
 	equipment repository.Equipment
-	policies  authz.AccessPolicies
+	// licenses/policies — аналогично для entityType=license.
+	licenses licenseGetter
+	policies authz.AccessPolicies
 }
 
 // AttachmentDeps — зависимости AttachmentService (конструктор из шести
@@ -46,6 +55,7 @@ type AttachmentDeps struct {
 	TicketAccess TicketAccessChecker
 	Subtasks     Subtasks
 	Equipment    repository.Equipment
+	Licenses     licenseGetter
 	Policies     authz.AccessPolicies
 }
 
@@ -57,6 +67,7 @@ func NewAttachmentService(deps *AttachmentDeps) *AttachmentService {
 		ticketAccess: deps.TicketAccess,
 		subtasks:     deps.Subtasks,
 		equipment:    deps.Equipment,
+		licenses:     deps.Licenses,
 		policies:     deps.Policies,
 	}
 }
@@ -68,6 +79,9 @@ func NewAttachmentService(deps *AttachmentDeps) *AttachmentService {
 func (s *AttachmentService) checkEntityAccess(ctx context.Context, dto *models.EntityAccessDTO, action string) error {
 	if dto.EntityType == "equipment" {
 		return s.checkEquipmentAccess(ctx, dto, action)
+	}
+	if dto.EntityType == "license" {
+		return s.checkLicenseAccess(ctx, dto, action)
 	}
 	if s.ticketAccess == nil {
 		return models.ErrPermissionDenied
@@ -116,6 +130,31 @@ func (s *AttachmentService) checkEquipmentAccess(ctx context.Context, dto *model
 	ok, err := s.policies.Enforce(dto.ActorID.String(), unit.RealmID.String(), string(access.ResourceEquipment), action)
 	if err != nil {
 		return fmt.Errorf("failed to check equipment access: %w", err)
+	}
+	if !ok {
+		return models.ErrPermissionDenied
+	}
+	return nil
+}
+
+// checkLicenseAccess — зеркало checkEquipmentAccess для лицензий: coarse
+// license:{read,write,delete} в реалме самой лицензии (атрибутной модели
+// у лицензий нет — доступ даёт членство в реалме + роль через Enforce).
+func (s *AttachmentService) checkLicenseAccess(ctx context.Context, dto *models.EntityAccessDTO, action string) error {
+	if s.licenses == nil || s.policies == nil {
+		return models.ErrPermissionDenied
+	}
+	realmID, err := uuid.Parse(dto.Realm)
+	if err != nil {
+		return models.ErrPermissionDenied
+	}
+	license, err := s.licenses.GetByID(ctx, &models.GetLicenseByIdDTO{ID: dto.EntityID, RealmID: realmID})
+	if err != nil {
+		return fmt.Errorf("failed to load license for access check: %w", err)
+	}
+	ok, err := s.policies.Enforce(dto.ActorID.String(), license.RealmID.String(), string(access.ResourceLicense), action)
+	if err != nil {
+		return fmt.Errorf("failed to check license access: %w", err)
 	}
 	if !ok {
 		return models.ErrPermissionDenied

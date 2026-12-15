@@ -5,7 +5,7 @@ import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { PermRules } from '@/features/access/constants/permissions'
 import { useDebounce } from '@/hooks/useDebounce'
 import type { ILicenseFilter, LicenseStatus } from '../../types/license'
-import { useGetLicensesQuery, useGetLicenseStatsQuery } from '../../licensesApiSlice'
+import { useGetLicensesQuery, useGetLicenseStatsQuery, useLazyGetLicensesExportQuery } from '../../licensesApiSlice'
 import { LicenseCard } from '../LicenseCard'
 import { Toolbar } from '../Toolbar'
 import { LicensesTable, LicenseRow } from '../Table'
@@ -65,6 +65,15 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate }) => {
 		setPage(0)
 	}, [])
 
+	// Экспорт — вся выборка по текущим фильтрам (без пагинации).
+	const [exportList] = useLazyGetLicensesExportQuery()
+	const handleExport = useCallback(async () => {
+		await exportList({
+			filter: { ...filter, limit: undefined, offset: undefined },
+			filename: `licenses-${new Date().toISOString().slice(0, 10)}.xlsx`,
+		}).unwrap()
+	}, [exportList, filter])
+
 	return (
 		<>
 			<Toolbar
@@ -74,6 +83,7 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate }) => {
 				onStatusChange={handleStatusChange}
 				siteId={siteId}
 				onSiteChange={handleSiteChange}
+				onExport={handleExport}
 			/>
 
 			<LicensesTable

@@ -20,6 +20,16 @@ export interface IGlobalSearchEquipment {
 	holder: string
 }
 
+export interface IGlobalSearchLicense {
+	id: string
+	name: string
+	vendor: string
+	version: string
+	edition: string
+	externalId: string
+	expiresAt: string | null
+}
+
 export interface IGlobalSearchPerson {
 	id: string
 	label: string
@@ -29,5 +39,6 @@ export interface IGlobalSearchPerson {
 export interface IGlobalSearchResults {
 	tickets: IGlobalSearchTicket[]
 	equipment: IGlobalSearchEquipment[]
+	licenses: IGlobalSearchLicense[]
 	people: IGlobalSearchPerson[]
 }

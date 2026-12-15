@@ -18,12 +18,13 @@ import { AppRoutes } from '@/pages/router/routes'
 import { useDebounce } from '@/hooks/useDebounce'
 import { STATUS_MAP } from '@/features/tasks/constants/taskMaps'
 import { getEquipmentStatus, type EquipmentStatus } from '@/features/equipment/types/equipment'
+import { LICENSE_STATUS_LABELS, licenseStatusOf } from '@/features/licenses/utils/licenseStatus'
 import { PermRules } from '@/features/access/constants/permissions'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { useGetGlobalSearchQuery } from './searchApiSlice'
 import { OPEN_SEARCH_PALETTE_EVENT, type IGlobalSearchResults } from './types'
 
-const EMPTY_RESULTS: IGlobalSearchResults = { tickets: [], equipment: [], people: [] }
+const EMPTY_RESULTS: IGlobalSearchResults = { tickets: [], equipment: [], licenses: [], people: [] }
 const MIN_QUERY_LENGTH = 2
 
 type PaletteItem = {
@@ -128,6 +129,26 @@ const SearchPaletteDialog: FC = () => {
 			})
 		}
 
+		if (results.licenses.length > 0) {
+			groups.push({
+				title: 'Лицензии',
+				items: results.licenses.map(license => ({
+					key: `license-${license.id}`,
+					title: license.name,
+					subtitle: [
+						license.vendor,
+						license.version,
+						license.edition,
+						license.externalId,
+						LICENSE_STATUS_LABELS[licenseStatusOf(license)],
+					]
+						.filter(Boolean)
+						.join(' · '),
+					run: () => navigate(`${AppRoutes.Licenses}/${license.id}`),
+				})),
+			})
+		}
+
 		if (results.people.length > 0) {
 			groups.push({
 				title: 'Люди',
@@ -183,7 +204,7 @@ const SearchPaletteDialog: FC = () => {
 						setActiveIndex(0)
 					}}
 					onKeyDown={handleKeyDown}
-					placeholder='Поиск: заявка, оборудование, человек…'
+					placeholder='Поиск: заявка, оборудование, лицензия, человек…'
 					slotProps={{
 						input: {
 							startAdornment: (

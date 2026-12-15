@@ -22,6 +22,12 @@ type LicenseImportService struct {
 	sites     repository.Sites
 	users     repository.Users
 	equipment repository.Equipment
+	keys      licenseKeyLister
+}
+
+// licenseKeyLister — существующие ключи реалма для дедупа импорта.
+type licenseKeyLister interface {
+	GetKeys(ctx context.Context, realmID uuid.UUID) ([]string, error)
 }
 
 // LicenseImportDeps — зависимости сервиса импорта лицензий.
@@ -32,6 +38,9 @@ type LicenseImportDeps struct {
 	// Equipment — реестр оборудования: имя сервера в списке держателей
 	// резолвится в единицу (лицензия на антивирус на сервере и т.п.).
 	Equipment repository.Equipment
+	// Keys — существующие ключи реалма: повторный импорт того же файла не
+	// должен плодить дубликаты с тем же ключом.
+	Keys licenseKeyLister
 }
 
 // LicenseImport — интерфейс импорта лицензий.
@@ -47,6 +56,7 @@ func NewLicenseImportService(deps *LicenseImportDeps) *LicenseImportService {
 		sites:     deps.Sites,
 		users:     deps.Users,
 		equipment: deps.Equipment,
+		keys:      deps.Keys,
 	}
 }
 
@@ -96,6 +106,8 @@ type licenseImportRefs struct {
 	sites     map[string]*models.Site
 	holders   *licenseHolderIndex
 	equipment *licenseEquipmentIndex
+	// keys — существующие ключи (обрезанные) + созданные в ходе этого импорта.
+	keys map[string]bool
 }
 
 func (s *LicenseImportService) loadRefs(ctx context.Context, realmID uuid.UUID) (*licenseImportRefs, error) {
@@ -103,6 +115,19 @@ func (s *LicenseImportService) loadRefs(ctx context.Context, realmID uuid.UUID) 
 		sites:     map[string]*models.Site{},
 		holders:   newLicenseHolderIndex(),
 		equipment: newLicenseEquipmentIndex(),
+		keys:      map[string]bool{},
+	}
+
+	if s.keys != nil {
+		existing, err := s.keys.GetKeys(ctx, realmID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get license keys. error: %w", err)
+		}
+		for _, key := range existing {
+			if trimmed := strings.TrimSpace(key); trimmed != "" {
+				refs.keys[trimmed] = true
+			}
+		}
 	}
 
 	sites, err := s.sites.Get(ctx, &models.GetSitesDTO{IncludeHidden: true})

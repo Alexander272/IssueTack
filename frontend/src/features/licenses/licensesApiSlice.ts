@@ -18,6 +18,9 @@ import { apiSlice, baseQueryWithReAuth } from '@/app/apiSlice'
 import { API } from '@/app/api'
 import { saveAs } from '@/utils/saveAs'
 import { notifyQueryResult } from './licensesApiToast'
+import type { IAttachment } from '@/features/tasks/types/task'
+
+const licenseAttachmentUrls = new Map<string, string>()
 
 const licensesApiSlice = apiSlice.injectEndpoints({
 	overrideExisting: false,
@@ -233,6 +236,90 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 			],
 			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
 		}),
+
+		// Вложения лицензии — как у оборудования: общий AttachmentService,
+		// маршруты под license:read/write/delete (см. licenses_attachments.go).
+		getLicenseAttachments: builder.query<{ data: IAttachment[] }, string>({
+			query: id => ({
+				url: API.licenses.attachments(id),
+				method: 'GET',
+			}),
+			providesTags: (_result, _err, id) => [{ type: 'Licenses', id: `attachments-${id}` }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		uploadLicenseAttachment: builder.mutation<{ id: string; message: string }, { id: string; file: File }>({
+			query: ({ id, file }) => {
+				const formData = new FormData()
+				formData.append('file', file)
+				return {
+					url: API.licenses.attachments(id),
+					method: 'POST',
+					body: formData,
+				}
+			},
+			invalidatesTags: (_result, _err, { id }) => [{ type: 'Licenses', id: `attachments-${id}` }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		deleteLicenseAttachment: builder.mutation<void, { id: string; attId: string }>({
+			query: ({ id, attId }) => ({
+				url: API.licenses.attachmentById(id, attId),
+				method: 'DELETE',
+			}),
+			invalidatesTags: (_result, _err, { id }) => [{ type: 'Licenses', id: `attachments-${id}` }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		getLicenseAttachmentContent: builder.query<{ url: string; size: number }, string>({
+			queryFn: async (id, api, extraOptions) => {
+				const res = await baseQueryWithReAuth(
+					{
+						url: API.licenses.attachmentContent(id),
+						responseHandler: (response: Response) => response.blob(),
+					},
+					api,
+					extraOptions,
+				)
+				if (res.error) return { error: res.error }
+
+				const blob = res.data as Blob
+				const url = URL.createObjectURL(blob)
+				const prev = licenseAttachmentUrls.get(id)
+				licenseAttachmentUrls.set(id, url)
+				if (prev) setTimeout(() => URL.revokeObjectURL(prev), 0)
+				return { data: { url, size: blob.size } }
+			},
+			onCacheEntryAdded: async (id, { cacheEntryRemoved }) => {
+				await cacheEntryRemoved
+				const url = licenseAttachmentUrls.get(id)
+				if (url) URL.revokeObjectURL(url)
+				licenseAttachmentUrls.delete(id)
+			},
+		}),
+
+		// Экспорт реестра по текущему фильтру — бинарный XLSX (как у оборудования).
+		getLicensesExport: builder.query<null, { filter: ILicenseFilter; filename: string }>({
+			queryFn: async ({ filter, filename }, api, extraOptions) => {
+				const res = await baseQueryWithReAuth(
+					{
+						url: API.licenses.exportList,
+						method: 'GET',
+						params: filter,
+						responseHandler: (response: Response) => response.blob(),
+						cache: 'no-cache',
+					},
+					api,
+					extraOptions,
+				)
+				if (res.error) return { error: res.error }
+
+				if (res.data instanceof Blob) {
+					saveAs(res.data, filename)
+				}
+				return { data: null }
+			},
+		}),
 	}),
 })
 
@@ -254,4 +341,9 @@ export const {
 	useGetLicenseRenewalTasksQuery,
 	useRunLicenseRenewalMutation,
 	useLogLicenseKeyRevealMutation,
+	useGetLicenseAttachmentsQuery,
+	useUploadLicenseAttachmentMutation,
+	useDeleteLicenseAttachmentMutation,
+	useLazyGetLicenseAttachmentContentQuery,
+	useLazyGetLicensesExportQuery,
 } = licensesApiSlice
