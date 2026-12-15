@@ -42,6 +42,7 @@ type SearchLicenseResult struct {
 	Version    string    `json:"version"`
 	Edition    string    `json:"edition"`
 	ExternalID string    `json:"externalId"`
+	TermMonths *int      `json:"termMonths"`
 	ExpiresAt  *string   `json:"expiresAt"`
 }
 

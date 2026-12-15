@@ -1,4 +1,4 @@
-export type LicenseStatus = 'active' | 'expiring' | 'expired' | 'perpetual'
+export type LicenseStatus = 'active' | 'expiring' | 'expired' | 'perpetual' | 'pending'
 
 export interface ILicense {
 	id: string
@@ -22,6 +22,8 @@ export interface ILicense {
 	purchaseDate: string | null
 	/** Дата активации ключа у вендора; null — не активирована/не ведётся. */
 	activationDate: string | null
+	/** Срок в месяцах с даты активации; null — срока от активации нет (дата ручная или бессрочная). */
+	termMonths: number | null
 	expiresAt: string | null
 	autoRenew: boolean
 	/** Магазин/поставщик (подсказки свободного ввода, как у оборудования). */
@@ -52,6 +54,8 @@ export interface ILicenseDTO {
 	totalSeats: number
 	purchaseDate: string | null
 	activationDate: string | null
+	// Срок в месяцах с активации: nil — не менять (правка), 0 — сбросить, >0 — установить.
+	termMonths?: number | null
 	expiresAt: string | null
 	autoRenew: boolean
 	/** Магазин/поставщик (подсказки свободного ввода, как у оборудования). */
@@ -90,6 +94,7 @@ export interface ILicenseStats {
 	expiringSoon: number
 	expired: number
 	perpetual: number
+	pending: number
 	freeSeats: number
 }
 

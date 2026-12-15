@@ -80,6 +80,18 @@ func (s *LicenseImportService) importRow(
 	if err != nil {
 		return fail(err)
 	}
+	// Срок в месяцах с активации: сервис сам посчитает ExpiresAt, если задана
+	// активация; без неё лицензия остаётся неактивированной (pending).
+	var termMonths *int
+	if columns.has(licColTerm) {
+		termValue, err := parseLicenseImportInt(columns.cell(row, licColTerm))
+		if err != nil {
+			return fail(fmt.Errorf("не удалось разобрать срок в месяцах «%s»", columns.cell(row, licColTerm)))
+		}
+		if termValue > 0 {
+			termMonths = &termValue
+		}
+	}
 	expiresAt, err := columns.date(row, table, rowIndex, licColExpires)
 	if err != nil {
 		return fail(err)
@@ -111,6 +123,7 @@ func (s *LicenseImportService) importRow(
 		TotalSeats:         totalSeats,
 		PurchaseDate:       purchaseDate,
 		ActivationDate:     activationDate,
+		TermMonths:         termMonths,
 		ExpiresAt:          expiresAt,
 		AutoRenew:          autoRenew != nil && *autoRenew,
 		Shop:               columns.cell(row, licColShop),

@@ -121,7 +121,7 @@ func (f *fakeLicenseRepo) Create(_ context.Context, _ repository.Tx, dto *models
 		ID: id, RealmID: dto.RealmID, Name: dto.Name, Vendor: dto.Vendor,
 		ExternalID: dto.ExternalID, Version: dto.Version, Edition: dto.Edition,
 		Login: dto.Login, Password: dto.Password, LicenseKey: dto.LicenseKey,
-		TotalSeats: dto.TotalSeats, PurchaseDate: dto.PurchaseDate, ActivationDate: dto.ActivationDate, ExpiresAt: dto.ExpiresAt,
+		TotalSeats: dto.TotalSeats, PurchaseDate: dto.PurchaseDate, ActivationDate: dto.ActivationDate, TermMonths: dto.TermMonths, ExpiresAt: dto.ExpiresAt,
 		AutoRenew: dto.AutoRenew, Shop: dto.Shop, OrderNumber: dto.OrderNumber,
 		SiteID: dto.SiteID, RenewalTaskEnabled: enabled, Notes: dto.Notes, CreatedBy: dto.CreatedBy,
 	}
@@ -140,7 +140,7 @@ func (f *fakeLicenseRepo) Update(_ context.Context, _ repository.Tx, dto *models
 	}
 	l.Name, l.Vendor, l.LicenseKey, l.TotalSeats = dto.Name, dto.Vendor, dto.LicenseKey, dto.TotalSeats
 	l.ExternalID, l.Version, l.Edition, l.Login, l.Password = dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password
-	l.PurchaseDate, l.ActivationDate, l.ExpiresAt, l.AutoRenew = dto.PurchaseDate, dto.ActivationDate, dto.ExpiresAt, dto.AutoRenew
+	l.PurchaseDate, l.ActivationDate, l.TermMonths, l.ExpiresAt, l.AutoRenew = dto.PurchaseDate, dto.ActivationDate, dto.TermMonths, dto.ExpiresAt, dto.AutoRenew
 	l.Shop, l.OrderNumber, l.SiteID, l.RenewalTaskEnabled, l.Notes = dto.Shop, dto.OrderNumber, dto.SiteID, enabled, dto.Notes
 	return f.withUsed(l), nil
 }

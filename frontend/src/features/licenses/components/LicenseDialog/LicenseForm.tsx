@@ -1,4 +1,4 @@
-import { useRef, type FC, type ReactNode } from 'react'
+import { useRef, useState, type FC, type ReactNode } from 'react'
 import {
 	Autocomplete,
 	Box,
@@ -8,6 +8,8 @@ import {
 	FormControlLabel,
 	Stack,
 	TextField,
+	ToggleButton,
+	ToggleButtonGroup,
 	Typography,
 } from '@mui/material'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
@@ -86,9 +88,17 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 	const { data: taskSettingsData } = useGetLicenseTaskSettingsQuery(realm?.id ?? '', { skip: !realm?.id })
 	const taskSettings = taskSettingsData?.data
 
-	const [unlimited, perpetual, expiresAtValue, renewalTaskEnabledValue, purchaseDateValue] = useWatch({
+	const [
+		unlimited,
+		perpetual,
+		expiresAtValue,
+		renewalTaskEnabledValue,
+		purchaseDateValue,
+		activationDateValue,
+		termMonthsValue,
+	] = useWatch({
 		control,
-		name: ['unlimited', 'perpetual', 'expiresAt', 'renewalTaskEnabled', 'purchaseDate'],
+		name: ['unlimited', 'perpetual', 'expiresAt', 'renewalTaskEnabled', 'purchaseDate', 'activationDate', 'termMonths'],
 	})
 
 	// Причина смены ключа не спрашивается (бэкенд фиксирует «Продление») —
@@ -180,7 +190,9 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 	})()
 
 	// Пресеты срока действия из мокапа: от даты покупки или от сегодня.
-	const presetBase = purchaseDateValue ? dayjs(purchaseDateValue) : dayjs()
+	// Пресеты даты — от активации, если она задана (срок обычно идёт от неё),
+	// иначе от покупки, иначе от сегодня.
+	const presetBase = activationDateValue ? dayjs(activationDateValue) : purchaseDateValue ? dayjs(purchaseDateValue) : dayjs()
 	const presetDate = (months: number) => presetBase.add(months, 'month').format('YYYY-MM-DD')
 	const presetButtonSx = (active: boolean, perpetualButton = false) =>
 		({
@@ -202,7 +214,37 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 		}) as const
 	const applyPreset = (months: number) => {
 		setValue('perpetual', false)
+		setValue('termMonths', 0)
 		setValue('expiresAt', presetDate(months))
+	}
+
+	// Пресет срока с активации: ставит termMonths; дату окончания сразу
+	// показываем превью при известной активации (бэкенд пересчитает при
+	// сохранении в любом случае), без активации дата пуста до её ввода.
+	const applyTermPreset = (months: number) => {
+		setValue('perpetual', false)
+		setValue('termMonths', months)
+		setValue(
+			'expiresAt',
+			activationDateValue ? dayjs(activationDateValue).add(months, 'month').format('YYYY-MM-DD') : null,
+		)
+	}
+	// Режим секции «Сроки и продление» (мокап сегментом): активированная —
+	// даты вручную, неактивированная — срок, который начнётся с активации.
+	// Инициализируется из данных карточки; переключение явно чистит
+	// противоположные поля (неактивированной дата активации не нужна).
+	const [activationMode, setActivationMode] = useState<'activated' | 'unactivated'>(() =>
+		license?.id && !license.activationDate && !license.expiresAt && license.termMonths ? 'unactivated' : 'activated',
+	)
+	const switchActivationMode = (mode: 'activated' | 'unactivated') => {
+		setActivationMode(mode)
+		if (mode === 'unactivated') {
+			setValue('activationDate', null)
+			setValue('expiresAt', null)
+			setValue('perpetual', false)
+		} else {
+			setValue('termMonths', 0)
+		}
 	}
 
 	const credentialsBadge = (
@@ -328,7 +370,50 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 			<Divider />
 
 			<Box>
-				<SectionLabel>Сроки и продление</SectionLabel>
+				<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', mb: 1.5 }}>
+					<Typography
+						variant='caption'
+						sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}
+					>
+						Сроки и продление
+					</Typography>
+					<ToggleButtonGroup
+						exclusive
+						size='small'
+						value={activationMode}
+						onChange={(_e, value: 'activated' | 'unactivated' | null) => value && switchActivationMode(value)}
+						aria-label='Статус активации'
+						sx={{
+							// Сегмент по мокапу: мягкий контейнер, белая активная кнопка,
+							// обычный регистр (MUI по умолчанию жмёт в UPPERCASE).
+							bgcolor: '#f8fafc',
+							border: '1px solid #e2e8f0',
+							borderRadius: '8px',
+							p: 0.25,
+							gap: 0.25,
+							'& .MuiToggleButton-root': {
+								border: 'none',
+								borderRadius: '6px',
+								textTransform: 'none',
+								px: 1.375,
+								py: 0.5,
+								color: 'text.secondary',
+								'&:hover': { bgcolor: 'transparent' },
+								'&.Mui-selected': {
+									bgcolor: '#fff',
+									color: 'text.primary',
+									fontWeight: 600,
+									boxShadow: '0 1px 2px rgba(15, 23, 42, 0.08)',
+									'&:hover': { bgcolor: '#fff' },
+								},
+							},
+						}}
+					>
+						<ToggleButton value='activated'>Активирована</ToggleButton>
+						<ToggleButton value='unactivated'>Ещё не активирована</ToggleButton>
+					</ToggleButtonGroup>
+				</Box>
+				{activationMode === 'activated' && (<>
 				<Box sx={gridSx}>
 					{dateField('activationDate', 'Дата активации')}
 					<Box>
@@ -368,7 +453,7 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 							control={control}
 							render={({ field }) => (
 								<DatePicker
-									disabled={perpetual}
+									disabled={perpetual || termMonthsValue > 0}
 									value={dateValue(field.value)}
 									onChange={value => field.onChange(dateString(value as dayjs.Dayjs | null))}
 									slots={{ textField: DateTextField }}
@@ -397,7 +482,10 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 							))}
 							<Button
 								size='small'
-								onClick={() => setValue('perpetual', !perpetual)}
+								onClick={() => {
+									setValue('perpetual', !perpetual)
+									if (!perpetual) setValue('termMonths', 0)
+								}}
 								sx={presetButtonSx(perpetual, true)}
 							>
 								Бессрочно
@@ -405,6 +493,76 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 						</Box>
 					</Box>
 				</Box>
+				</>)}
+
+				{activationMode === 'unactivated' && (
+					<Stack spacing={1.5}>
+						<Box
+							sx={{
+								px: 1.5,
+								py: 1.25,
+								borderRadius: '8px',
+								bgcolor: '#f0f9ff',
+								border: '1px solid #bae6fd',
+								color: '#0369a1',
+								fontSize: 13,
+							}}
+						>
+							Отсчёт срока действия начнётся автоматически с момента активации.
+						</Box>
+						<Field label='Срок действия после активации'>
+							<Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }} role='group' aria-label='Срок действия после активации'>
+								{[
+									{ label: '6 мес.', months: 6 },
+									{ label: '1 год', months: 12 },
+									{ label: '2 года', months: 24 },
+									{ label: '3 года', months: 36 },
+								].map(preset => (
+									<Button
+										key={preset.months}
+										size='small'
+										onClick={() => applyTermPreset(preset.months)}
+										sx={presetButtonSx(!perpetual && termMonthsValue === preset.months)}
+									>
+										{preset.label}
+									</Button>
+								))}
+								<Button
+									size='small'
+									onClick={() => {
+										setValue('perpetual', true)
+										setValue('termMonths', 0)
+									}}
+									sx={presetButtonSx(perpetual, true)}
+								>
+									Бессрочно
+								</Button>
+							</Box>
+							{!perpetual && (
+								<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
+									<TextField
+										type='number'
+										value={termMonthsValue || ''}
+										onChange={e => {
+											const v = parseInt(e.target.value, 10)
+											setValue('termMonths', Number.isNaN(v) ? 0 : v)
+										}}
+										slotProps={{
+											input: {
+												endAdornment: <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>мес.</Typography>,
+											},
+										}}
+										sx={{ width: 140 }}
+									/>
+									<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+										или своё значение
+									</Typography>
+								</Box>
+							)}
+						</Field>
+					</Stack>
+				)}
+
 				<Stack spacing={1.5} sx={{ mt: 2 }}>
 					<Controller
 						name='autoRenew'

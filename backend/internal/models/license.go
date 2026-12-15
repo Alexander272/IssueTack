@@ -38,13 +38,18 @@ type License struct {
 	PurchaseDate *string `json:"purchaseDate" db:"purchase_date"`
 	// ActivationDate — когда ключ активирован у вендора (между покупкой и
 	// окончанием); NULL — ещё не активирована.
-	ActivationDate *string    `json:"activationDate" db:"activation_date"`
-	ExpiresAt      *string    `json:"expiresAt" db:"expires_at"`
-	AutoRenew      bool       `json:"autoRenew" db:"auto_renew"`
-	Shop           string     `json:"shop" db:"shop"`
-	OrderNumber    string     `json:"orderNumber" db:"order_number"`
-	SiteID         *uuid.UUID `json:"siteId" db:"site_id"`
-	SiteName       string     `json:"siteName" db:"site_name"`
+	ActivationDate *string `json:"activationDate" db:"activation_date"`
+	// TermMonths — срок действия в месяцах с даты активации (многие подписки
+	// живут от активации, а не от покупки). Задан и есть активация — ExpiresAt
+	// пересчитывает сервис при сохранении; задан без активации — лицензия ещё
+	// не активирована (ExpiresAt пуст, но это не бессрочная).
+	TermMonths  *int       `json:"termMonths" db:"term_months"`
+	ExpiresAt   *string    `json:"expiresAt" db:"expires_at"`
+	AutoRenew   bool       `json:"autoRenew" db:"auto_renew"`
+	Shop        string     `json:"shop" db:"shop"`
+	OrderNumber string     `json:"orderNumber" db:"order_number"`
+	SiteID      *uuid.UUID `json:"siteId" db:"site_id"`
+	SiteName    string     `json:"siteName" db:"site_name"`
 	// RenewalTaskEnabled — создавать ли автоматическую задачу на продление
 	// для этой лицензии (выключено у бессрочных и у продлеваемых вне системы).
 	RenewalTaskEnabled bool       `json:"renewalTaskEnabled" db:"renewal_task_enabled"`
@@ -74,6 +79,9 @@ const (
 	LicenseStatusExpiring  = "expiring"
 	LicenseStatusExpired   = "expired"
 	LicenseStatusPerpetual = "perpetual"
+	// LicenseStatusPending — срок задан от активации, но активации ещё нет:
+	// ExpiresAt пуст, но лицензия не бессрочная.
+	LicenseStatusPending = "pending"
 )
 
 // LicenseExpiringSoonDays — горизонт бейджа «истекает скоро» в UI/API
@@ -82,8 +90,13 @@ const LicenseExpiringSoonDays = 30
 
 // LicenseStatusOf выводит статус лицензии из даты окончания. Дата — строка
 // «2006-01-02»; today — начало текущих суток UTC (вызывает сервис).
-func LicenseStatusOf(expiresAt *string, today time.Time) string {
+// Пустой ExpiresAt при заданном TermMonths > 0 — ещё не активирована (pending),
+// а не бессрочная.
+func LicenseStatusOf(expiresAt *string, termMonths *int, today time.Time) string {
 	if expiresAt == nil || *expiresAt == "" {
+		if termMonths != nil && *termMonths > 0 {
+			return LicenseStatusPending
+		}
 		return LicenseStatusPerpetual
 	}
 	exp, err := time.Parse("2006-01-02", *expiresAt)
@@ -117,10 +130,13 @@ type LicenseDTO struct {
 	LicenseKey string     `json:"licenseKey" db:"license_key"`
 	// KeyChangeReason — причина смены ключа из формы (пишется в историю только
 	// если ключ реально сменился при правке); на создании игнорируется.
-	KeyChangeReason    string     `json:"keyChangeReason" db:"-"`
-	TotalSeats         int        `json:"totalSeats" db:"total_seats" binding:"min=0"`
-	PurchaseDate       *string    `json:"purchaseDate" db:"purchase_date"`
-	ActivationDate     *string    `json:"activationDate" db:"activation_date"`
+	KeyChangeReason string  `json:"keyChangeReason" db:"-"`
+	TotalSeats      int     `json:"totalSeats" db:"total_seats" binding:"min=0"`
+	PurchaseDate    *string `json:"purchaseDate" db:"purchase_date"`
+	ActivationDate  *string `json:"activationDate" db:"activation_date"`
+	// TermMonths — указатель: nil при создании = нет срока, nil при правке =
+	// не менять, 0 = сбросить срок, >0 = срок в месяцах с активации.
+	TermMonths         *int       `json:"termMonths" db:"-"`
 	ExpiresAt          *string    `json:"expiresAt" db:"expires_at"`
 	AutoRenew          bool       `json:"autoRenew" db:"auto_renew"`
 	Shop               string     `json:"shop" db:"shop"`
@@ -144,7 +160,7 @@ type GetLicenseByIdDTO struct {
 }
 
 // LicenseFilter — фильтры и пагинация списка лицензий.
-// Status: active | expiring | expired | perpetual (вычисляется SQL).
+// Status: active | expiring | expired | perpetual | pending (вычисляется SQL).
 type LicenseFilter struct {
 	RealmID   uuid.UUID  `json:"realmId" db:"realm_id"`
 	Search    *string    `form:"search" json:"search"`
@@ -163,6 +179,7 @@ type LicenseStats struct {
 	ExpiringSoon int `json:"expiringSoon"`
 	Expired      int `json:"expired"`
 	Perpetual    int `json:"perpetual"`
+	Pending      int `json:"pending"`
 	FreeSeats    int `json:"freeSeats"`
 }
 

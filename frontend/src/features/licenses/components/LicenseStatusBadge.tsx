@@ -15,15 +15,18 @@ const STATUS_COLORS: Record<LicenseStatus, string> = {
 	expiring: '#d97706',
 	expired: '#dc2626',
 	perpetual: '#64748b',
+	pending: '#64748b',
 }
 
-export const LicenseStatusBadge: FC<{ license: Pick<ILicense, 'expiresAt'> }> = ({ license }) => {
+export const LicenseStatusBadge: FC<{ license: Pick<ILicense, 'expiresAt' | 'termMonths'> }> = ({ license }) => {
 	const status = licenseStatusOf(license)
 	const days = licenseDaysLeft(license)
 	const color = STATUS_COLORS[status]
 	let label = LICENSE_STATUS_LABELS[status]
-	if (status === 'expiring' && days !== null) label += ` · через ${days} дн.`
 	if (status === 'expired' && days !== null) label += ` · ${-days} дн. назад`
+	// «Истекает скоро · через N дн.» в одну строку не влезает в ячейку таблицы —
+	// показываем двумя строками внутри пилюли.
+	const twoLineExpiring = status === 'expiring' && days !== null
 
 	return (
 		<Box
@@ -36,12 +39,22 @@ export const LicenseStatusBadge: FC<{ license: Pick<ILicense, 'expiresAt'> }> = 
 				borderRadius: '999px',
 				bgcolor: `${color}1a`,
 				color,
-				whiteSpace: 'nowrap',
 			}}
 		>
 			<Box component='span' sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: color, flexShrink: 0 }} />
-			<Typography component='span' sx={{ fontSize: '0.75rem', fontWeight: 500, lineHeight: 1 }}>
-				{label}
+			<Typography component='span' sx={{ fontSize: '0.75rem', fontWeight: 500, lineHeight: twoLineExpiring ? 1.3 : 1 }}>
+				{twoLineExpiring ? (
+					<>
+						<Box component='span' sx={{ display: 'block', whiteSpace: 'nowrap' }}>
+							{LICENSE_STATUS_LABELS.expiring}
+						</Box>
+						<Box component='span' sx={{ display: 'block', whiteSpace: 'nowrap' }}>
+							через {days} дн.
+						</Box>
+					</>
+				) : (
+					label
+				)}
 			</Typography>
 		</Box>
 	)

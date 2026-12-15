@@ -2,6 +2,7 @@ package licenses
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -86,6 +87,13 @@ func strOrNone(s *string) string {
 	return *s
 }
 
+func termOrNone(m *int) string {
+	if m == nil {
+		return "none"
+	}
+	return strconv.Itoa(*m)
+}
+
 // licenseSnapshot — человекочитаемый снимок лицензии для журнала. Ключ в
 // снимок не попадает никогда: журнал читают шире, чем license:write.
 func licenseSnapshot(l *models.License) map[string]any {
@@ -106,6 +114,7 @@ func licenseSnapshot(l *models.License) map[string]any {
 		"usedSeats":          l.UsedSeats,
 		"purchaseDate":       strOrNone(l.PurchaseDate),
 		"activationDate":     strOrNone(l.ActivationDate),
+		"termMonths":         termOrNone(l.TermMonths),
 		"expiresAt":          strOrNone(l.ExpiresAt),
 		"autoRenew":          l.AutoRenew,
 		"shop":               l.Shop,

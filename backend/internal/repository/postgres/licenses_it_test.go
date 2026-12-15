@@ -200,3 +200,36 @@ func TestLicenseRepo_IT(t *testing.T) {
 	assert.Equal(t, 2, stats.Total)
 	assert.Equal(t, 1, stats.ExpiringSoon)
 }
+
+// TermMonths: колонка читается/пишется репозиторием, pending-статистика
+// считает неактивированные отдельно от бессрочных.
+func TestLicenseRepo_TermMonthsPending_IT(t *testing.T) {
+	pool := itPool(t)
+	ctx := context.Background()
+	repo := NewLicenseRepo(pool, NewTransactionRepo(pool))
+
+	realmID := uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO realms (id, code, name) VALUES ($1, $2, $3)`,
+		realmID, "licterm-"+realmID.String()[:8], "License Term Test Realm")
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM realms WHERE id = $1`, realmID) })
+
+	term := 12
+	created, err := repo.Create(ctx, nil, &models.LicenseDTO{
+		RealmID: realmID, Name: "Pending Office", LicenseKey: "KEY-PENDING-IT", TotalSeats: 1, TermMonths: &term,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, created.TermMonths)
+	assert.Equal(t, 12, *created.TermMonths)
+	assert.Nil(t, created.ExpiresAt)
+
+	stats, err := repo.GetStats(ctx, realmID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, stats.Pending)
+	assert.Equal(t, 0, stats.Perpetual)
+
+	pendingFilter := models.LicenseStatusPending
+	list, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID, Status: &pendingFilter})
+	require.NoError(t, err)
+	assert.Len(t, list, 1)
+}

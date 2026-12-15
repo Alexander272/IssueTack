@@ -85,6 +85,12 @@ export const Header: FC<Props> = ({ onCreate, onImport }) => {
 							{stats.total} {pluralize(stats.total, ['лицензия', 'лицензии', 'лицензий'])} ·{' '}
 							{stats.expiringSoon} истекает скоро · {stats.expired} истекло · {stats.freeSeats} свободных
 							мест
+							{stats.pending > 0 && (
+								<>
+									{' '}
+									· {stats.pending} {pluralize(stats.pending, ['не активирована', 'не активированы', 'не активированы'])}
+								</>
+							)}
 						</Typography>
 					)}
 				</Box>

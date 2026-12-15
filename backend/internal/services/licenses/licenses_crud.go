@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/repository"
@@ -81,6 +82,48 @@ func normalizeDates(dto *models.LicenseDTO) error {
 	return nil
 }
 
+// applyTermMonths разрешает эффективный срок действия и выставляет ExpiresAt:
+// TermMonths из DTO (nil — не менять/нет срока, 0 — сбросить, >0 — новый срок),
+// при nil в DTO на правке — прежний срок карточки. Срок задан и активация есть:
+// ExpiresAt = активация + срок (клиентское значение при этом игнорируется).
+// Срок задан без активации: ExpiresAt пуст — лицензия ещё не активирована,
+// а не бессрочная (статус pending).
+func applyTermMonths(dto *models.LicenseDTO, previous *models.License) error {
+	var term *int
+	switch {
+	case dto.TermMonths != nil && *dto.TermMonths < 0:
+		return models.ErrInvalidInput
+	case dto.TermMonths != nil && *dto.TermMonths == 0:
+		term = nil
+	case dto.TermMonths != nil:
+		v := *dto.TermMonths
+		term = &v
+	case previous != nil && previous.TermMonths != nil:
+		v := *previous.TermMonths
+		term = &v
+	}
+	dto.TermMonths = term
+	if term == nil {
+		return nil
+	}
+	activation, err := parseLicenseDate(dto.ActivationDate)
+	if err != nil {
+		return err
+	}
+	dto.ActivationDate = activation
+	if activation == nil {
+		dto.ExpiresAt = nil
+		return nil
+	}
+	t, err := time.Parse("2006-01-02", *activation)
+	if err != nil {
+		return models.ErrInvalidInput
+	}
+	computed := t.AddDate(0, *term, 0).Format("2006-01-02")
+	dto.ExpiresAt = &computed
+	return nil
+}
+
 // trimLicenseFields приводит текстовые реквизиты из Excel-реестра к виду
 // без краевых пробелов (пустые строки остаются пустыми: колонки NOT NULL DEFAULT ”).
 func trimLicenseFields(dto *models.LicenseDTO) {
@@ -100,6 +143,9 @@ func (s *LicenseService) Create(ctx context.Context, dto *models.LicenseDTO) (*m
 	}
 	if dto.TotalSeats < 0 {
 		return nil, models.ErrInvalidInput
+	}
+	if err := applyTermMonths(dto, nil); err != nil {
+		return nil, err
 	}
 	if err := normalizeDates(dto); err != nil {
 		return nil, err
@@ -139,13 +185,18 @@ func (s *LicenseService) Update(ctx context.Context, dto *models.LicenseDTO) (*m
 	if len(strings.TrimSpace(dto.KeyChangeReason)) > 200 {
 		return nil, models.ErrInvalidInput
 	}
-	if err := normalizeDates(dto); err != nil {
-		return nil, err
-	}
 
 	previous, err := s.repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: *dto.ID, RealmID: dto.RealmID})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get license. error: %w", err)
+	}
+	// Срок/дату окончания разрешаем от прежней карточки до валидации дат:
+	// сдвиг активации должен пересчитать ExpiresAt ещё до проверки порядка дат.
+	if err := applyTermMonths(dto, previous); err != nil {
+		return nil, err
+	}
+	if err := normalizeDates(dto); err != nil {
+		return nil, err
 	}
 	// Пустой/видимый-маской ключ из формы = «не менять»: ключ мог быть
 	// скрыт от редактора (нет license:write на чтении... но правка идёт под

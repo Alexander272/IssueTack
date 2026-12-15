@@ -12,6 +12,7 @@ const STATUS_OPTIONS: { value: LicenseStatus | ''; label: string }[] = [
 	{ value: 'expired', label: 'Истекли' },
 	{ value: 'active', label: 'Активные' },
 	{ value: 'perpetual', label: 'Бессрочные' },
+	{ value: 'pending', label: 'Не активированы' },
 ]
 
 type Props = {

@@ -23,6 +23,7 @@ var exportStatusLabels = map[string]string{
 	models.LicenseStatusExpiring:  "Истекает скоро",
 	models.LicenseStatusExpired:   "Истекла",
 	models.LicenseStatusPerpetual: "Бессрочная",
+	models.LicenseStatusPending:   "Не активирована",
 }
 
 func registerExport(read *gin.RouterGroup, h *Handler) {
@@ -86,7 +87,7 @@ func (h *Handler) exportLicenses(c *gin.Context) {
 	now := time.Now().UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	for i, license := range data {
-		statusKey := models.LicenseStatusOf(license.ExpiresAt, today)
+		statusKey := models.LicenseStatusOf(license.ExpiresAt, license.TermMonths, today)
 		status := exportStatusLabels[statusKey]
 		if status == "" {
 			status = statusKey

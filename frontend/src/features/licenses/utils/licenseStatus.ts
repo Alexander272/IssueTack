@@ -5,9 +5,13 @@ export const EXPIRING_SOON_DAYS = 30
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 
-/** Статус лицензии по дате окончания (зеркало models.LicenseStatusOf). */
-export const licenseStatusOf = (license: Pick<ILicense, 'expiresAt'>, now = new Date()): LicenseStatus => {
-	if (!license.expiresAt) return 'perpetual'
+/** Статус лицензии по дате окончания (зеркало models.LicenseStatusOf).
+ *  Срок от активации задан, а даты окончания ещё нет — не активирована. */
+export const licenseStatusOf = (
+	license: Pick<ILicense, 'expiresAt' | 'termMonths'>,
+	now = new Date(),
+): LicenseStatus => {
+	if (!license.expiresAt) return license.termMonths ? 'pending' : 'perpetual'
 	const exp = new Date(`${license.expiresAt}T00:00:00`).getTime()
 	if (Number.isNaN(exp)) return 'perpetual'
 	const today = startOfDay(now)
@@ -29,6 +33,7 @@ export const LICENSE_STATUS_LABELS: Record<LicenseStatus, string> = {
 	expiring: 'Истекает скоро',
 	expired: 'Истекла',
 	perpetual: 'Бессрочная',
+	pending: 'Не активирована',
 }
 
 export const licenseHolderLabel = (a: {

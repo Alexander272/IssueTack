@@ -40,6 +40,7 @@ var importTemplateHeaders = []string{
 	"Площадка",
 	"Дата покупки",
 	"Дата активации",
+	"Срок (мес.)",
 	"Действует до",
 	"Автопродление",
 	"Логин",
@@ -64,11 +65,39 @@ var importTemplateExample = []string{
 	"Главный офис",
 	"15.01.2026",
 	"16.01.2026",
+	"",
 	"15.01.2027",
 	"нет",
 	"admin@corp.local",
 	"",
 	"Только бухгалтерия",
+}
+
+// importTemplateExamplePending — пример неактивированной лицензии: срока от
+// активации нет в «Действует до», срок в месяцах задан колонкой «Срок (мес.)» —
+// окончание посчитается от будущей даты активации при вводе, до неё лицензия
+// в статусе pending, а не бессрочная.
+var importTemplateExamplePending = []string{
+	"Пример: лицензия в запасе",
+	"Microsoft",
+	"",
+	"",
+	"",
+	"YYYYY-YYYYY-YYYYY",
+	"5",
+	"",
+	"",
+	"",
+	"",
+	"Главный офис",
+	"10.01.2026",
+	"",
+	"12",
+	"",
+	"нет",
+	"",
+	"",
+	"Срок начнётся с активации",
 }
 
 // importLicenses принимает файл (xlsx или csv) и создаёт лицензии.
@@ -135,6 +164,9 @@ func buildLicenseImportTemplate() ([]byte, error) {
 		return nil, fmt.Errorf("failed to build import template. error: %w", err)
 	}
 	if err := writer.Write(importTemplateExample); err != nil {
+		return nil, fmt.Errorf("failed to build import template. error: %w", err)
+	}
+	if err := writer.Write(importTemplateExamplePending); err != nil {
 		return nil, fmt.Errorf("failed to build import template. error: %w", err)
 	}
 	writer.Flush()

@@ -49,6 +49,7 @@ const HEADER_STATUS_COLORS: Record<string, string> = {
 	expiring: '#d97706',
 	expired: '#dc2626',
 	perpetual: '#64748b',
+	pending: '#64748b',
 }
 
 const HeaderStatusChip: FC<{ license: ILicense }> = ({ license }) => {
@@ -112,7 +113,7 @@ const specsOf = (license: ILicense): SpecRow[] => [
 	},
 	{
 		label: 'Действует до',
-		value: license.expiresAt ? fmtDate(license.expiresAt) : 'бессрочная',
+		value: license.expiresAt ? fmtDate(license.expiresAt) : license.termMonths ? 'после активации' : 'бессрочная',
 	},
 	{
 		label: 'Автопродление',
@@ -154,12 +155,14 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 	const renewalTasksCount = renewalTasksData?.data?.length ?? 0
 	const daysLeft = license ? licenseDaysLeft(license) : null
 	const specs = license ? specsOf(license) : []
-	const visibleSpecs = showAllSpecs
-		? specs
-		: specs.filter(s => s.value !== '—' && s.value !== 'не указан')
+	const visibleSpecs = showAllSpecs ? specs : specs.filter(s => s.value !== '—' && s.value !== 'не указан')
 	// Дата — обычным текстом как в остальных строках; градацию по срочности
 	// несёт только «осталось N дней»: чем меньше дней, тем краснее.
-	const dueText = !license?.expiresAt ? 'Бессрочно' : fmtDate(license.expiresAt)
+	const dueText = !license?.expiresAt
+		? license?.termMonths
+			? `после активации · ${license.termMonths} ${pluralize(license.termMonths, ['месяц', 'месяца', 'месяцев'])}`
+			: 'Бессрочно'
+		: fmtDate(license.expiresAt)
 	const dueRemaining =
 		daysLeft !== null && daysLeft > 0
 			? `осталось ${daysLeft} ${pluralize(daysLeft, ['день', 'дня', 'дней'])}`
@@ -333,10 +336,10 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 							}}
 						>
 							<Tab value='overview' label='Обзор' />
+							<Tab value='attachments' label='Вложения' />
 							<Tab value='assignments' label={`Выдачи (${openHolders.length})`} />
 							<Tab value='renewal' label={`Задачи (${renewalTasksCount})`} />
 							<Tab value='keys' label='Ключи' />
-							<Tab value='attachments' label='Вложения' />
 						</Tabs>
 					</Box>
 
@@ -363,18 +366,43 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 								/>
 
 								<DetailCard title='Характеристики' divided>
-									<Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, columnGap: 4 }}>
+									<Box
+										sx={{
+											display: 'grid',
+											gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+											columnGap: 4,
+										}}
+									>
 										{visibleSpecs.map(spec => (
 											<Box
 												key={spec.label}
-												sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, py: 0.75 }}
+												sx={{
+													display: 'flex',
+													alignItems: 'center',
+													justifyContent: 'space-between',
+													gap: 2,
+													py: 0.75,
+												}}
 											>
-												<Typography sx={{ fontSize: 14, color: '#64748b', whiteSpace: 'nowrap', flexShrink: 0 }}>
+												<Typography
+													sx={{
+														fontSize: 14,
+														color: '#64748b',
+														whiteSpace: 'nowrap',
+														flexShrink: 0,
+													}}
+												>
 													{spec.label}
 												</Typography>
 												{spec.label === 'Действует до' ? (
 													<Typography
-														sx={{ fontSize: 14, fontWeight: 500, color: '#0f172a', textAlign: 'right', minWidth: 0 }}
+														sx={{
+															fontSize: 14,
+															fontWeight: 500,
+															color: '#0f172a',
+															textAlign: 'right',
+															minWidth: 0,
+														}}
 													>
 														{dueText}
 														{dueRemaining && (
@@ -403,14 +431,16 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 														onReveal={() =>
 															logKeyReveal({
 																id: license.id,
-																field: spec.label === 'Пароль' ? 'password' : 'licenseKey',
+																field:
+																	spec.label === 'Пароль' ? 'password' : 'licenseKey',
 																action: 'revealed',
 															})
 														}
 														onCopy={() =>
 															logKeyReveal({
 																id: license.id,
-																field: spec.label === 'Пароль' ? 'password' : 'licenseKey',
+																field:
+																	spec.label === 'Пароль' ? 'password' : 'licenseKey',
 																action: 'copied',
 															})
 														}
@@ -425,8 +455,12 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 															fontSize: 12,
 															fontWeight: 600,
 															whiteSpace: 'nowrap',
-															bgcolor: spec.value.startsWith('Включ') ? '#ecfdf5' : '#f1f5f9',
-															color: spec.value.startsWith('Включ') ? '#047857' : '#64748b',
+															bgcolor: spec.value.startsWith('Включ')
+																? '#ecfdf5'
+																: '#f1f5f9',
+															color: spec.value.startsWith('Включ')
+																? '#047857'
+																: '#64748b',
 														}}
 													>
 														{spec.value}
@@ -448,7 +482,12 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 													</Box>
 												) : (
 													<Typography
-														sx={{ fontSize: 14, fontWeight: 500, color: '#0f172a', textAlign: 'right' }}
+														sx={{
+															fontSize: 14,
+															fontWeight: 500,
+															color: '#0f172a',
+															textAlign: 'right',
+														}}
 													>
 														{spec.value}
 													</Typography>
@@ -477,8 +516,12 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 										</Button>
 									)}
 									{daysLeft !== null && daysLeft <= 0 && (
-										<Typography variant='caption' sx={{ color: '#b91c1c', display: 'block', mt: 1 }}>
-											Срок действия истёк {-daysLeft} дн. назад. Продлите лицензию и обновите дату в карточке.
+										<Typography
+											variant='caption'
+											sx={{ color: '#b91c1c', display: 'block', mt: 1 }}
+										>
+											Срок действия истёк {-daysLeft} дн. назад. Продлите лицензию и обновите дату
+											в карточке.
 										</Typography>
 									)}
 								</DetailCard>

@@ -358,6 +358,44 @@ func TestLicenseService_KeyHistoryAndPasswordMasking(t *testing.T) {
 	assert.Equal(t, maskedKeyPlaceholder, history[0].NewKey)
 }
 
+// Срок от активации: ExpiresAt пересчитывает сервис; без активации лицензия
+// остаётся неактивированной (ExpiresAt пуст), срок при этом хранится.
+func TestLicenseService_TermMonths(t *testing.T) {
+	d := newTestService()
+	term := 12
+	activation := "2026-01-15"
+	bogusExpiry := "2035-01-01"
+	created, err := d.svc.Create(context.Background(), &models.LicenseDTO{
+		RealmID: d.realmID, Name: "Office", LicenseKey: "KEY-TERM", TotalSeats: 1,
+		ActivationDate: &activation, TermMonths: &term, ExpiresAt: &bogusExpiry, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+	require.NotNil(t, created.ExpiresAt)
+	assert.Equal(t, "2027-01-15", *created.ExpiresAt, "срок перекрывает клиентскую дату")
+	require.NotNil(t, created.TermMonths)
+	assert.Equal(t, 12, *created.TermMonths)
+
+	// Без активации: срок сохранён, даты окончания нет.
+	pending, err := d.svc.Create(context.Background(), &models.LicenseDTO{
+		RealmID: d.realmID, Name: "Pending", LicenseKey: "KEY-PENDING", TotalSeats: 1,
+		TermMonths: &term, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+	assert.Nil(t, pending.ExpiresAt)
+	require.NotNil(t, pending.TermMonths)
+
+	// Сдвиг активации при правке (TermMonths не прислан — прежний сохраняется)
+	// пересчитывает срок.
+	newActivation := "2026-03-01"
+	updated, err := d.svc.Update(context.Background(), &models.LicenseDTO{
+		ID: &created.ID, RealmID: d.realmID, Name: "Office", LicenseKey: "KEY-TERM", TotalSeats: 1,
+		ActivationDate: &newActivation, Actor: d.actor(),
+	})
+	require.NoError(t, err)
+	require.NotNil(t, updated.ExpiresAt)
+	assert.Equal(t, "2027-03-01", *updated.ExpiresAt)
+}
+
 // LogKeyReveal: факт раскрытия пишется в журнал только с license:write,
 // только для известных полей, и без самого значения секрета.
 func TestLicenseService_LogKeyReveal(t *testing.T) {

@@ -83,7 +83,7 @@ func licenseSelectBase() string {
 			l.total_seats,
 			COALESCE((SELECT SUM(a.seats) FROM %s a
 				WHERE a.license_id = l.id AND a.returned_at IS NULL), 0) AS used_seats,
-			l.purchase_date::text, l.activation_date::text, l.expires_at::text, l.auto_renew, l.shop, l.order_number,
+			l.purchase_date::text, l.activation_date::text, l.term_months, l.expires_at::text, l.auto_renew, l.shop, l.order_number,
 			l.site_id, COALESCE(s.name, '') AS site_name,
 			l.renewal_task_enabled, l.notes, l.created_by, l.created_at, l.updated_at,
 			COUNT(*) OVER() AS total_count
@@ -157,7 +157,9 @@ func (r *LicenseRepo) Get(ctx context.Context, filter *models.LicenseFilter) ([]
 	if filter.Status != nil {
 		switch *filter.Status {
 		case models.LicenseStatusPerpetual:
-			w.add("l.expires_at IS NULL")
+			w.add("l.expires_at IS NULL AND l.term_months IS NULL")
+		case models.LicenseStatusPending:
+			w.add("l.expires_at IS NULL AND l.term_months IS NOT NULL")
 		case models.LicenseStatusExpired:
 			w.add("l.expires_at < CURRENT_DATE")
 		case models.LicenseStatusExpiring:
@@ -238,17 +240,18 @@ func (r *LicenseRepo) GetStats(ctx context.Context, realmID uuid.UUID) (*models.
 			COUNT(*)::int,
 			COUNT(*) FILTER (WHERE expires_at >= CURRENT_DATE AND expires_at <= CURRENT_DATE + %d)::int,
 			COUNT(*) FILTER (WHERE expires_at < CURRENT_DATE)::int,
-			COUNT(*) FILTER (WHERE expires_at IS NULL)::int,
+			COUNT(*) FILTER (WHERE expires_at IS NULL AND term_months IS NULL)::int,
+			COUNT(*) FILTER (WHERE expires_at IS NULL AND term_months IS NOT NULL)::int,
 			COALESCE(SUM(GREATEST(total_seats - used, 0)) FILTER (WHERE total_seats > 0), 0)::int
 		FROM (
-			SELECT l.expires_at, l.total_seats,
+			SELECT l.expires_at, l.term_months, l.total_seats,
 				COALESCE((SELECT SUM(a.seats) FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL), 0) AS used
 			FROM %s l WHERE l.realm_id = $1
 		) sub`, models.LicenseExpiringSoonDays, Tables.LicenseAssignments, Tables.Licenses)
 
 	stats := &models.LicenseStats{}
 	if err := r.db.QueryRow(ctx, query, realmID).Scan(
-		&stats.Total, &stats.ExpiringSoon, &stats.Expired, &stats.Perpetual, &stats.FreeSeats,
+		&stats.Total, &stats.ExpiringSoon, &stats.Expired, &stats.Perpetual, &stats.Pending, &stats.FreeSeats,
 	); err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -266,14 +269,14 @@ func (r *LicenseRepo) Create(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 
 	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, name, vendor, external_id, version, edition, login, password, license_key, total_seats,
 			purchase_date, activation_date, expires_at, auto_renew, shop, order_number, site_id,
-			renewal_task_enabled, notes, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::date, NULLIF($13, '')::date, NULLIF($14, '')::date, $15, $16, $17, $18, $19, $20, $21)`,
+			renewal_task_enabled, notes, created_by, term_months)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::date, NULLIF($13, '')::date, NULLIF($14, '')::date, $15, $16, $17, $18, $19, $20, $21, $22)`,
 		Tables.Licenses)
 
 	_, err := r.getExec(tx).Exec(ctx, query,
 		id, dto.RealmID, dto.Name, dto.Vendor, dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password, dto.LicenseKey, dto.TotalSeats,
 		dto.PurchaseDate, dto.ActivationDate, dto.ExpiresAt, dto.AutoRenew, dto.Shop, dto.OrderNumber, dto.SiteID,
-		enabled, dto.Notes, dto.CreatedBy)
+		enabled, dto.Notes, dto.CreatedBy, dto.TermMonths)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -294,13 +297,13 @@ func (r *LicenseRepo) Update(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 			purchase_date=NULLIF($11, '')::date, activation_date=NULLIF($12, '')::date,
 			expires_at=NULLIF($13, '')::date, auto_renew=$14,
 			shop=$15, order_number=$16, site_id=$17,
-			renewal_task_enabled=$18, notes=$19, updated_at=NOW()
+			renewal_task_enabled=$18, notes=$19, term_months=$21, updated_at=NOW()
 		WHERE id=$1 AND realm_id=$20`, Tables.Licenses)
 
 	res, err := r.getExec(tx).Exec(ctx, query,
 		dto.ID, dto.Name, dto.Vendor, dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password, dto.LicenseKey, dto.TotalSeats,
 		dto.PurchaseDate, dto.ActivationDate, dto.ExpiresAt, dto.AutoRenew, dto.Shop, dto.OrderNumber, dto.SiteID,
-		enabled, dto.Notes, dto.RealmID)
+		enabled, dto.Notes, dto.RealmID, dto.TermMonths)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}

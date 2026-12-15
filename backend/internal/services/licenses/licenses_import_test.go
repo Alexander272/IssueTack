@@ -174,6 +174,37 @@ func TestLicenseImportService_DuplicateKeySkipped(t *testing.T) {
 	assert.Equal(t, models.LicenseImportRowCreated, result.Rows[3].Status, "пустой ключ не дедупится")
 }
 
+// Срок (мес.) в файле: с активацией окончание считает сервис, без активации
+// лицензия создаётся pending (срок сохранён, даты окончания нет).
+func TestLicenseImportService_TermColumn(t *testing.T) {
+	d := newTestService()
+	svc := newImportService(d, uuid.New(), uuid.New())
+
+	csvContent := "Название;Срок (мес.);Дата активации;Всего мест\n" +
+		"С активацией;12;15.01.2026;5\n" +
+		"Без активации;24;;5\n"
+
+	result, err := svc.Import(context.Background(), &models.LicenseImportDTO{
+		RealmID: d.realmID, FileName: "licenses.csv", Actor: d.actor(),
+		File: strings.NewReader(csvContent),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.Created)
+
+	activated, err := d.repo.GetByID(context.Background(), &models.GetLicenseByIdDTO{ID: *result.Rows[0].LicenseID, RealmID: d.realmID})
+	require.NoError(t, err)
+	require.NotNil(t, activated.TermMonths)
+	assert.Equal(t, 12, *activated.TermMonths)
+	require.NotNil(t, activated.ExpiresAt)
+	assert.Equal(t, "2027-01-15", *activated.ExpiresAt)
+
+	pending, err := d.repo.GetByID(context.Background(), &models.GetLicenseByIdDTO{ID: *result.Rows[1].LicenseID, RealmID: d.realmID})
+	require.NoError(t, err)
+	require.NotNil(t, pending.TermMonths)
+	assert.Equal(t, 24, *pending.TermMonths)
+	assert.Nil(t, pending.ExpiresAt, "без активации даты окончания ещё нет — pending, не бессрочная")
+}
+
 func TestParseLicenseInitials(t *testing.T) {
 	for _, tt := range []struct {
 		input    string

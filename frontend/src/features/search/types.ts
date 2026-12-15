@@ -27,6 +27,7 @@ export interface IGlobalSearchLicense {
 	version: string
 	edition: string
 	externalId: string
+	termMonths: number | null
 	expiresAt: string | null
 }
 

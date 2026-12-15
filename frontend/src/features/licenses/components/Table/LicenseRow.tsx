@@ -94,7 +94,8 @@ export const LicenseRow: FC<Props> = ({ license, onOpen }) => {
 					}}
 					noWrap
 				>
-					{license.expiresAt ? getDate(license.expiresAt) : 'бессрочная'}
+					{/* Неактивированная со сроком — прочерк, а не «бессрочная»: даты ещё нет. */}
+					{license.expiresAt ? getDate(license.expiresAt) : license.termMonths ? '—' : 'бессрочная'}
 				</Typography>
 			</TableCell>
 			<TableCell>

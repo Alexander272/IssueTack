@@ -174,6 +174,7 @@ func (s *Service) Search(ctx context.Context, actorID, realmID uuid.UUID, rawQue
 				Version:    l.Version,
 				Edition:    l.Edition,
 				ExternalID: l.ExternalID,
+				TermMonths: l.TermMonths,
 				ExpiresAt:  l.ExpiresAt,
 			})
 		}

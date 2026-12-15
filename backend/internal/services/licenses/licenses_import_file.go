@@ -188,6 +188,7 @@ const (
 	licColSite       = "site"
 	licColPurchase   = "purchase"
 	licColActivation = "activation"
+	licColTerm       = "term"
 	licColExpires    = "expires"
 	licColAutoRenew  = "auto_renew"
 	licColRenewal    = "renewal"
@@ -251,6 +252,12 @@ var licHeaderAliases = map[string]string{
 
 	"дата активации": licColActivation, "активация": licColActivation, "activation": licColActivation,
 	"activation date": licColActivation,
+
+	// Срок в месяцах с активации — отдельная колонка, не путать с «срок»
+	// ниже (он исторически означает дату окончания). Ключи — в нормализованном
+	// виде («срок (мес.)» после normalizeLicenseImportText становится «срок мес.»).
+	"срок мес.": licColTerm, "срок мес": licColTerm, "срок в месяцах": licColTerm,
+	"срок от активации": licColTerm, "term months": licColTerm, "term": licColTerm,
 
 	"действует до": licColExpires, "срок действия": licColExpires, "дата окончания": licColExpires,
 	"окончание": licColExpires, "заканчивается": licColExpires, "expires": licColExpires,
