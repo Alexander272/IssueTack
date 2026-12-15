@@ -164,6 +164,18 @@ func TestLicenseRepo_IT(t *testing.T) {
 	assert.Equal(t, "KEY-1", history[0].OldKey)
 	assert.Equal(t, "KEY-2", history[0].NewKey)
 
+	// Поиск по держателю: свободное имя из открытой выдачи находит лицензию.
+	searchByHolder := "Новый держатель"
+	byHolder, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID, Search: &searchByHolder})
+	require.NoError(t, err)
+	foundByHolder := false
+	for _, item := range byHolder {
+		if item.ID == created.ID {
+			foundByHolder = true
+		}
+	}
+	assert.True(t, foundByHolder, "поиск по имени держателя должен находить лицензию")
+
 	// Статистика реалма.
 	stats, err := repo.GetStats(ctx, realmID)
 	require.NoError(t, err)

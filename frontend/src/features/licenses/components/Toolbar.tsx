@@ -45,7 +45,7 @@ export const Toolbar: FC<Props> = ({ search, onSearchChange, status, onStatusCha
 			}}
 		>
 			<TextField
-				placeholder='Поиск: название, вендор или магазин…'
+				placeholder='Поиск: название, вендор, магазин или держатель…'
 				value={search}
 				onChange={e => onSearchChange(e.target.value)}
 				slotProps={{

@@ -37,6 +37,10 @@ export const licenseHolderLabel = (a: {
 	equipmentName: string
 }): string => a.holderFullName || a.holderName || a.equipmentName || '—'
 
+/** Есть ли свободные места для выдачи (totalSeats=0 — без лимита). */
+export const hasFreeSeats = (license: Pick<ILicense, 'usedSeats' | 'totalSeats'>): boolean =>
+	license.totalSeats <= 0 || license.usedSeats < license.totalSeats
+
 /** Открытая ли задача продления: заявка есть и не в closed/cancelled. */
 export const isOpenRenewalTask = (task: { ticketId: string | null; ticketStatus: string }): boolean =>
 	Boolean(task.ticketId) && task.ticketStatus !== 'closed' && task.ticketStatus !== 'cancelled'

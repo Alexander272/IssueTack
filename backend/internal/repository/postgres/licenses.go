@@ -127,11 +127,23 @@ func (r *LicenseRepo) Get(ctx context.Context, filter *models.LicenseFilter) ([]
 	if filter.Search != nil && *filter.Search != "" {
 		pattern := "%" + *filter.Search + "%"
 		w.idx++
+		// Держатели: открытые назначения считаются поиском по людям (ФИО/
+		// username/email пользователя, свободное имя) и оборудованию (сервер).
+		// Один параметр переиспользуется во всех полях EXISTS.
+		holderParam := w.idx + 8
 		w.add(fmt.Sprintf(`(l.name ILIKE $%d OR l.vendor ILIKE $%d OR l.shop ILIKE $%d
-			OR l.external_id ILIKE $%d OR l.version ILIKE $%d OR l.edition ILIKE $%d OR l.login ILIKE $%d OR l.order_number ILIKE $%d)`,
-			w.idx, w.idx+1, w.idx+2, w.idx+3, w.idx+4, w.idx+5, w.idx+6, w.idx+7))
-		w.args = append(w.args, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
-		w.idx += 7
+			OR l.external_id ILIKE $%d OR l.version ILIKE $%d OR l.edition ILIKE $%d OR l.login ILIKE $%d OR l.order_number ILIKE $%d
+			OR EXISTS (SELECT 1 FROM %s a
+				LEFT JOIN %s hu ON hu.id = a.holder_user_id
+				LEFT JOIN %s eq ON eq.id = a.equipment_id
+				WHERE a.license_id = l.id AND a.returned_at IS NULL
+					AND (hu.last_name ILIKE $%d OR hu.first_name ILIKE $%d OR hu.username ILIKE $%d OR hu.email ILIKE $%d
+						OR a.holder_name ILIKE $%d OR eq.name ILIKE $%d)))`,
+			w.idx, w.idx+1, w.idx+2, w.idx+3, w.idx+4, w.idx+5, w.idx+6, w.idx+7,
+			Tables.LicenseAssignments, Tables.Users, Tables.Equipment,
+			holderParam, holderParam, holderParam, holderParam, holderParam, holderParam))
+		w.args = append(w.args, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
+		w.idx += 8
 	}
 	if filter.Vendor != nil && *filter.Vendor != "" {
 		w.idx++

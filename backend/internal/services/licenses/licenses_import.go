@@ -265,8 +265,9 @@ func (i *licenseHolderIndex) findByInitials(name string) (*models.UserData, bool
 	return pickUniqueHolder(candidates)
 }
 
-// parseLicenseInitials разбирает «Фамилия И.И.»/«И.И. Фамилия» на фамилию и
-// буквы инициалов. Токен с точками («и.и.») даёт каждый свой инициал.
+// parseLicenseInitials разбирает «Фамилия И.И.»/«И.И. Фамилия»/«Иванов ИИ»
+// (инициалы без точек — токен из двух букв) на фамилию и буквы инициалов.
+// Токен с точками («и.и.») даёт каждый свой инициал.
 func parseLicenseInitials(name string) (string, []string) {
 	surname := ""
 	initials := []string{}
@@ -279,6 +280,12 @@ func parseLicenseInitials(name string) (string, []string) {
 			}
 		case len([]rune(compact)) == 1:
 			initials = append(initials, compact)
+		case len([]rune(compact)) == 2:
+			// Компактные инициалы без точек («Иванов ИИ»): две буквы — два
+			// инициала. Фамилий из двух букв в наших данных не бывает.
+			for _, r := range compact {
+				initials = append(initials, string(r))
+			}
 		case surname == "":
 			surname = compact
 		default:

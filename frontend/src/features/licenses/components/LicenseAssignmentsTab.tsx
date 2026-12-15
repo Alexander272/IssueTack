@@ -8,7 +8,7 @@ import { getDate } from '@/utils/date'
 import type { ILicense, ILicenseAssignment } from '../types/license'
 import { TransferLicenseDialog } from './TransferLicenseDialog'
 import { useReturnLicenseAssignmentMutation } from '../licensesApiSlice'
-import { licenseHolderLabel } from '../utils/licenseStatus'
+import { hasFreeSeats, licenseHolderLabel } from '../utils/licenseStatus'
 import { Loader } from '@/components/Fallback/Loader'
 import { softButtonSx } from './detailConsts'
 import { DetailCard } from './DetailCard'
@@ -146,7 +146,7 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 			<DetailCard
 				title={`Кто пользуется (${open.length})`}
 				action={
-					canWrite ? (
+					canWrite && hasFreeSeats(license) ? (
 						<Button
 							size='small'
 							startIcon={<UserPlusIcon sx={{ fontSize: 14 }} />}

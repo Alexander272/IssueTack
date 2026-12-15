@@ -6,6 +6,10 @@ import { Loader } from '@/components/Fallback/Loader'
 import { getDate } from '@/utils/date'
 import { useGetLicenseKeyHistoryQuery } from '../licensesApiSlice'
 import { DetailCard } from './DetailCard'
+import { SecretValue } from './SecretValue'
+
+// Бэкенд без license:write отдаёт оба ключа маской из восьми точек.
+const isMaskedKey = (value: string) => value === '••••••••'
 
 type Props = {
 	licenseId: string
@@ -25,24 +29,6 @@ export const LicenseKeyHistoryTab: FC<Props> = ({ licenseId }) => {
 			</Box>
 		)
 	}
-
-	const keyPlate = (value: string) => (
-		<Box
-			component='span'
-			sx={{
-				fontFamily: 'monospace',
-				fontSize: 12,
-				color: '#334155',
-				bgcolor: '#f1f5f9',
-				px: 0.75,
-				py: 0.25,
-				borderRadius: '6px',
-				wordBreak: 'break-all',
-			}}
-		>
-			{value || '—'}
-		</Box>
-	)
 
 	return (
 		<DetailCard title={`История ключей (${history.length})`}>
@@ -67,9 +53,9 @@ export const LicenseKeyHistoryTab: FC<Props> = ({ licenseId }) => {
 							}}
 						>
 							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', flexGrow: 1, minWidth: 220 }}>
-								{keyPlate(entry.oldKey)}
+								<SecretValue value={entry.oldKey} masked={isMaskedKey(entry.oldKey)} />
 								<ArrowRightIcon sx={{ fontSize: 14, color: '#94a3b8', flexShrink: 0 }} />
-								{keyPlate(entry.newKey)}
+								<SecretValue value={entry.newKey} masked={isMaskedKey(entry.newKey)} />
 							</Box>
 							<Typography variant='body2' sx={{ color: '#6b7280', whiteSpace: 'nowrap' }}>
 								{getDate(entry.createdAt)}

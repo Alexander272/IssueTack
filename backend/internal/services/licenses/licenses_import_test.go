@@ -67,7 +67,7 @@ func TestLicenseImportService_CSV(t *testing.T) {
 		"Microsoft 365;Microsoft;Office 2021;Home & Business;SUB-1;KEY-1;3;\"Иванов Иван;Сторонний Олег;SRV-01\";20.01.2026;Softline;И-1;Главный офис;15.01.2026;16.01.2026;15.01.2027;нет;admin@corp.local;secret;Бухгалтерия\n" +
 		";Microsoft;;;;1;;;;;;\n" +
 		"Без площадки;Microsoft;;;;;1;;;;;Несуществующая;;;;;;\n" +
-		"Kaspersky Endpoint;Kaspersky;;;;;5;Петров П.И., Иванов Иван Иванович;;Softline;З-2;Главный офис;01.02.2026;;01.02.2028;да;;"
+		"Kaspersky Endpoint;Kaspersky;;;;;5;Петров П.И., Иванов ИИ, Петров Пётр Петрович;;Softline;З-2;Главный офис;01.02.2026;;01.02.2028;да;;"
 
 	result, err := svc.Import(context.Background(), &models.LicenseImportDTO{
 		RealmID: d.realmID, FileName: "licenses.csv", Actor: d.actor(),
@@ -133,7 +133,7 @@ func TestLicenseImportService_CSV(t *testing.T) {
 	require.NotNil(t, kasperskyRow.LicenseID)
 	kAssignments, err := d.svc.GetAssignments(context.Background(), d.realmID, *kasperskyRow.LicenseID)
 	require.NoError(t, err)
-	require.Len(t, kAssignments, 2)
+	require.Len(t, kAssignments, 3)
 	foundIDs := map[uuid.UUID]bool{}
 	for _, a := range kAssignments {
 		require.NotNil(t, a.HolderUserID)
@@ -141,6 +141,25 @@ func TestLicenseImportService_CSV(t *testing.T) {
 	}
 	assert.True(t, foundIDs[ivanovID])
 	assert.True(t, foundIDs[petrovID])
+}
+
+func TestParseLicenseInitials(t *testing.T) {
+	for _, tt := range []struct {
+		input    string
+		surname  string
+		initials []string
+	}{
+		{"Иванов И.И.", "иванов", []string{"и", "и"}},
+		{"Иванов ИИ", "иванов", []string{"и", "и"}},
+		{"И.И. Иванов", "иванов", []string{"и", "и"}},
+		{"ИИ Иванов", "иванов", []string{"и", "и"}},
+		{"Петров П.", "петров", []string{"п"}},
+		{"Иванов Иван Иванович", "", nil},
+	} {
+		surname, initials := parseLicenseInitials(tt.input)
+		assert.Equal(t, tt.surname, surname, tt.input)
+		assert.Equal(t, tt.initials, initials, tt.input)
+	}
 }
 
 func TestLicenseImportService_MissingNameColumn(t *testing.T) {

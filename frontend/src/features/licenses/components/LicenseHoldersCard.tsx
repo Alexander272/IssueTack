@@ -115,7 +115,7 @@ export const LicenseHoldersCard: FC<Props> = ({ license, assignments, canWrite, 
 							Мест нет
 						</Box>
 					)}
-					{canWrite && (
+					{canWrite && freeSeats !== 0 && (
 						<Button
 							size='small'
 							startIcon={<PackageCheckIcon sx={{ fontSize: 14 }} />}

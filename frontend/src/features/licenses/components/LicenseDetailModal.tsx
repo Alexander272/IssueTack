@@ -24,13 +24,14 @@ import { PermRules } from '@/features/access/constants/permissions'
 import { getDate } from '@/utils/date'
 import type { ILicense } from '../types/license'
 import { useGetLicenseAssignmentsQuery, useGetLicenseQuery } from '../licensesApiSlice'
-import { LICENSE_STATUS_LABELS, licenseDaysLeft, licenseStatusOf } from '../utils/licenseStatus'
+import { LICENSE_STATUS_LABELS, hasFreeSeats, licenseDaysLeft, licenseStatusOf } from '../utils/licenseStatus'
 import { AssignLicenseDialog } from './AssignLicenseDialog'
 import { LICENSE_ACCENT } from './detailConsts'
 import { DetailCard } from './DetailCard'
 import { LicenseAssignmentsTab } from './LicenseAssignmentsTab'
 import { LicenseDialog } from './LicenseDialog'
 import { LicenseHoldersCard } from './LicenseHoldersCard'
+import { SecretValue } from './SecretValue'
 import { LicenseKeyHistoryTab } from './LicenseKeyHistoryTab'
 import { LicenseRenewalTab } from './LicenseRenewalTab'
 
@@ -79,8 +80,12 @@ type TabKey = 'overview' | 'assignments' | 'renewal' | 'keys'
 
 const fmtDate = (d: string | null) => (d ? getDate(d) : '—')
 
+type SpecRow = { label: string; value: string; mono?: boolean; secret?: boolean; masked?: boolean }
+
 // Характеристики лицензии — плоский список пар для сетки, как specsOf у оборудования.
-const specsOf = (license: ILicense) => [
+// Секретные строки (ключ/пароль) рендерятся SecretValue: маска по умолчанию,
+// раскрытие и копирование — по кнопкам; замаскированные сервером — без кнопок.
+const specsOf = (license: ILicense): SpecRow[] => [
 	{ label: 'Производитель', value: license.vendor || '—' },
 	{ label: 'Идентификатор', value: license.externalId || '—', mono: Boolean(license.externalId) },
 	{ label: 'Версия', value: license.version || '—' },
@@ -88,12 +93,15 @@ const specsOf = (license: ILicense) => [
 	{ label: 'Логин', value: license.login || '—' },
 	{
 		label: 'Пароль',
-		value: license.passwordMasked ? 'скрыт (нет права на запись)' : license.password ? 'указан' : 'не указан',
+		value: license.password || 'не указан',
+		secret: Boolean(license.password),
+		masked: license.passwordMasked,
 	},
 	{
 		label: 'Ключ лицензии',
-		value: license.keyMasked ? 'скрыт (нет права на запись)' : license.licenseKey || 'не указан',
-		mono: !license.keyMasked && Boolean(license.licenseKey),
+		value: license.licenseKey || 'не указан',
+		secret: Boolean(license.licenseKey),
+		masked: license.keyMasked,
 	},
 	{
 		label: 'Действует до',
@@ -225,17 +233,20 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 										onClose={closeMenu}
 										slotProps={{ paper: { sx: { minWidth: 200 } } }}
 									>
-										<MenuItem
-											onClick={() => {
-												closeMenu()
-												setAssignOpen(true)
-											}}
-										>
-											<ListItemIcon>
-												<UserPlusIcon sx={{ fontSize: 18 }} />
-											</ListItemIcon>
-											<ListItemText>Выдать лицензию</ListItemText>
-										</MenuItem>
+										{/* Мест нет — выдавать нечего, пункт меню не показываем. */}
+										{hasFreeSeats(license) && (
+											<MenuItem
+												onClick={() => {
+													closeMenu()
+													setAssignOpen(true)
+												}}
+											>
+												<ListItemIcon>
+													<UserPlusIcon sx={{ fontSize: 18 }} />
+												</ListItemIcon>
+												<ListItemText>Выдать лицензию</ListItemText>
+											</MenuItem>
+										)}
 										<MenuItem
 											onClick={() => {
 												closeMenu()
@@ -269,10 +280,10 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 							allowScrollButtonsMobile
 							sx={{ mt: { xs: 1.5, sm: 2 }, borderBottom: '1px solid #eef2f6' }}
 						>
-							<Tab label='Обзор' />
-							<Tab label={`Выдачи (${openHolders.length})`} />
-							<Tab label='Задачи на продление' />
-							<Tab label='История ключей' />
+							<Tab value='overview' label='Обзор' />
+							<Tab value='assignments' label={`Выдачи (${openHolders.length})`} />
+							<Tab value='renewal' label='Задачи на продление' />
+							<Tab value='keys' label='История ключей' />
 						</Tabs>
 					</Box>
 
@@ -305,7 +316,9 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 												sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, py: 0.75 }}
 											>
 												<Typography sx={{ fontSize: 14, color: '#64748b' }}>{spec.label}</Typography>
-												{spec.mono ? (
+												{spec.secret ? (
+													<SecretValue value={spec.value} masked={spec.masked} />
+												) : spec.mono ? (
 													<Box
 														component='span'
 														sx={{
