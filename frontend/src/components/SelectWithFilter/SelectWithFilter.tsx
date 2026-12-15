@@ -5,6 +5,7 @@ import {
 	type AutocompleteCloseReason,
 	Box,
 	ClickAwayListener,
+	IconButton,
 	InputAdornment,
 	Popper,
 	type PopperProps,
@@ -16,6 +17,8 @@ import {
 	Tooltip,
 	useTheme,
 } from '@mui/material'
+
+import { XIcon } from 'lucide-mui'
 
 import { SearchIcon } from '../Icons/SearchIcon'
 import { ListboxComponent } from './Listbox'
@@ -56,6 +59,9 @@ export const SelectWithFilter: FC<Props> = ({
 	const inputRef = useRef<HTMLInputElement | null>(null)
 	const [displayValue, setDisplayValue] = useState('')
 	const [extraCount, setExtraCount] = useState(0)
+	// Наведение на закрытое поле: рядом с бейджем «+N» появляется кнопка очистки
+	// выбранного (крестик в поиске попапа чистит запрос, а не выбранное).
+	const [fieldHovered, setFieldHovered] = useState(false)
 
 	const openHandler = (e: React.MouseEvent<HTMLElement>) => {
 		if (!disabled) {
@@ -156,33 +162,55 @@ export const SelectWithFilter: FC<Props> = ({
 					placeholder={placeholder}
 					value={displayValue}
 					onClick={openHandler}
+					onMouseEnter={() => setFieldHovered(true)}
+					onMouseLeave={() => setFieldHovered(false)}
 					disabled={disabled}
 					slotProps={{
 						input: {
+							// При наведении рядом с бейджем «+N» — кнопка очистки ВЫБРАННОГО
+							// (крестик в поисковом поле попапа чистит только запрос).
 							endAdornment:
-								extraCount > 0 ? (
+								extraCount > 0 || fieldHovered ? (
 									<InputAdornment position='end' sx={{ ml: 0.5 }}>
-										<Box
-											component='span'
-											sx={t => ({
-												display: 'inline-flex',
-												alignItems: 'center',
-												justifyContent: 'center',
-												bgcolor: t.palette.primary.main + '14', // Мягкий акцентный фон (8% прозрачности)
-												color: 'primary.main',
-												border: '1px solid',
-												borderColor: t.palette.primary.main + '33',
-												fontSize: 12,
-												fontWeight: 600,
-												px: 0.75,
-												height: 22,
-												borderRadius: 1,
-												lineHeight: 1,
-												userSelect: 'none',
-												whiteSpace: 'nowrap',
-											})}
-										>
-											+{extraCount}
+										<Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+											{fieldHovered && values.length > 0 && (
+												<IconButton
+													size='small'
+													aria-label='Очистить выбранное'
+													title='Очистить выбранное'
+													sx={{ p: 0.25, color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+													onClick={e => {
+														e.stopPropagation()
+														onChange([])
+													}}
+												>
+													<XIcon sx={{ fontSize: 14 }} />
+												</IconButton>
+											)}
+											{extraCount > 0 && (
+												<Box
+													component='span'
+													sx={t => ({
+														display: 'inline-flex',
+														alignItems: 'center',
+														justifyContent: 'center',
+														bgcolor: t.palette.primary.main + '14', // Мягкий акцентный фон (8% прозрачности)
+														color: 'primary.main',
+														border: '1px solid',
+														borderColor: t.palette.primary.main + '33',
+														fontSize: 12,
+														fontWeight: 600,
+														px: 0.75,
+														height: 22,
+														borderRadius: 1,
+														lineHeight: 1,
+														userSelect: 'none',
+														whiteSpace: 'nowrap',
+													})}
+												>
+													+{extraCount}
+												</Box>
+											)}
 										</Box>
 									</InputAdornment>
 								) : null,
@@ -250,6 +278,13 @@ export const SelectWithFilter: FC<Props> = ({
 							value={values}
 							inputValue={inputValue}
 							onChange={(event, newValue, reason) => {
+								// Крестик в поле поиска и Escape сбрасывают поисковый запрос,
+								// а НЕ выбранные позиции: выбранное чистится только снятием
+								// галочек в списке или кнопкой у бейджа «+N» в закрытом поле.
+								if (reason === 'clear') {
+									setInputValue('')
+									return
+								}
 								if (
 									event.type === 'keydown' &&
 									((event as React.KeyboardEvent).key === 'Backspace' ||
@@ -273,6 +308,7 @@ export const SelectWithFilter: FC<Props> = ({
 							renderOption={(props, option, state) => [props, option, state] as React.ReactNode}
 							options={sortedOptions}
 							getOptionLabel={option => option.label}
+							getOptionKey={option => option.id}
 							renderInput={params => (
 								<TextField
 									ref={params.slotProps.input.ref}

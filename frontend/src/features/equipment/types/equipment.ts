@@ -48,6 +48,11 @@ export interface IEquipmentType {
 	// quantityTracked — позиции этого типа учитываются количеством, а не
 	// штучными карточками: одинаковые позиции сливаются, выдача недоступна.
 	quantityTracked: boolean
+	// showInLicenseList — единицы типа выводятся в выборе оборудования при
+	// выдаче/переносе лицензии. Дефолт false: в лицензионные списки тип
+	// попадает, только когда его явно включили. На реестр оборудования не
+	// влияет.
+	showInLicenseList: boolean
 	unit: EquipmentUnit
 	sortOrder: number
 	createdAt: string
@@ -61,6 +66,10 @@ export interface IEquipmentTypeDTO {
 	kind: EquipmentTypeKind
 	icon: string
 	quantityTracked?: boolean
+	// Опциональное: не присланное значение сервер трактует как «скрыто» на
+	// создании и «не менять» на правке (указатель в DTO бэкенда отличает
+	// «не прислано» от явного false).
+	showInLicenseList?: boolean
 	unit?: EquipmentUnit
 	sortOrder: number
 }

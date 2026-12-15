@@ -19,7 +19,7 @@ import {
 	useTheme,
 } from '@mui/material'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { XIcon } from 'lucide-mui'
+import { InfoIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
 import type { IEquipmentType, IEquipmentTypeDTO } from '../../types/equipment'
@@ -64,6 +64,7 @@ export const EquipmentTypeDialog: FC<Props> = ({ open, onClose, type, setType })
 					kind: type.kind,
 					icon: type.icon,
 					quantityTracked: type.quantityTracked,
+					showInLicenseList: type.showInLicenseList ?? false,
 					unit: type.unit || 'piece',
 					sortOrder: type.sortOrder,
 				}
@@ -73,6 +74,7 @@ export const EquipmentTypeDialog: FC<Props> = ({ open, onClose, type, setType })
 					kind: 'device',
 					icon: '',
 					quantityTracked: false,
+					showInLicenseList: false,
 					unit: 'piece',
 					sortOrder: 0,
 				},
@@ -94,6 +96,7 @@ export const EquipmentTypeDialog: FC<Props> = ({ open, onClose, type, setType })
 			icon: form.icon,
 			// Количественный учёт доступен только расходникам и периферии.
 			quantityTracked: quantityAllowed ? Boolean(form.quantityTracked) : false,
+			showInLicenseList: Boolean(form.showInLicenseList),
 			unit: form.unit || 'piece',
 			sortOrder: form.sortOrder ?? 0,
 		}
@@ -261,6 +264,51 @@ export const EquipmentTypeDialog: FC<Props> = ({ open, onClose, type, setType })
 									</FormHelperText>
 								</Box>
 							)}
+
+							<Box>
+								<FormControlLabel
+									control={
+										<Controller
+											control={control}
+											name='showInLicenseList'
+											render={({ field }) => (
+												<Checkbox
+													checked={field.value === true}
+													onChange={event => field.onChange(event.target.checked)}
+												/>
+											)}
+										/>
+									}
+									label={
+										<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+											<Typography variant='body2'>
+												Показывать в списке оборудования при выдаче лицензии
+											</Typography>
+											{/* Пояснение — тултипом за иконкой ⓘ, как в ToggleField
+											    периодических задач: видимый текст под каждым полем
+											    забивает форму. preventDefault/stopPropagation —
+											    кнопка внутри label не должна переключать чекбокс. */}
+											<Tooltip
+												title='Только для лицензий: в реестре оборудования единицы этого типа видны всегда, флаг влияет лишь на выбор устройства при выдаче/переносе лицензии. Выключен по умолчанию — включайте только типы, на которые реально ставятся лицензии (компьютеры, серверы)'
+												placement='top'
+											>
+												<IconButton
+													size='small'
+													aria-label='Подробнее о показе в списке лицензий'
+													sx={{ p: 0.25, color: '#6b7280' }}
+													onClick={e => {
+														e.preventDefault()
+														e.stopPropagation()
+													}}
+												>
+													<InfoIcon sx={{ fontSize: 16 }} />
+												</IconButton>
+											</Tooltip>
+										</Box>
+									}
+									sx={{ mx: 0 }}
+								/>
+							</Box>
 
 							<Box>
 								<Typography

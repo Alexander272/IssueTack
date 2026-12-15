@@ -1,4 +1,4 @@
-import { type FC, useState } from 'react'
+import { useEffect, useRef, useState, type FC } from 'react'
 import {
 	Autocomplete,
 	Box,
@@ -14,18 +14,23 @@ import {
 	useTheme,
 } from '@mui/material'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
-import { FileKeyIcon, InfoIcon, UserPlusIcon, XIcon } from 'lucide-mui'
-import { Controller, FormProvider, useForm } from 'react-hook-form'
+import { FileKeyIcon, InfoIcon, PlusIcon, UserPlusIcon, XIcon } from 'lucide-mui'
+import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'react-toastify'
 import dayjs from 'dayjs'
 
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { SiteField } from '@/components/FormFields/SiteField'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
-import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
+import { useGetAllEquipmentQuery, useGetAllEquipmentTypesQuery } from '@/features/equipment/equipmentApiSlice'
 import type { IEquipment } from '@/features/equipment/types/equipment'
+import { equipmentOptionMeta, filterEquipmentUnits } from '@/features/equipment/utils/equipmentOption'
+import { EquipmentOptionRow } from '@/features/equipment/components/EquipmentOptionRow'
+import { NotifierSelector } from '@/features/tasks/components/TaskCreateForm/NotifierSelector'
+import { pluralize } from '@/utils/plural'
 import type { ILicense, ILicenseHolderInput } from '../types/license'
 import { useAssignLicenseMutation } from '../licensesApiSlice'
+import { filterUnitsForLicenseList } from '../utils/licenseEquipment'
 import { LICENSE_ACCENT } from './detailConsts'
 import { LicenseStatusBadge } from './LicenseStatusBadge'
 import { Field } from './Field'
@@ -36,30 +41,23 @@ type Props = {
 	license: ILicense
 }
 
-type RealmUser = { id: string; lastName: string; firstName: string; username: string }
-
-const userLabel = (u: RealmUser) => {
-	const full = `${u.lastName} ${u.firstName}`.trim()
-	return full ? `${full} (${u.username})` : u.username
-}
-
-const equipmentLabel = (e: IEquipment) =>
-	[e.name, e.inventoryNumber && `инв. №${e.inventoryNumber}`, e.serialNumber && `S/N ${e.serialNumber}`]
-		.filter(Boolean)
-		.join(' · ')
-
 export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 	const theme = useTheme()
 	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const [assign, { isLoading }] = useAssignLicenseMutation()
 	const { data: usersData } = useGetRealmUsersQuery('all')
 	const { data: equipmentData } = useGetAllEquipmentQuery({ limit: 200 })
+	// Типы со скрытым флагом в лицензионный список не выводятся (только здесь,
+	// реестр оборудования флаг не смотрит).
+	const { data: equipmentTypesData } = useGetAllEquipmentTypesQuery()
 	// Свободное ФИО — отдельным полем вне RHF-выбора пользователей: оно
-	// добавляет ещё одного держателя к выбранным пользователям.
+	// добавляет ещё одного держателя к выбранным пользователям. Нужно далеко
+	// не всегда, поэтому поле раскрывается по кнопке, а не висит постоянно.
 	const [freeName, setFreeName] = useState('')
+	const [showFreeName, setShowFreeName] = useState(false)
 
 	const methods = useForm<{
-		users: RealmUser[]
+		users: string[]
 		equipment: IEquipment | null
 		siteId: string
 		seats: number
@@ -75,11 +73,45 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 			comment: '',
 		},
 	})
-	const { control, handleSubmit } = methods
+	const { control, handleSubmit, getValues, setValue } = methods
+	const [watchedUsers, watchedEquipment, watchedSeats, watchedSiteId] = useWatch({
+		control,
+		name: ['users', 'equipment', 'seats', 'siteId'],
+	})
+
+	const users = usersData?.data ?? []
+	const equipment = filterUnitsForLicenseList(equipmentData?.data ?? [], equipmentTypesData?.data)
+
+	// Автоподстановка площадки (как в мокапе): от первого выбранного
+	// пользователя или оборудования — пока площадку не тронули вручную
+	// (текущее значение равно дефолту лицензии или предыдущей автоподстановке).
+	const autoSiteId = watchedEquipment?.siteId ?? users.find(u => u.id === watchedUsers?.[0])?.siteId ?? null
+	const prevAutoSiteRef = useRef<string | null>(null)
+	useEffect(() => {
+		if (!autoSiteId) return
+		const current = getValues('siteId')
+		if (current === (license.siteId ?? '') || current === prevAutoSiteRef.current) {
+			if (current !== autoSiteId) setValue('siteId', autoSiteId)
+			prevAutoSiteRef.current = autoSiteId
+		}
+	}, [autoSiteId, getValues, license.siteId, setValue])
+	const showAutoSiteHint = Boolean(
+		autoSiteId && watchedSiteId === autoSiteId && autoSiteId !== (license.siteId ?? ''),
+	)
+
+	// Живой расчёт мест для футера: сколько уйдёт и сколько останется;
+	// превышение блокирует отправку (бэкенд всё равно откажет по лимиту).
+	const holdersCount =
+		(watchedUsers?.length ?? 0) +
+		(freeName.trim() ? 1 : 0) +
+		(watchedUsers?.length === 0 && !freeName.trim() && watchedEquipment ? 1 : 0)
+	const neededSeats = holdersCount * Math.max(1, Number(watchedSeats) || 1)
+	const freeSeats = license.totalSeats > 0 ? Math.max(0, license.totalSeats - license.usedSeats) : null
+	const exceedsFreeSeats = freeSeats !== null && neededSeats > freeSeats
 
 	const onSubmit = handleSubmit(async form => {
-		const holders: ILicenseHolderInput[] = form.users.map(u => ({
-			holderUserId: u.id,
+		const holders: ILicenseHolderInput[] = form.users.map(id => ({
+			holderUserId: id,
 			equipmentId: form.equipment?.id ?? undefined,
 		}))
 		const trimmedFreeName = freeName.trim()
@@ -111,9 +143,6 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 		}
 	})
 
-	const equipment = equipmentData?.data ?? []
-	const users = (usersData?.data ?? []) as RealmUser[]
-
 	return (
 		<Dialog
 			open={open}
@@ -131,199 +160,289 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 			}}
 		>
 			<FormProvider {...methods}>
-			<Box component='form' onSubmit={onSubmit} noValidate>
-				<DialogTitle
-					component='div'
-					sx={{
-						m: 0,
-						px: { xs: 1.5, sm: 2 },
-						py: 2,
-						display: 'flex',
-						justifyContent: 'space-between',
-						alignItems: 'flex-start',
-					}}
-				>
-					<Box>
-						<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
-							Выдача лицензии
-						</Typography>
-						<Typography variant='caption' sx={{ color: 'text.secondary' }}>
-							Передача мест лицензии держателям
-						</Typography>
-					</Box>
-					<IconButton onClick={onClose} sx={{ color: 'text.secondary' }}>
-						<XIcon sx={{ fontSize: 18 }} />
-					</IconButton>
-				</DialogTitle>
-
-				<DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2, px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 2 } }}>
-					{/* Карточка выдаваемого — как в диалоге выдачи оборудования: что
-					    выдаём видно до полей, места — сразу. */}
-					<Box
+				<Box component='form' onSubmit={onSubmit} noValidate>
+					<DialogTitle
+						component='div'
 						sx={{
+							m: 0,
+							px: { xs: 1.5, sm: 2 },
+							py: 2,
 							display: 'flex',
-							alignItems: 'center',
-							gap: 1.5,
-							p: 2,
-							borderRadius: '10px',
-							border: '1px solid',
-							borderColor: 'primary.main',
-							bgcolor: 'rgba(234, 238, 252, 0.5)',
+							justifyContent: 'space-between',
+							alignItems: 'flex-start',
 						}}
 					>
+						<Box>
+							<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
+								Выдача лицензии
+							</Typography>
+							<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+								Передача мест лицензии держателям
+							</Typography>
+						</Box>
+						<IconButton onClick={onClose} sx={{ color: 'text.secondary' }}>
+							<XIcon sx={{ fontSize: 18 }} />
+						</IconButton>
+					</DialogTitle>
+
+					<DialogContent
+						dividers
+						sx={{
+							display: 'flex',
+							flexDirection: 'column',
+							gap: 2,
+							px: { xs: 1.5, sm: 3 },
+							py: { xs: 2, sm: 2 },
+						}}
+					>
+						{/* Карточка выдаваемого — как в диалоге выдачи оборудования: что
+					    выдаём видно до полей, места — сразу. */}
 						<Box
 							sx={{
 								display: 'flex',
 								alignItems: 'center',
-								justifyContent: 'center',
-								width: 48,
-								height: 48,
-								borderRadius: '8px',
-								bgcolor: `${LICENSE_ACCENT}1a`,
-								flexShrink: 0,
+								gap: 1.5,
+								p: 2,
+								borderRadius: '10px',
+								border: '1px solid',
+								borderColor: `${LICENSE_ACCENT}63`,
+								bgcolor: 'rgba(234, 238, 252, 0.5)',
 							}}
 						>
-							<FileKeyIcon sx={{ fontSize: 22, color: LICENSE_ACCENT }} />
-						</Box>
-						<Box sx={{ minWidth: 0, flex: 1 }}>
-							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-								<Typography sx={{ fontSize: '0.875rem', fontWeight: 600 }}>{license.name}</Typography>
-								<LicenseStatusBadge license={license} />
+							<Box
+								sx={{
+									display: 'flex',
+									alignItems: 'center',
+									justifyContent: 'center',
+									width: 48,
+									height: 48,
+									borderRadius: '8px',
+									bgcolor: `${LICENSE_ACCENT}1a`,
+									flexShrink: 0,
+								}}
+							>
+								<FileKeyIcon sx={{ fontSize: 22, color: LICENSE_ACCENT }} />
 							</Box>
-							<Typography variant='caption' sx={{ color: 'text.secondary' }}>
-								{license.totalSeats > 0
-									? `Свободно ${Math.max(0, license.totalSeats - license.usedSeats)} из ${license.totalSeats} мест`
-									: 'Лимит мест не задан'}
-								{license.vendor ? ` · ${license.vendor}` : ''}
-							</Typography>
+							<Box sx={{ minWidth: 0, flex: 1 }}>
+								<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+									<Typography sx={{ fontSize: '0.875rem', fontWeight: 600 }}>
+										{license.name}
+									</Typography>
+									<LicenseStatusBadge license={license} />
+								</Box>
+								<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+									{license.totalSeats > 0
+										? `Свободно ${Math.max(0, license.totalSeats - license.usedSeats)} из ${license.totalSeats} мест`
+										: 'Лимит мест не задан'}
+									{license.vendor ? ` · ${license.vendor}` : ''}
+								</Typography>
+							</Box>
 						</Box>
-					</Box>
-					<Field label='Пользователи (можно несколько)'>
-						<Controller
-							name='users'
-							control={control}
-							render={({ field }) => (
-								<Autocomplete
-									multiple
-									options={users}
-									getOptionLabel={userLabel}
-									isOptionEqualToValue={(o, v) => o.id === v.id}
-									value={field.value}
-									onChange={(_e, value) => field.onChange(value)}
-									renderInput={params => (
-										<TextField {...params} placeholder='Выберите пользователей, кто пользуется лицензией' />
-									)}
-								/>
-							)}
-						/>
-					</Field>
-
-					<Field label='Или свободное ФИО (без учётной записи)'>
-						<TextField
-							fullWidth
-							value={freeName}
-							onChange={e => setFreeName(e.target.value)}
-							placeholder='Иванов Иван Иванович'
-						/>
-					</Field>
-
-					<Field label='Оборудование (привязка к устройству)'>
-						<Controller
-							name='equipment'
-							control={control}
-							render={({ field }) => (
-								<Autocomplete
-									options={equipment}
-									getOptionLabel={equipmentLabel}
-									isOptionEqualToValue={(o, v) => o.id === v.id}
-									value={field.value}
-									onChange={(_e, value) => field.onChange(value)}
-									renderInput={params => (
-										<TextField {...params} placeholder='Необязательно: устройство, на котором установлена лицензия' />
-									)}
-								/>
-							)}
-						/>
-					</Field>
-
-					<Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 2 }}>
-						<Field label='Мест на держателя'>
+						<Field label='Пользователи (можно несколько)'>
 							<Controller
-								name='seats'
+								name='users'
+								control={control}
+								render={({ field }) => (
+									<NotifierSelector options={users} value={field.value} onChange={field.onChange} />
+								)}
+							/>
+						</Field>
+
+						{showFreeName ? (
+							<Field label='Свободное ФИО (без учётной записи)'>
+								<TextField
+									autoFocus
+									fullWidth
+									value={freeName}
+									onChange={e => setFreeName(e.target.value)}
+									placeholder='Иванов Иван Иванович'
+									slotProps={{
+										input: {
+											endAdornment: (
+												<IconButton
+													size='small'
+													title='Убрать поле'
+													onClick={() => {
+														setFreeName('')
+														setShowFreeName(false)
+													}}
+												>
+													<XIcon sx={{ fontSize: 16 }} />
+												</IconButton>
+											),
+										},
+									}}
+								/>
+							</Field>
+						) : (
+							<Button
+								size='small'
+								variant='text'
+								startIcon={<PlusIcon sx={{ fontSize: 14 }} />}
+								onClick={() => setShowFreeName(true)}
+								sx={{
+									textTransform: 'none',
+									justifyContent: 'flex-start',
+									px: 0.5,
+									alignSelf: 'flex-start',
+								}}
+							>
+								Свободное ФИО (без учётной записи)
+							</Button>
+						)}
+
+						<Field label='Оборудование (привязка к устройству)'>
+							<Controller
+								name='equipment'
+								control={control}
+								render={({ field }) => (
+									<Autocomplete
+										options={equipment}
+										getOptionLabel={option => equipmentOptionMeta(option).label}
+										getOptionKey={option => option.id}
+										filterOptions={filterEquipmentUnits}
+										isOptionEqualToValue={(o, v) => o.id === v.id}
+										value={field.value}
+										onChange={(_e, value) => field.onChange(value)}
+										renderOption={(props, option) => {
+											const { key, ...rest } = props
+											const meta = equipmentOptionMeta(option)
+											return (
+												<EquipmentOptionRow
+													key={key}
+													optionProps={rest}
+													label={meta.label}
+													details={meta.details}
+												/>
+											)
+										}}
+										renderInput={params => (
+											<TextField
+												{...params}
+												placeholder='Необязательно: устройство, на котором установлена лицензия'
+											/>
+										)}
+									/>
+								)}
+							/>
+						</Field>
+
+						<Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+							<Field label='Мест на держателя'>
+								<Controller
+									name='seats'
+									control={control}
+									render={({ field }) => (
+										<TextField
+											fullWidth
+											type='number'
+											value={field.value}
+											onChange={e => field.onChange(Number(e.target.value))}
+										/>
+									)}
+								/>
+							</Field>
+							<Field label='Дата выдачи'>
+								<Controller
+									name='assignedAt'
+									control={control}
+									render={({ field }) => (
+										<DatePicker
+											value={field.value ? dayjs(field.value) : null}
+											onChange={value =>
+												field.onChange(
+													value ? (value as dayjs.Dayjs).format('YYYY-MM-DD') : null,
+												)
+											}
+											slots={{ textField: DateTextField }}
+											slotProps={{ textField: { fullWidth: true } }}
+										/>
+									)}
+								/>
+							</Field>
+						</Box>
+
+						<Field label='Площадка'>
+							<SiteField name='siteId' />
+							{showAutoSiteHint && (
+								<Typography
+									variant='caption'
+									sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}
+								>
+									Подставлено автоматически
+								</Typography>
+							)}
+						</Field>
+
+						<Field label='Комментарий'>
+							<Controller
+								name='comment'
 								control={control}
 								render={({ field }) => (
 									<TextField
 										fullWidth
-										type='number'
-										value={field.value}
-										onChange={e => field.onChange(Number(e.target.value))}
+										multiline
+										minRows={2}
+										placeholder='Необязательно: например, основание выдачи или № заявки'
+										{...field}
 									/>
 								)}
 							/>
 						</Field>
-						<Field label='Дата выдачи'>
-							<Controller
-								name='assignedAt'
-								control={control}
-								render={({ field }) => (
-									<DatePicker
-										value={field.value ? dayjs(field.value) : null}
-										onChange={value =>
-											field.onChange(value ? (value as dayjs.Dayjs).format('YYYY-MM-DD') : null)
-										}
-										slots={{ textField: DateTextField }}
-										slotProps={{ textField: { fullWidth: true } }}
-									/>
-								)}
-							/>
-						</Field>
-						<Field label='Площадка'>
-							<SiteField name='siteId' />
-						</Field>
-					</Box>
+					</DialogContent>
 
-					<Field label='Комментарий'>
-						<Controller
-							name='comment'
-							control={control}
-							render={({ field }) => <TextField fullWidth multiline minRows={2} {...field} />}
-						/>
-					</Field>
-				</DialogContent>
-
-				<DialogActions
-					sx={{ justifyContent: 'space-between', bgcolor: 'grey.50', px: { xs: 1.5, sm: 2 }, py: 2 }}
-				>
-					<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: 'text.secondary' }}>
-						<InfoIcon sx={{ fontSize: 16, color: 'info.main' }} />
-						<Typography variant='body2'>
-							{license.totalSeats > 0
-								? `Свободно мест: ${Math.max(0, license.totalSeats - license.usedSeats)}`
-								: 'Лимит мест не задан — выдача не ограничена'}
-						</Typography>
-					</Box>
-
-					<Box sx={{ display: 'flex', gap: 1 }}>
-						<Button
-							type='button'
-							onClick={onClose}
-							variant='outlined'
+					<DialogActions
+						sx={{ justifyContent: 'space-between', bgcolor: 'grey.50', px: { xs: 1.5, sm: 2 }, py: 2 }}
+					>
+						{/* Живой расчёт мест (как в мокапе): сколько спишется и сколько
+					    останется; превышение — красным и блокирует отправку. */}
+						<Box
 							sx={{
-								textTransform: 'none',
-								color: 'text.primary',
-								borderColor: 'grey.300',
-								backgroundColor: 'white',
+								display: 'flex',
+								alignItems: 'center',
+								gap: 0.75,
+								color: exceedsFreeSeats ? 'error.main' : 'text.secondary',
+								fontWeight: exceedsFreeSeats ? 600 : 400,
 							}}
 						>
-							Отмена
-						</Button>
-						<Button type='submit' variant='contained' disabled={isLoading} sx={{ textTransform: 'none', px: 3 }}>
-							<UserPlusIcon sx={{ fontSize: 18, mr: 1 }} />
-							Выдать
-						</Button>
-					</Box>
-				</DialogActions>
-			</Box>
+							<InfoIcon sx={{ fontSize: 16, color: exceedsFreeSeats ? 'error.main' : 'info.main' }} />
+							<Typography variant='body2'>
+								{freeSeats === null
+									? 'Лимит мест не задан — выдача не ограничена'
+									: neededSeats === 0
+										? `Свободно мест: ${freeSeats}`
+										: exceedsFreeSeats
+											? `Требуется ${neededSeats} из ${freeSeats} свободных мест`
+											: `К списанию: ${neededSeats} ${pluralize(neededSeats, ['место', 'места', 'мест'])} · Останется: ${freeSeats - neededSeats}`}
+							</Typography>
+						</Box>
+
+						<Box sx={{ display: 'flex', gap: 1 }}>
+							<Button
+								type='button'
+								onClick={onClose}
+								variant='outlined'
+								sx={{
+									textTransform: 'none',
+									color: 'text.primary',
+									borderColor: 'grey.300',
+									backgroundColor: 'white',
+								}}
+							>
+								Отмена
+							</Button>
+							<Button
+								type='submit'
+								variant='contained'
+								disabled={isLoading || exceedsFreeSeats}
+								sx={{ textTransform: 'none', px: 3 }}
+							>
+								<UserPlusIcon sx={{ fontSize: 18, mr: 1 }} />
+								Выдать
+							</Button>
+						</Box>
+					</DialogActions>
+				</Box>
 			</FormProvider>
 		</Dialog>
 	)

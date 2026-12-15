@@ -229,6 +229,7 @@ export const AdvancedSettingsSection = ({ number = 4, title = 'Расширен�
 								<Autocomplete
 									options={groups}
 									getOptionLabel={o => o.name}
+									getOptionKey={option => option.id}
 									value={groups.find(g => g.id === field.value) ?? null}
 									onChange={(_, value) => field.onChange(value?.id ?? null)}
 									disabled={!canEditGroup}
@@ -256,6 +257,7 @@ export const AdvancedSettingsSection = ({ number = 4, title = 'Расширен�
 								<Autocomplete
 									options={executors}
 									getOptionLabel={u => `${u.lastName} ${u.firstName} (${u.username})`}
+									getOptionKey={option => option.id}
 									value={executors.find(u => u.id === field.value) ?? null}
 									onChange={(_, value) => field.onChange(value?.id ?? null)}
 									disabled={!canPickAssignee}

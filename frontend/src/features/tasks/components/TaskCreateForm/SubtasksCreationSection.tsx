@@ -177,6 +177,7 @@ export const SubtasksCreationSection = ({ number = 3 }: Props) => {
 					<Autocomplete
 						options={templatesData?.data ?? []}
 						getOptionLabel={o => o.title}
+						getOptionKey={option => option.id}
 						value={selectedTemplate}
 						onChange={(_, value) => setSelectedTemplate(value)}
 						loading={isTemplatesLoading}

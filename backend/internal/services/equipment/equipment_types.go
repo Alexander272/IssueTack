@@ -34,6 +34,12 @@ func (s *EquipmentService) CreateType(ctx context.Context, dto *models.Equipment
 	if eqType.Unit == "" {
 		eqType.Unit = models.EquipmentUnitPiece
 	}
+	// Не присланный флаг видимости в лицензионных списках = скрыто (дефолт —
+	// в лицензионные списки попадают только явно включённые типы).
+	if eqType.ShowInLicenseList == nil {
+		hidden := false
+		eqType.ShowInLicenseList = &hidden
+	}
 	if err := s.repo.CreateType(ctx, &eqType); err != nil {
 		return fmt.Errorf("failed to create equipment type. error: %w", err)
 	}
@@ -63,6 +69,10 @@ func (s *EquipmentService) UpdateType(ctx context.Context, dto *models.Equipment
 		if eqType.Unit == "" {
 			eqType.Unit = models.EquipmentUnitPiece
 		}
+	}
+	// Не присланный флаг видимости в лицензионных списках = не менять.
+	if eqType.ShowInLicenseList == nil {
+		eqType.ShowInLicenseList = &previous.ShowInLicenseList
 	}
 	modeChanged := previous.QuantityTracked != eqType.QuantityTracked
 	unitChanged := previous.Unit != eqType.Unit

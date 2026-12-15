@@ -23,6 +23,7 @@ export const CustomerSelector = ({
 	<Autocomplete
 		options={options}
 		getOptionLabel={u => `${u.lastName} ${u.firstName} (${u.username})`}
+		getOptionKey={u => u.id}
 		value={options.find(u => u.id === value) ?? null}
 		onChange={(_, v) => onChange(v?.id ?? null)}
 		noOptionsText={noOptionsText}

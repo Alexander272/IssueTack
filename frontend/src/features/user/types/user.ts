@@ -34,6 +34,9 @@ export interface IUserData {
 	lastName: string
 	email: string
 	mattermostId: string
+	// Основная площадка пользователя (бэкенд отдаёт siteId): по ней форма
+	// выдачи лицензии автоподставляет площадку назначения.
+	siteId?: string | null
 	isActive: boolean
 	isSystem?: boolean
 	source?: 'keycloak' | 'mattermost'

@@ -17,6 +17,7 @@ export const FilterSelect: FC<FilterSelectProps> = ({ options, values, onChange 
 			value={selected}
 			onChange={(_, next) => onChange(next.map(o => o.id))}
 			getOptionLabel={o => o.label}
+			getOptionKey={o => o.id}
 			isOptionEqualToValue={(o, v) => o.id === v.id}
 			limitTags={2}
 			renderInput={params => <TextField {...params} placeholder='Выберите...' />}

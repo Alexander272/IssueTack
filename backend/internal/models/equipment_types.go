@@ -18,11 +18,17 @@ type EquipmentType struct {
 	Icon string `json:"icon" db:"icon"`
 	// QuantityTracked — тип ведётся в количественном учёте: одинаковые позиции
 	// сливаются, выдача и дефекты недоступны.
-	QuantityTracked bool          `json:"quantityTracked" db:"quantity_tracked"`
-	Unit            EquipmentUnit `json:"unit" db:"unit"`
-	SortOrder       int           `json:"sortOrder" db:"sort_order"`
-	CreatedAt       time.Time     `json:"createdAt" db:"created_at"`
-	UpdatedAt       time.Time     `json:"updatedAt" db:"updated_at"`
+	QuantityTracked bool `json:"quantityTracked" db:"quantity_tracked"`
+	// ShowInLicenseList — единицы этого типа выводятся в выборе оборудования
+	// при выдаче/переносе лицензии. Дефолт false: лицензии ставятся на
+	// единицы лишь немногих типов, остальные в лицензионные списки не
+	// попадают, пока тип явно не включат. На реестр оборудования не влияет:
+	// только лицензионные селекты фильтруются по этому флагу.
+	ShowInLicenseList bool          `json:"showInLicenseList" db:"show_in_license_list"`
+	Unit              EquipmentUnit `json:"unit" db:"unit"`
+	SortOrder         int           `json:"sortOrder" db:"sort_order"`
+	CreatedAt         time.Time     `json:"createdAt" db:"created_at"`
+	UpdatedAt         time.Time     `json:"updatedAt" db:"updated_at"`
 }
 
 type GetEquipmentTypesDTO struct {
@@ -41,10 +47,14 @@ type EquipmentTypeDTO struct {
 	Kind    EquipmentTypeKind `json:"kind" db:"kind" binding:"required,enum"`
 	// Icon пустой допустим (= «Авто»): набор ключей живёт во фронтовом
 	// реестре, бэкенд его не валидирует.
-	Icon            string        `json:"icon" db:"icon"`
-	QuantityTracked bool          `json:"quantityTracked" db:"quantity_tracked"`
-	Unit            EquipmentUnit `json:"unit" db:"unit" binding:"omitempty,enum"`
-	SortOrder       int           `json:"sortOrder" db:"sort_order"`
+	Icon            string `json:"icon" db:"icon"`
+	QuantityTracked bool   `json:"quantityTracked" db:"quantity_tracked"`
+	// ShowInLicenseList — указатель, чтобы различать «не прислано» и false:
+	// на создании не присланное = скрыто (дефолт колонки false), на правке =
+	// не менять. Сервис нормализует nil перед записью.
+	ShowInLicenseList *bool         `json:"showInLicenseList" db:"show_in_license_list"`
+	Unit              EquipmentUnit `json:"unit" db:"unit" binding:"omitempty,enum"`
+	SortOrder         int           `json:"sortOrder" db:"sort_order"`
 }
 
 type DelEquipmentTypeDTO struct {

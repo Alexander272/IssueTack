@@ -133,6 +133,7 @@ export const FilterPopover: FC<Props> = ({ anchorEl, filters, onChange, onReset,
 							filters.statuses.includes(option.value),
 						)}
 						getOptionLabel={option => option.label}
+						getOptionKey={option => option.value}
 						isOptionEqualToValue={(option, current) => option.value === current.value}
 						onChange={(_e, options) => onChange({ statuses: options.map(option => option.value) })}
 						noOptionsText='Статусы не найдены'

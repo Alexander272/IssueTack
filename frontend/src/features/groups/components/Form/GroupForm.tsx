@@ -73,6 +73,7 @@ export const GroupForm: FC<Props> = ({ control, users, availableUsers }) => {
 							<Autocomplete
 								options={availableUsers}
 								getOptionLabel={u => `${u.lastName} ${u.firstName} (${u.username})`}
+								getOptionKey={u => u.id}
 								value={availableUsers.find(u => u.id === field.value) ?? null}
 								onChange={(_, value) => field.onChange(value?.id ?? null)}
 								noOptionsText='Нет доступных пользователей'
@@ -96,6 +97,7 @@ export const GroupForm: FC<Props> = ({ control, users, availableUsers }) => {
 							<Autocomplete
 								options={availableUsers}
 								getOptionLabel={u => `${u.lastName} ${u.firstName} (${u.username})`}
+								getOptionKey={u => u.id}
 								value={availableUsers.find(u => u.id === field.value) ?? null}
 								onChange={(_, value) => field.onChange(value?.id ?? null)}
 								noOptionsText='Нет доступных пользователей'

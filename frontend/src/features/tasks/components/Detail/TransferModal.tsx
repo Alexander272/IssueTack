@@ -82,6 +82,7 @@ export const TransferModal: FC<Props> = ({ open, onClose, task }) => {
 				<Autocomplete
 					options={candidates}
 					getOptionLabel={m => `${m.lastName} ${m.firstName} (${m.username})`}
+					getOptionKey={m => m.id}
 					value={candidates.find(m => m.id === assigneeId) ?? null}
 					onChange={(_, value) => setAssigneeId(value?.id ?? null)}
 					noOptionsText='Нет доступных исполнителей'

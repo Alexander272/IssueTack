@@ -121,6 +121,7 @@ export const CategoryModifierField: FC<{ sx?: SxProps }> = ({ sx }) => {
 							<Autocomplete
 								options={modifiers}
 								getOptionLabel={m => m.name}
+								getOptionKey={option => option.id}
 								isOptionEqualToValue={(option, value) => option.id === value.id}
 								value={modifiers.find(m => m.id === field.value) ?? null}
 								onChange={(_, value) => handleSelectModifier(value)}

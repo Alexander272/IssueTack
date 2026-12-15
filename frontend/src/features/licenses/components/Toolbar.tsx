@@ -59,6 +59,7 @@ export const Toolbar: FC<Props> = ({ search, onSearchChange, status, onStatusCha
 			<Autocomplete
 				options={STATUS_OPTIONS}
 				getOptionLabel={o => o.label}
+				getOptionKey={option => option.value}
 				isOptionEqualToValue={(o, v) => o.value === v.value}
 				value={STATUS_OPTIONS.find(o => o.value === status) ?? STATUS_OPTIONS[0]}
 				onChange={(_e, value) => onStatusChange(value?.value ?? '')}
@@ -68,6 +69,7 @@ export const Toolbar: FC<Props> = ({ search, onSearchChange, status, onStatusCha
 			<Autocomplete
 				options={sites}
 				getOptionLabel={s => s.name}
+				getOptionKey={option => option.id}
 				isOptionEqualToValue={(o, v) => o.id === v.id}
 				value={sites.find(s => s.id === siteId) ?? null}
 				onChange={(_e, value) => onSiteChange(value?.id ?? null)}

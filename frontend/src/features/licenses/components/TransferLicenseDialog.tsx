@@ -1,4 +1,4 @@
-import { type FC } from 'react'
+import { useState, type FC } from 'react'
 import {
 	Autocomplete,
 	Box,
@@ -14,17 +14,20 @@ import {
 	useTheme,
 } from '@mui/material'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
-import { ArrowRightLeftIcon, InfoIcon, XIcon } from 'lucide-mui'
+import { ArrowRightLeftIcon, InfoIcon, PlusIcon, XIcon } from 'lucide-mui'
 import { Controller, FormProvider, useForm } from 'react-hook-form'
 import { toast } from 'react-toastify'
 import dayjs from 'dayjs'
 
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
-import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
+import { useGetAllEquipmentQuery, useGetAllEquipmentTypesQuery } from '@/features/equipment/equipmentApiSlice'
 import type { IEquipment } from '@/features/equipment/types/equipment'
+import { equipmentOptionMeta, filterEquipmentUnits } from '@/features/equipment/utils/equipmentOption'
+import { EquipmentOptionRow } from '@/features/equipment/components/EquipmentOptionRow'
 import type { ILicense, ILicenseAssignment } from '../types/license'
 import { useTransferLicenseAssignmentMutation } from '../licensesApiSlice'
+import { filterUnitsForLicenseList } from '../utils/licenseEquipment'
 import { licenseHolderLabel } from '../utils/licenseStatus'
 import { Field } from './Field'
 
@@ -42,15 +45,18 @@ const userLabel = (u: RealmUser) => {
 	return full ? `${full} (${u.username})` : u.username
 }
 
-const equipmentLabel = (e: IEquipment) =>
-	[e.name, e.inventoryNumber && `инв. №${e.inventoryNumber}`].filter(Boolean).join(' · ')
-
 export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assignment }) => {
 	const theme = useTheme()
 	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const [transfer, { isLoading }] = useTransferLicenseAssignmentMutation()
 	const { data: usersData } = useGetRealmUsersQuery('all')
 	const { data: equipmentData } = useGetAllEquipmentQuery({ limit: 200 })
+	// Типы со скрытым флагом в лицензионный список не выводятся (только здесь,
+	// реестр оборудования флаг не смотрит).
+	const { data: equipmentTypesData } = useGetAllEquipmentTypesQuery()
+	// Свободное ФИО нужно далеко не всегда (как в выдаче) — поле раскрывается
+	// по кнопке, а не висит постоянно между пользователем и оборудованием.
+	const [showFreeName, setShowFreeName] = useState(false)
 
 	const methods = useForm<{
 		user: RealmUser | null
@@ -97,7 +103,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 	})
 
 	const users = (usersData?.data ?? []) as RealmUser[]
-	const equipment = equipmentData?.data ?? []
+	const equipment = filterUnitsForLicenseList(equipmentData?.data ?? [], equipmentTypesData?.data)
 
 	return (
 		<Dialog
@@ -153,6 +159,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 									<Autocomplete
 										options={users}
 										getOptionLabel={userLabel}
+										getOptionKey={option => option.id}
 										isOptionEqualToValue={(o, v) => o.id === v.id}
 										value={field.value}
 										onChange={(_e, value) => field.onChange(value)}
@@ -162,15 +169,48 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 							/>
 						</Field>
 
-						<Field label='Или свободное ФИО'>
-							<Controller
-								name='holderName'
-								control={control}
-								render={({ field }) => (
-									<TextField fullWidth placeholder='Иванов Иван Иванович' {...field} />
-								)}
-							/>
-						</Field>
+						{showFreeName ? (
+							<Field label='Свободное ФИО (без учётной записи)'>
+								<Controller
+									name='holderName'
+									control={control}
+									render={({ field }) => (
+										<TextField
+											autoFocus
+											fullWidth
+											placeholder='Иванов Иван Иванович'
+											slotProps={{
+												input: {
+													endAdornment: (
+														<IconButton
+															size='small'
+															title='Убрать поле'
+															onClick={() => {
+																field.onChange('')
+																setShowFreeName(false)
+															}}
+														>
+															<XIcon sx={{ fontSize: 16 }} />
+														</IconButton>
+													),
+												},
+											}}
+											{...field}
+										/>
+									)}
+								/>
+							</Field>
+						) : (
+							<Button
+								size='small'
+								variant='text'
+								startIcon={<PlusIcon sx={{ fontSize: 14 }} />}
+								onClick={() => setShowFreeName(true)}
+								sx={{ textTransform: 'none', justifyContent: 'flex-start', px: 0.5, alignSelf: 'flex-start' }}
+							>
+								Свободное ФИО (без учётной записи)
+							</Button>
+						)}
 
 						<Field label='Или оборудование'>
 							<Controller
@@ -179,10 +219,17 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 								render={({ field }) => (
 									<Autocomplete
 										options={equipment}
-										getOptionLabel={equipmentLabel}
+										getOptionLabel={option => equipmentOptionMeta(option).label}
+										getOptionKey={option => option.id}
+										filterOptions={filterEquipmentUnits}
 										isOptionEqualToValue={(o, v) => o.id === v.id}
 										value={field.value}
 										onChange={(_e, value) => field.onChange(value)}
+										renderOption={(props, option) => {
+											const { key, ...rest } = props
+											const meta = equipmentOptionMeta(option)
+											return <EquipmentOptionRow key={key} optionProps={rest} label={meta.label} details={meta.details} />
+										}}
 										renderInput={params => <TextField {...params} placeholder='Устройство, на которое переносится лицензия' />}
 									/>
 								)}
@@ -226,7 +273,15 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 							<Controller
 								name='comment'
 								control={control}
-								render={({ field }) => <TextField fullWidth multiline minRows={2} {...field} />}
+								render={({ field }) => (
+									<TextField
+										fullWidth
+										multiline
+										minRows={2}
+										placeholder='Необязательно: например, сотрудник перешёл в другой отдел'
+										{...field}
+									/>
+								)}
 							/>
 						</Field>
 					</DialogContent>

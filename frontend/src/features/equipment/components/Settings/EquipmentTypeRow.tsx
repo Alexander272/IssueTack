@@ -52,6 +52,7 @@ export const EquipmentTypeRow: FC<Props> = ({ type, count, onEdit, mobile = fals
 			</Typography>
 			<Typography variant='caption' sx={{ color: '#6b7280' }}>
 				Создан {new Date(type.createdAt).toLocaleDateString('ru-RU')}
+				{type.showInLicenseList === true && ' · выводится при выдаче лицензии'}
 			</Typography>
 		</Box>
 	)
