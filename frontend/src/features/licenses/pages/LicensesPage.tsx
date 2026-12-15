@@ -9,6 +9,7 @@ import { Header } from '../components/Header'
 import { LicensesList } from '../components/List'
 import { LicenseDetailModal } from '../components/LicenseDetailModal'
 import { LicenseDialog } from '../components/LicenseDialog'
+import { LicenseImportDialog } from '../components/LicenseImportDialog'
 
 // Страница лицензий — как EquipmentPage: тонкий контейнер композиции.
 // Состояние открытой карточки и диалогов — здесь, фильтры/запросы/пагинация
@@ -29,6 +30,7 @@ export const LicensesPage: FC = () => {
 
 	const [dialogOpen, setDialogOpen] = useState(false)
 	const [dialogSeq, setDialogSeq] = useState(0)
+	const [importOpen, setImportOpen] = useState(false)
 	const openCreate = () => {
 		setDialogSeq(s => s + 1)
 		setDialogOpen(true)
@@ -36,7 +38,7 @@ export const LicensesPage: FC = () => {
 
 	return (
 		<Box sx={{ p: { xs: 2, sm: 3 } }}>
-			<Header onCreate={openCreate} />
+			<Header onCreate={openCreate} onImport={() => setImportOpen(true)} />
 
 			<LicensesList onOpen={setPickedId} onCreate={openCreate} />
 
@@ -47,6 +49,8 @@ export const LicensesPage: FC = () => {
 				license={null}
 				canDelete={canDelete}
 			/>
+
+			<LicenseImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
 
 			<LicenseDetailModal
 				key={openId ?? 'closed'}

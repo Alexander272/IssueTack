@@ -10,6 +10,8 @@ import (
 // Deps — зависимости хендлеров лицензий.
 type Deps struct {
 	Service    licenseSvc.Licenses
+	Importer   LicenseImporter
+	MaxSize    int64
 	Middleware *middleware.Middleware
 }
 
@@ -17,7 +19,7 @@ type Deps struct {
 // (как оборудование): read — список/карточка/статистика/выдачи/задачи,
 // write — CRUD, выдачи, ручной запуск задачи, delete — удаление.
 func Register(api *gin.RouterGroup, deps Deps) {
-	h := NewHandler(deps.Service)
+	h := NewHandler(deps)
 
 	read := api.Group("/licenses", deps.Middleware.CheckPermissions(access.Reg.R(access.ResourceLicense).Read()))
 	write := read.Group("", deps.Middleware.CheckPermissions(access.Reg.R(access.ResourceLicense).Write()))
@@ -26,6 +28,7 @@ func Register(api *gin.RouterGroup, deps Deps) {
 	read.GET("", h.getAll)
 	read.GET("/stats", h.getStats)
 	read.GET("/hints", h.getHints)
+	registerImport(read, write, h)
 	read.GET("/:id", h.getByID)
 	read.GET("/:id/assignments", h.getAssignments)
 	read.GET("/:id/key-history", h.getKeyHistory)

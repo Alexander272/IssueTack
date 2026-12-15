@@ -1,6 +1,18 @@
-import type { FC } from 'react'
-import { Box, Button, Stack, Typography, useMediaQuery, useTheme } from '@mui/material'
-import { PlusIcon } from 'lucide-mui'
+import { useState, type FC } from 'react'
+import {
+	Box,
+	Button,
+	ButtonGroup,
+	ListItemIcon,
+	MenuItem,
+	MenuList,
+	Popover,
+	Stack,
+	Typography,
+	useMediaQuery,
+	useTheme,
+} from '@mui/material'
+import { ChevronDownIcon, FileKeyIcon, FileUpIcon, PlusIcon } from 'lucide-mui'
 import { useNavigate } from 'react-router'
 
 import { useAppSelector } from '@/hooks/redux'
@@ -14,11 +26,12 @@ import { useGetLicenseStatsQuery } from '../licensesApiSlice'
 
 type Props = {
 	onCreate: () => void
+	onImport: () => void
 }
 
 // Шапка страницы лицензий — как Header оборудования: заголовок со счётчиками,
 // шестерёнка настроек и контурная кнопка создания справа.
-export const Header: FC<Props> = ({ onCreate }) => {
+export const Header: FC<Props> = ({ onCreate, onImport }) => {
 	const theme = useTheme()
 	const { palette } = theme
 	const navigate = useNavigate()
@@ -30,12 +43,11 @@ export const Header: FC<Props> = ({ onCreate }) => {
 	const { data } = useGetLicenseStatsQuery()
 	const stats = data?.data
 
+	const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+	const menuOpen = Boolean(anchor)
+
 	const settingsButton = (
-		<Button
-			variant='text'
-			onClick={() => navigate(AppRoutes.LicensesSettings)}
-			aria-label='Настройки лицензий'
-		>
+		<Button variant='text' onClick={() => navigate(AppRoutes.LicensesSettings)} aria-label='Настройки лицензий'>
 			<SettingIcon sx={{ fontSize: 22 }} />
 		</Button>
 	)
@@ -70,8 +82,9 @@ export const Header: FC<Props> = ({ onCreate }) => {
 					</Typography>
 					{stats && (
 						<Typography variant='body2' sx={{ color: '#6b7280' }}>
-							{stats.total} {pluralize(stats.total, ['лицензия', 'лицензии', 'лицензий'])} · {stats.expiringSoon}{' '}
-							истекает скоро · {stats.expired} истекло · {stats.freeSeats} свободных мест
+							{stats.total} {pluralize(stats.total, ['лицензия', 'лицензии', 'лицензий'])} ·{' '}
+							{stats.expiringSoon} истекает скоро · {stats.expired} истекло · {stats.freeSeats} свободных
+							мест
 						</Typography>
 					)}
 				</Box>
@@ -93,22 +106,71 @@ export const Header: FC<Props> = ({ onCreate }) => {
 				>
 					{isRealmAdmin && !isMobile && settingsButton}
 					{canWrite && (
-						<Button
+						/* Сплит-кнопка как у оборудования: основная кнопка создаёт,
+						    шеврон открывает меню, импорт спрятан внутрь. */
+						<ButtonGroup
 							variant='outlined'
-							onClick={onCreate}
-							sx={{
-								textTransform: 'none',
-								background: '#fff',
-								borderRadius: '8px',
-								width: { xs: '100%', sm: 'auto' },
-							}}
+							sx={{ borderRadius: '8px', width: { xs: '100%', sm: 'auto' }, flex: { xs: 1, sm: 'none' } }}
 						>
-							<PlusIcon sx={{ color: palette.primary.main, fontSize: 16, mr: 1 }} />
-							Создать
-						</Button>
+							<Button
+								variant='outlined'
+								onClick={onCreate}
+								sx={{
+									textTransform: 'none',
+									background: '#fff',
+									flex: { xs: 1, sm: 'none' },
+								}}
+							>
+								<PlusIcon sx={{ color: palette.primary.main, fontSize: 16, mr: 1 }} />
+								Создать
+							</Button>
+							<Button
+								variant='outlined'
+								aria-controls={menuOpen ? 'split-button-menu' : undefined}
+								aria-expanded={menuOpen ? 'true' : undefined}
+								aria-label='Действия создания'
+								aria-haspopup='menu'
+								onClick={e => setAnchor(e.currentTarget)}
+								sx={{ background: '#fff' }}
+							>
+								<ChevronDownIcon sx={{ color: palette.primary.main, fontSize: 16 }} />
+							</Button>
+						</ButtonGroup>
 					)}
 				</Stack>
 			)}
+
+			<Popover
+				open={menuOpen}
+				anchorEl={anchor}
+				onClose={() => setAnchor(null)}
+				anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+			>
+				<MenuList>
+					<MenuItem
+						onClick={() => {
+							setAnchor(null)
+							onCreate()
+						}}
+					>
+						<ListItemIcon>
+							<FileKeyIcon sx={{ fontSize: 16, color: '#0e0e0e' }} />
+						</ListItemIcon>
+						Лицензию
+					</MenuItem>
+					<MenuItem
+						onClick={() => {
+							setAnchor(null)
+							onImport()
+						}}
+					>
+						<ListItemIcon>
+							<FileUpIcon sx={{ fontSize: 16, color: '#0e0e0e' }} />
+						</ListItemIcon>
+						Импортировать
+					</MenuItem>
+				</MenuList>
+			</Popover>
 		</Box>
 	)
 }

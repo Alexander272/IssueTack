@@ -91,6 +91,8 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 	})
 	licenses.Register(secure, licenses.Deps{
 		Service:    h.services.Licenses,
+		Importer:   h.services.LicenseImport,
+		MaxSize:    h.conf.FileServer.MaxSize,
 		Middleware: h.middleware,
 	})
 

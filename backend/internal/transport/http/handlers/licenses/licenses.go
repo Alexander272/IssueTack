@@ -13,11 +13,13 @@ import (
 )
 
 type Handler struct {
-	service licenseSvc.Licenses
+	service  licenseSvc.Licenses
+	importer LicenseImporter
+	maxSize  int64
 }
 
-func NewHandler(service licenseSvc.Licenses) *Handler {
-	return &Handler{service: service}
+func NewHandler(deps Deps) *Handler {
+	return &Handler{service: deps.Service, importer: deps.Importer, maxSize: deps.MaxSize}
 }
 
 func parseID(c *gin.Context, name string) (uuid.UUID, bool) {

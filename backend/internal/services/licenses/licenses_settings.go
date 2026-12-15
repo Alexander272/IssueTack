@@ -84,11 +84,11 @@ func (s *LicenseService) SaveTaskSettings(ctx context.Context, actorID, realmID 
 	}
 
 	settings := &models.LicenseTaskSettings{
-		RealmID:     realmID,
-		Enabled:     dto.Enabled,
-		DaysBefore:  dto.DaysBefore,
-		CategoryID:  dto.CategoryID,
-		Priority:    dto.Priority,
+		RealmID:       realmID,
+		Enabled:       dto.Enabled,
+		DaysBefore:    dto.DaysBefore,
+		CategoryID:    dto.CategoryID,
+		Priority:      dto.Priority,
 		Title:         strings.TrimSpace(dto.Title),
 		Description:   strings.TrimSpace(dto.Description),
 		SkipAutoRenew: dto.SkipAutoRenew,

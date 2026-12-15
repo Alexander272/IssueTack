@@ -184,6 +184,22 @@ export interface ILicenseTaskSettings {
 	updatedAt: string
 }
 
+export interface ILicenseImportRow {
+	row: number
+	name: string
+	status: 'created' | 'failed'
+	error: string
+	note: string
+	licenseId: string | null
+}
+
+export interface ILicenseImportResult {
+	total: number
+	created: number
+	failed: number
+	rows: ILicenseImportRow[]
+}
+
 export interface ILicenseTaskSettingsDTO {
 	enabled: boolean
 	daysBefore: number

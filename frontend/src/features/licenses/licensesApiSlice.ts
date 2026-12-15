@@ -5,6 +5,7 @@ import type {
 	ILicenseDTO,
 	ILicenseFilter,
 	ILicenseHints,
+	ILicenseImportResult,
 	ILicenseKeyHistory,
 	ILicenseList,
 	ILicenseRenewalTask,
@@ -13,8 +14,9 @@ import type {
 	ITransferLicenseDTO,
 } from './types/license'
 
-import { apiSlice } from '@/app/apiSlice'
+import { apiSlice, baseQueryWithReAuth } from '@/app/apiSlice'
 import { API } from '@/app/api'
+import { saveAs } from '@/utils/saveAs'
 import { notifyQueryResult } from './licensesApiToast'
 
 const licensesApiSlice = apiSlice.injectEndpoints({
@@ -159,6 +161,44 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
 		}),
 
+		// Импорт лицензий из файла (xlsx/csv): только создание, отчёт по строкам
+		// возвращается с ответом. Список и счётчики шапки обновляются инвалидацией.
+		importLicenses: builder.mutation<{ data: ILicenseImportResult; total: number }, File>({
+			query: file => {
+				const formData = new FormData()
+				formData.append('file', file)
+				return {
+					url: API.licenses.import,
+					method: 'POST',
+					body: formData,
+				}
+			},
+			invalidatesTags: [{ type: 'Licenses', id: 'ALL' }],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		// Шаблон файла импорта — csv с шапкой и примером строки; скачивание
+		// запускается здесь же, в кэш уходит только null.
+		getLicenseImportTemplate: builder.query<null, void>({
+			queryFn: async (_arg, api, extraOptions) => {
+				const res = await baseQueryWithReAuth(
+					{
+						url: API.licenses.importTemplate,
+						responseHandler: (response: Response) => response.blob(),
+						cache: 'no-cache',
+					},
+					api,
+					extraOptions,
+				)
+				if (res.error) return { error: res.error }
+
+				if (res.data instanceof Blob) {
+					saveAs(res.data, 'licenses-import-template.csv')
+				}
+				return { data: null }
+			},
+		}),
+
 		getLicenseRenewalTasks: builder.query<{ data: ILicenseRenewalTask[] }, string>({
 			query: id => ({
 				url: API.licenses.renewalTasks(id),
@@ -195,6 +235,8 @@ export const {
 	useAssignLicenseMutation,
 	useReturnLicenseAssignmentMutation,
 	useTransferLicenseAssignmentMutation,
+	useImportLicensesMutation,
+	useLazyGetLicenseImportTemplateQuery,
 	useGetLicenseKeyHistoryQuery,
 	useGetLicenseRenewalTasksQuery,
 	useRunLicenseRenewalMutation,

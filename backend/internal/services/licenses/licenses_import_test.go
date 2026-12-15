@@ -1,0 +1,155 @@
+package licenses
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/Alexander272/IssueTrack/backend/internal/models"
+	"github.com/Alexander272/IssueTrack/backend/internal/repository"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type fakeImportSites struct {
+	repository.Sites
+	list []*models.Site
+}
+
+func (f *fakeImportSites) Get(_ context.Context, _ *models.GetSitesDTO) ([]*models.Site, error) {
+	return f.list, nil
+}
+
+type fakeImportUsers struct {
+	repository.Users
+	list []*models.UserData
+}
+
+func (f *fakeImportUsers) GetAll(_ context.Context, _ *uuid.UUID) ([]*models.UserData, error) {
+	return f.list, nil
+}
+
+type fakeImportEquipment struct {
+	repository.Equipment
+	list []*models.Equipment
+}
+
+func (f *fakeImportEquipment) Get(_ context.Context, _ *models.EquipmentFilter) ([]*models.Equipment, int, error) {
+	return f.list, len(f.list), nil
+}
+
+var testServerID = uuid.New()
+
+var petrovID = uuid.New()
+
+func newImportService(d *testDeps, siteID, ivanovID uuid.UUID) *LicenseImportService {
+	return NewLicenseImportService(&LicenseImportDeps{
+		Licenses: d.svc,
+		Sites:    &fakeImportSites{list: []*models.Site{{ID: siteID, Name: "Главный офис"}}},
+		Users: &fakeImportUsers{list: []*models.UserData{
+			{ID: ivanovID, Username: "iivanov", FirstName: "Иван", LastName: "Иванов", IsActive: true},
+			{ID: petrovID, Username: "ppetrov", FirstName: "Пётр", LastName: "Петров", IsActive: true},
+		}},
+		Equipment: &fakeImportEquipment{list: []*models.Equipment{{
+			ID: testServerID, RealmID: d.realmID, Name: "SRV-01",
+		}}},
+	})
+}
+
+func TestLicenseImportService_CSV(t *testing.T) {
+	d := newTestService()
+	siteID := uuid.New()
+	ivanovID := uuid.New()
+	svc := newImportService(d, siteID, ivanovID)
+
+	csvContent := "Название;Вендор;Версия;Редакция / вид лицензии;Идентификатор лицензии;Ключ;Всего мест;Пользователи;Дата выдачи;Магазин;Номер заказа;Площадка;Дата покупки;Дата активации;Действует до;Автопродление;Логин;Пароль;Примечание\n" +
+		"Microsoft 365;Microsoft;Office 2021;Home & Business;SUB-1;KEY-1;3;\"Иванов Иван;Сторонний Олег;SRV-01\";20.01.2026;Softline;И-1;Главный офис;15.01.2026;16.01.2026;15.01.2027;нет;admin@corp.local;secret;Бухгалтерия\n" +
+		";Microsoft;;;;1;;;;;;\n" +
+		"Без площадки;Microsoft;;;;;1;;;;;Несуществующая;;;;;;\n" +
+		"Kaspersky Endpoint;Kaspersky;;;;;5;Петров П.И., Иванов Иван Иванович;;Softline;З-2;Главный офис;01.02.2026;;01.02.2028;да;;"
+
+	result, err := svc.Import(context.Background(), &models.LicenseImportDTO{
+		RealmID: d.realmID, FileName: "licenses.csv", Actor: d.actor(),
+		File: strings.NewReader(csvContent),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 4, result.Total)
+	assert.Equal(t, 2, result.Created)
+	assert.Equal(t, 2, result.Failed)
+	require.Len(t, result.Rows, 4)
+
+	// Созданная строка: лицензия + оба назначения (пользователь и свободное ФИО).
+	created := result.Rows[0]
+	assert.Equal(t, models.LicenseImportRowCreated, created.Status)
+	require.NotNil(t, created.LicenseID)
+	assert.Equal(t, 2, created.Row)
+
+	license, err := d.repo.GetByID(context.Background(), &models.GetLicenseByIdDTO{ID: *created.LicenseID, RealmID: d.realmID})
+	require.NoError(t, err)
+	assert.Equal(t, "SUB-1", license.ExternalID)
+	assert.Equal(t, "Softline", license.Shop)
+	assert.Equal(t, "И-1", license.OrderNumber)
+	assert.Equal(t, "admin@corp.local", license.Login)
+	assert.Equal(t, "Office 2021", license.Version)
+	require.NotNil(t, license.SiteID)
+	assert.Equal(t, siteID, *license.SiteID)
+	require.NotNil(t, license.ActivationDate)
+	assert.Equal(t, "2026-01-16", *license.ActivationDate)
+
+	assignments, err := d.svc.GetAssignments(context.Background(), d.realmID, *created.LicenseID)
+	require.NoError(t, err)
+	require.Len(t, assignments, 3)
+	byHolder := map[string]*models.LicenseAssignment{}
+	for _, a := range assignments {
+		switch {
+		case a.HolderUserID != nil:
+			byHolder["user"] = a
+		case a.EquipmentID != nil:
+			byHolder["equip"] = a
+		default:
+			byHolder["free"] = a
+		}
+	}
+	require.Contains(t, byHolder, "user")
+	assert.Equal(t, ivanovID, *byHolder["user"].HolderUserID)
+	require.Contains(t, byHolder, "free")
+	assert.Equal(t, "Сторонний Олег", byHolder["free"].HolderName)
+	// Имя сервера из списка держателей связалось с единицей оборудования.
+	require.Contains(t, byHolder, "equip")
+	assert.Equal(t, testServerID, *byHolder["equip"].EquipmentID)
+	assert.Empty(t, byHolder["equip"].HolderName)
+
+	// Пустое название и неизвестная площадка — отказы по строкам, импорт продолжается.
+	assert.Equal(t, models.LicenseImportRowFailed, result.Rows[1].Status)
+	assert.Contains(t, result.Rows[1].Error, "название")
+	assert.Equal(t, models.LicenseImportRowFailed, result.Rows[2].Status)
+	assert.Contains(t, result.Rows[2].Error, "неизвестная площадка")
+
+	// Запятые-разделители + смешанный формат (инициалы + полное ФИО с отчеством):
+	// оба держателя нашлись как пользователи.
+	kasperskyRow := result.Rows[3]
+	assert.Equal(t, models.LicenseImportRowCreated, kasperskyRow.Status)
+	require.NotNil(t, kasperskyRow.LicenseID)
+	kAssignments, err := d.svc.GetAssignments(context.Background(), d.realmID, *kasperskyRow.LicenseID)
+	require.NoError(t, err)
+	require.Len(t, kAssignments, 2)
+	foundIDs := map[uuid.UUID]bool{}
+	for _, a := range kAssignments {
+		require.NotNil(t, a.HolderUserID)
+		foundIDs[*a.HolderUserID] = true
+	}
+	assert.True(t, foundIDs[ivanovID])
+	assert.True(t, foundIDs[petrovID])
+}
+
+func TestLicenseImportService_MissingNameColumn(t *testing.T) {
+	d := newTestService()
+	svc := newImportService(d, uuid.New(), uuid.New())
+
+	_, err := svc.Import(context.Background(), &models.LicenseImportDTO{
+		RealmID: d.realmID, FileName: "x.csv", Actor: d.actor(),
+		File: strings.NewReader("Вендор;Ключ\nMicrosoft;KEY\n"),
+	})
+	assert.ErrorIs(t, err, models.ErrInvalidInput)
+}

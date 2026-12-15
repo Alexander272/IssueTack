@@ -62,6 +62,9 @@ type Services struct {
 	equipment.EquipmentPeriodicTasks
 	equipment.EquipmentOperationTasks
 	licenses.Licenses
+	// LicenseImport — импорт лицензий из файла: создаёт через Licenses,
+	// площадки/пользователей резолвит по справочникам.
+	licenses.LicenseImport
 	// Интеграции
 	Calendar calendar.WorkCalendar
 	scheduler.Scheduler
@@ -282,6 +285,12 @@ func NewServices(deps *Deps) *Services {
 		Policies:   policies,
 		Logs:       logs,
 	})
+	licensesImport := licenses.NewLicenseImportService(&licenses.LicenseImportDeps{
+		Licenses:  licensesSvc,
+		Sites:     deps.Repo.Sites,
+		Users:     deps.Repo.Users,
+		Equipment: deps.Repo.Equipment,
+	})
 
 	// Цикл tickets → attachments разорван: уведомление о вложении рассылает сам
 	// TicketService (UploadAttachment), поэтому attachments не зависят от тикетов
@@ -371,6 +380,7 @@ func NewServices(deps *Deps) *Services {
 		EquipmentPeriodicTasks:  equipmentPeriodicTasks,
 		EquipmentOperationTasks: equipmentOperationTasks,
 		Licenses:                licensesSvc,
+		LicenseImport:           licensesImport,
 
 		// Интеграции
 		Calendar:   calendarSvc,
