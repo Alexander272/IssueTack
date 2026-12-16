@@ -228,7 +228,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 									<Typography sx={{ fontSize: '0.875rem', fontWeight: 600 }}>
 										{license.name}
 									</Typography>
-									<LicenseStatusBadge license={license} />
+									<LicenseStatusBadge license={license} singleLine />
 								</Box>
 								<Typography variant='caption' sx={{ color: 'text.secondary' }}>
 									{license.totalSeats > 0

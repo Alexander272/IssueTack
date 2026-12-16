@@ -40,6 +40,8 @@ type License struct {
 	Holders       []*LicenseHolderRef `json:"holders" db:"-"`
 	HoldersLabels []string            `json:"-" db:"holders_labels"`
 	HoldersKinds  []string            `json:"-" db:"holders_kinds"`
+	HoldersIDs    []string            `json:"-" db:"holders_ids"`
+	HoldersSeats  []int               `json:"-" db:"holders_seats"`
 	PurchaseDate  *string             `json:"purchaseDate" db:"purchase_date"`
 	// ActivationDate — когда ключ активирован у вендора (между покупкой и
 	// окончанием); NULL — ещё не активирована.
@@ -192,8 +194,10 @@ type LicenseStats struct {
 // (ФИО пользователя, свободное имя или название оборудования) и тип
 // (employee | free | device) для иконки/сокращения на фронте.
 type LicenseHolderRef struct {
-	Label string `json:"label"`
-	Kind  string `json:"kind"`
+	ID    uuid.UUID `json:"id"`
+	Label string    `json:"label"`
+	Kind  string    `json:"kind"`
+	Seats int       `json:"seats"`
 }
 
 // LicenseAssignment — выдача мест лицензии держателю.

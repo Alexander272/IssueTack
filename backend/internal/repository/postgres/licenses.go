@@ -91,7 +91,7 @@ func licenseSelectBase() string {
 				CASE WHEN a.holder_user_id IS NOT NULL THEN 'employee'
 					WHEN a.holder_name IS NOT NULL AND a.holder_name <> '' THEN 'free'
 					ELSE 'device' END AS kind,
-				a.assigned_at, a.id
+				a.assigned_at, a.id, a.seats
 			FROM %s a
 			LEFT JOIN %s hu ON hu.id = a.holder_user_id
 			LEFT JOIN %s eq ON eq.id = a.equipment_id
@@ -99,8 +99,10 @@ func licenseSelectBase() string {
 		Tables.LicenseAssignments, Tables.Users, Tables.Equipment)
 	holdersCols := fmt.Sprintf(
 		`COALESCE((SELECT ARRAY_AGG(label ORDER BY assigned_at, id) FROM (%s) s WHERE label <> ''), ARRAY[]::text[]) AS holders_labels,
-			COALESCE((SELECT ARRAY_AGG(kind ORDER BY assigned_at, id) FROM (%s) s WHERE label <> ''), ARRAY[]::text[]) AS holders_kinds,`,
-		holdersSubquery, holdersSubquery)
+			COALESCE((SELECT ARRAY_AGG(kind ORDER BY assigned_at, id) FROM (%s) s WHERE label <> ''), ARRAY[]::text[]) AS holders_kinds,
+			COALESCE((SELECT ARRAY_AGG(id::text ORDER BY assigned_at, id) FROM (%s) s WHERE label <> ''), ARRAY[]::text[]) AS holders_ids,
+			COALESCE((SELECT ARRAY_AGG(seats ORDER BY assigned_at, id) FROM (%s) s WHERE label <> ''), ARRAY[]::int[]) AS holders_seats,`,
+		holdersSubquery, holdersSubquery, holdersSubquery, holdersSubquery)
 	return fmt.Sprintf(`SELECT
 			l.id, l.realm_id, l.name, l.vendor, l.external_id, l.version, l.edition,
 			l.login, l.password, l.license_key,

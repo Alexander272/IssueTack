@@ -307,4 +307,9 @@ func TestLicenseRepo_OpenHolders_IT(t *testing.T) {
 	require.Len(t, list, 1)
 	assert.ElementsMatch(t, []string{"Свободный Первый", "Свободный Второй"}, list[0].HoldersLabels)
 	assert.Equal(t, []string{"free", "free"}, list[0].HoldersKinds)
+	assert.Len(t, list[0].HoldersIDs, 2)
+	for _, idStr := range list[0].HoldersIDs {
+		assert.NotEqual(t, uuid.Nil.String(), idStr)
+	}
+	assert.Equal(t, []int{1, 1}, list[0].HoldersSeats)
 }

@@ -23,15 +23,28 @@ import { AppRoutes } from '@/pages/router/routes'
 import { pluralize } from '@/utils/plural'
 import { SettingIcon } from '@/components/Icons/SettingIcon'
 import { useGetLicenseStatsQuery } from '../licensesApiSlice'
+import type { LicenseStatus } from '../types/license'
 
 type Props = {
 	onCreate: () => void
 	onImport: () => void
+	// Фильтры статуса/свободных мест: счётчики ниже — их переключатели.
+	statusFilter: LicenseStatus | ''
+	onStatusFilterChange: (value: LicenseStatus | '') => void
+	freeSeatsFilter: boolean
+	onFreeSeatsFilterChange: (value: boolean) => void
 }
 
 // Шапка страницы лицензий — как Header оборудования: заголовок со счётчиками,
 // шестерёнка настроек и контурная кнопка создания справа.
-export const Header: FC<Props> = ({ onCreate, onImport }) => {
+export const Header: FC<Props> = ({
+	onCreate,
+	onImport,
+	statusFilter,
+	onStatusFilterChange,
+	freeSeatsFilter,
+	onFreeSeatsFilterChange,
+}) => {
 	const theme = useTheme()
 	const { palette } = theme
 	const navigate = useNavigate()
@@ -45,6 +58,21 @@ export const Header: FC<Props> = ({ onCreate, onImport }) => {
 
 	const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
 	const menuOpen = Boolean(anchor)
+
+	const segmentSx = (active: boolean) =>
+		({
+			p: 0,
+			minWidth: 0,
+			minHeight: 0,
+			textTransform: 'none',
+			fontSize: 'inherit',
+			fontWeight: active ? 700 : 400,
+			color: active ? 'primary.main' : 'inherit',
+			'&:hover': { bgcolor: 'transparent', textDecoration: 'underline' },
+		}) as const
+
+	const toggleStatus = (value: LicenseStatus) =>
+		onStatusFilterChange(statusFilter === value ? '' : value)
 
 	const settingsButton = (
 		<Button variant='text' onClick={() => navigate(AppRoutes.LicensesSettings)} aria-label='Настройки лицензий'>
@@ -81,17 +109,72 @@ export const Header: FC<Props> = ({ onCreate, onImport }) => {
 						Лицензии
 					</Typography>
 					{stats && (
-						<Typography variant='body2' sx={{ color: '#6b7280' }}>
-							{stats.total} {pluralize(stats.total, ['лицензия', 'лицензии', 'лицензий'])} ·{' '}
-							{stats.expiringSoon} истекает скоро · {stats.expired} истекло · {stats.freeSeats} свободных
-							мест
+						<Box
+							sx={{
+								display: 'flex',
+								flexWrap: 'wrap',
+								alignItems: 'baseline',
+								gap: 0.5,
+								color: '#6b7280',
+								fontSize: '0.875rem',
+							}}
+						>
+							{/* Счётчики — кликабельные фильтры: повторный клик снимает фильтр. */}
+							<Button
+								size='small'
+								variant='text'
+								onClick={() => {
+									onStatusFilterChange('')
+									onFreeSeatsFilterChange(false)
+								}}
+								sx={segmentSx(statusFilter === '' && !freeSeatsFilter)}
+							>
+								{stats.total} {pluralize(stats.total, ['лицензия', 'лицензии', 'лицензий'])}
+							</Button>
+							<span>·</span>
+							<Button
+								size='small'
+								variant='text'
+								onClick={() => toggleStatus('expiring')}
+								sx={segmentSx(statusFilter === 'expiring')}
+							>
+								{stats.expiringSoon}{' '}
+								{pluralize(stats.expiringSoon, ['истекает скоро', 'истекают скоро', 'истекают скоро'])}
+							</Button>
+							<span>·</span>
+							<Button
+								size='small'
+								variant='text'
+								onClick={() => toggleStatus('expired')}
+								sx={segmentSx(statusFilter === 'expired')}
+							>
+								{stats.expired} истекло
+							</Button>
+							<span>·</span>
+							<Button
+								size='small'
+								variant='text'
+								onClick={() => onFreeSeatsFilterChange(!freeSeatsFilter)}
+								sx={segmentSx(freeSeatsFilter)}
+							>
+								{stats.freeSeats}{' '}
+								{pluralize(stats.freeSeats, ['свободное место', 'свободных места', 'свободных мест'])}
+							</Button>
 							{stats.pending > 0 && (
 								<>
-									{' '}
-									· {stats.pending} {pluralize(stats.pending, ['не активирована', 'не активированы', 'не активированы'])}
+									<span>·</span>
+									<Button
+										size='small'
+										variant='text'
+										onClick={() => toggleStatus('pending')}
+										sx={segmentSx(statusFilter === 'pending')}
+									>
+										{stats.pending}{' '}
+										{pluralize(stats.pending, ['не активирована', 'не активированы', 'не активированы'])}
+									</Button>
 								</>
 							)}
-						</Typography>
+						</Box>
 					)}
 				</Box>
 

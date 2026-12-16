@@ -39,7 +39,7 @@ import { SplitAssignmentDialog } from './SplitAssignmentDialog'
 import { useReturnLicenseAssignmentMutation } from '../licensesApiSlice'
 import { hasFreeSeats, licenseHolderLabel } from '../utils/licenseStatus'
 import { Loader } from '@/components/Fallback/Loader'
-import { LICENSE_ACCENT, sectionLabelSx, softButtonSx } from './detailConsts'
+import { LICENSE_ACCENT, fullSeatsBadgeSx, sectionLabelSx, softButtonSx } from './detailConsts'
 
 type Props = {
 	license: ILicense
@@ -68,7 +68,9 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 	const [siteIdFilter, setSiteIdFilter] = useState('all')
 	// Меню «⋯» строки: якорь + выдача, над которой оно открыто.
 	const [menuState, setMenuState] = useState<{ assignment: ILicenseAssignment; anchorEl: HTMLElement } | null>(null)
-	const [linkTarget, setLinkTarget] = useState<{ assignment: ILicenseAssignment; mode: 'user' | 'equipment' } | null>(null)
+	const [linkTarget, setLinkTarget] = useState<{ assignment: ILicenseAssignment; mode: 'user' | 'equipment' } | null>(
+		null,
+	)
 	const [splitTarget, setSplitTarget] = useState<ILicenseAssignment | null>(null)
 
 	const handleReturn = async () => {
@@ -228,7 +230,7 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 						{a.siteName || '—'}
 					</Typography>
 				)}
-				<Typography sx={{ fontSize: 14, color: '#374151', display: { xs: 'none', sm: 'block' } }}>
+				<Typography sx={{ fontSize: 14, color: '#374151', display: { xs: 'none', sm: 'block' }, fontVariantNumeric: 'tabular-nums' }}>
 					{getDate(a.assignedAt)}
 				</Typography>
 				{canWrite && !a.returnedAt ? (
@@ -281,39 +283,37 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 			}}
 		>
 			{hasFreeSeats(license) ? (
-				<Button
-					size='small'
-					startIcon={<UserPlusIcon sx={{ fontSize: 14 }} />}
-					onClick={onAssign}
-					sx={{ ...softButtonSx, width: { xs: '100%', sm: 'auto' } }}
-				>
-					Выдать
-				</Button>
-			) : (
-				<Tooltip title={`Нет свободных мест (${license.usedSeats}/${license.totalSeats})`}>
-					<Box component='span' sx={{ display: 'block', width: { xs: '100%', sm: 'auto' } }}>
-						<Button
-							size='small'
-							startIcon={<UserPlusIcon sx={{ fontSize: 14 }} />}
-							disabled
+				<>
+					<Button
+						size='small'
+						startIcon={<UserPlusIcon sx={{ fontSize: 14 }} />}
+						onClick={onAssign}
+						sx={{ ...softButtonSx, width: { xs: '100%', sm: 'auto' } }}
+					>
+						Выдать
+					</Button>
+					{license.totalSeats > 0 && (
+						<Typography
+							variant='caption'
 							sx={{
-								...softButtonSx,
-								width: { xs: '100%', sm: 'auto' },
-								'&.Mui-disabled': { borderColor: '#e2e8f0', color: '#94a3b8', bgcolor: '#fff' },
+								color: 'text.secondary',
+								whiteSpace: 'nowrap',
+								textAlign: { xs: 'center', sm: 'right' },
 							}}
 						>
-							Выдать
-						</Button>
-					</Box>
-				</Tooltip>
-			)}
-			{license.totalSeats > 0 && (
-				<Typography
-					variant='caption'
-					sx={{ color: 'text.secondary', whiteSpace: 'nowrap', textAlign: { xs: 'center', sm: 'right' } }}
+							{`Занято ${license.usedSeats} из ${license.totalSeats} мест`}
+						</Typography>
+					)}
+				</>
+			) : (
+				// Мест нет — статус-пилюля вместо disabled-кнопки (тултип на мобильных не виден).
+				<Box
+					component='span'
+					sx={{ ...fullSeatsBadgeSx, width: { xs: '100%', sm: 'auto' }, justifyContent: 'center' }}
 				>
-					{`Занято ${license.usedSeats} из ${license.totalSeats} мест`}
-				</Typography>
+					<Box component='span' sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#d97706' }} />
+					Все места заняты ({license.usedSeats}/{license.totalSeats})
+				</Box>
 			)}
 		</Box>
 	) : undefined
@@ -323,51 +323,58 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 			{/* Тулбар и первая таблица — одной группой с малым интервалом:
 			    поиск вплотную к таблице, общий spacing=2 только между секциями. */}
 			<Stack spacing={1.25}>
-			{/* Поиск, фильтр площадки и кнопка выдачи — одна строка без переноса
+				{/* Поиск, фильтр площадки и кнопка выдачи — одна строка без переноса
 			    на десктопе; счётчик мест — под кнопкой (колонкой assignAction). */}
-			<Box sx={{ display: 'flex', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' }, alignItems: 'flex-start' }}>
-				<TextField
-					fullWidth
-					value={query}
-					onChange={e => setQuery(e.target.value)}
-					placeholder='Поиск по держателям'
-					sx={{ flexGrow: 1, minWidth: { xs: 220, sm: 160 } }}
-					slotProps={{
-						input: {
-							startAdornment: (
-								<InputAdornment position='start'>
-									<SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-								</InputAdornment>
-							),
-						},
+				<Box
+					sx={{
+						display: 'flex',
+						gap: 2,
+						flexWrap: { xs: 'wrap', sm: 'nowrap' },
+						alignItems: hasFreeSeats(license) ? 'flex-start' : 'center',
 					}}
-				/>
-				{showSiteFilter && siteOptions.length > 1 && (
-					<Autocomplete
-						options={siteOptions}
-						getOptionLabel={option => option.name}
-						getOptionKey={option => option.id}
-						isOptionEqualToValue={(o, v) => o.id === v.id}
-						value={siteOptions.find(o => o.id === siteIdFilter) ?? siteOptions[0]}
-						onChange={(_e, value) => setSiteIdFilter(value?.id ?? 'all')}
-						sx={{ width: 200 }}
-						renderInput={params => <TextField {...params} placeholder='Площадка' />}
+				>
+					<TextField
+						fullWidth
+						value={query}
+						onChange={e => setQuery(e.target.value)}
+						placeholder='Поиск по держателям'
+						sx={{ flexGrow: 1, minWidth: { xs: 220, sm: 160 } }}
+						slotProps={{
+							input: {
+								startAdornment: (
+									<InputAdornment position='start'>
+										<SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+									</InputAdornment>
+								),
+							},
+						}}
 					/>
-				)}
-				{assignAction}
-			</Box>
+					{showSiteFilter && siteOptions.length > 1 && (
+						<Autocomplete
+							options={siteOptions}
+							getOptionLabel={option => option.name}
+							getOptionKey={option => option.id}
+							isOptionEqualToValue={(o, v) => o.id === v.id}
+							value={siteOptions.find(o => o.id === siteIdFilter) ?? siteOptions[0]}
+							onChange={(_e, value) => setSiteIdFilter(value?.id ?? 'all')}
+							sx={{ width: 200 }}
+							renderInput={params => <TextField {...params} placeholder='Площадка' />}
+						/>
+					)}
+					{assignAction}
+				</Box>
 
-			{open.length === 0 && !isLoading ? (
-				<Typography variant='body2' sx={{ color: '#6b7280' }}>
-					Сейчас лицензия никому не выдана.
-				</Typography>
-			) : visibleOpen.length === 0 ? (
-				<Typography variant='body2' sx={{ color: '#6b7280' }}>
-					Ничего не нашлось по текущему поиску.
-				</Typography>
-			) : (
-				renderTable(visibleOpen)
-			)}
+				{open.length === 0 && !isLoading ? (
+					<Typography variant='body2' sx={{ color: '#6b7280' }}>
+						Сейчас лицензия никому не выдана.
+					</Typography>
+				) : visibleOpen.length === 0 ? (
+					<Typography variant='body2' sx={{ color: '#6b7280' }}>
+						Ничего не нашлось по текущему поиску.
+					</Typography>
+				) : (
+					renderTable(visibleOpen)
+				)}
 			</Stack>
 
 			{closed.length > 0 && (

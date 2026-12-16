@@ -8,7 +8,7 @@ import { shortenPersonName } from '../utils/holderName'
 
 import type { ILicense, ILicenseAssignment } from '../types/license'
 import { licenseHolderLabel } from '../utils/licenseStatus'
-import { LICENSE_ACCENT, plusCountChipSx as chipSx, sectionLabelSx, softButtonSx } from './detailConsts'
+import { LICENSE_ACCENT, fullSeatsBadgeSx, plusCountChipSx as chipSx, sectionLabelSx, softButtonSx } from './detailConsts'
 import { DetailCard } from './DetailCard'
 import { SeatsProgress } from './LicenseStatusBadge'
 
@@ -160,7 +160,7 @@ export const LicenseHoldersCard: FC<Props> = ({ license, assignments, canWrite, 
 												{displayHolders.slice(0, visibleHoldersCount).map((d, i) => (
 													<Typography key={d.key} sx={holderLabelSx}>
 														{d.label}
-														{i < displayHolders.length - 1 ? ',' : ''}
+														{i < visibleHoldersCount - 1 ? ',' : ''}
 													</Typography>
 												))}
 												{visibleHoldersCount < displayHolders.length && (
@@ -196,23 +196,7 @@ export const LicenseHoldersCard: FC<Props> = ({ license, assignments, canWrite, 
 					}}
 				>
 					{freeSeats === 0 && (
-						<Box
-							component='span'
-							sx={{
-								display: 'inline-flex',
-								alignItems: 'center',
-								gap: 0.75,
-								px: 1.25,
-								py: 0.5,
-								borderRadius: '8px',
-								fontSize: 12,
-								fontWeight: 500,
-								whiteSpace: 'nowrap',
-								border: '1px solid #fde68a',
-								bgcolor: '#fef3c7',
-								color: '#b45309',
-							}}
-						>
+						<Box component='span' sx={fullSeatsBadgeSx}>
 							<Box
 								component='span'
 								sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#d97706' }}
@@ -238,7 +222,7 @@ export const LicenseHoldersCard: FC<Props> = ({ license, assignments, canWrite, 
 			{/* Одна полная шкала с подписью «used/total». */}
 			{license.totalSeats > 0 && (
 				<Box sx={{ mt: 2 }}>
-					<SeatsProgress license={license} />
+					<SeatsProgress license={license} variant='wide' showFreeHint />
 				</Box>
 			)}
 		</DetailCard>

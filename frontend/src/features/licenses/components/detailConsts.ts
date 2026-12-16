@@ -59,6 +59,23 @@ export const solidButtonSx = {
 // оборудования фиолетовый, но свой для раздела).
 export const LICENSE_ACCENT = '#6366f1'
 
+// Пилюля «мест нет» вместо disabled-кнопки с тултипом: на мобильных тултип
+// не работает, а статус должен читаться без наведения.
+export const fullSeatsBadgeSx = {
+	display: 'inline-flex',
+	alignItems: 'center',
+	gap: 0.75,
+	px: 1.25,
+	py: 0.5,
+	borderRadius: '999px',
+	fontSize: 12,
+	fontWeight: 500,
+	whiteSpace: 'nowrap' as const,
+	border: '1px solid #fde68a',
+	bgcolor: '#fef3c7',
+	color: '#b45309',
+} as const
+
 // Типы держателя: иконка и цвет плитки — в строках выдач и в реестре.
 export const HOLDER_KIND_META = {
 	employee: { Icon: UserIcon, color: LICENSE_ACCENT },

@@ -99,7 +99,15 @@ func attachHolderRefs(l *models.License) {
 		if i < len(l.HoldersKinds) && l.HoldersKinds[i] != "" {
 			kind = l.HoldersKinds[i]
 		}
-		refs = append(refs, &models.LicenseHolderRef{Label: label, Kind: kind})
+		var id uuid.UUID
+		if i < len(l.HoldersIDs) {
+			id, _ = uuid.Parse(l.HoldersIDs[i])
+		}
+		seats := 1
+		if i < len(l.HoldersSeats) && l.HoldersSeats[i] > 0 {
+			seats = l.HoldersSeats[i]
+		}
+		refs = append(refs, &models.LicenseHolderRef{ID: id, Label: label, Kind: kind, Seats: seats})
 	}
 	l.Holders = refs
 }

@@ -118,7 +118,7 @@ export const LicenseRenewalTab: FC<Props> = ({ license, canWrite }) => {
 					{fields.map(field => (
 						<Box key={field.label} sx={{ minWidth: 0 }}>
 							<Typography sx={{ fontSize: 12, color: '#64748b' }}>{field.label}</Typography>
-							<Typography sx={{ fontSize: 14, fontWeight: 500, color: '#111827', overflowWrap: 'anywhere' }}>
+							<Typography sx={{ fontSize: 14, fontWeight: 500, color: '#111827', overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' }}>
 								{field.value}
 							</Typography>
 						</Box>

@@ -1,9 +1,12 @@
 export type LicenseStatus = 'active' | 'expiring' | 'expired' | 'perpetual' | 'pending'
 
-/** Открытый держатель в списке реестра: подпись и тип (иконка/сокращение). */
+/** Открытый держатель в списке реестра: подпись и тип (иконка/сокращение),
+ *  id выдачи — для действий из раскрытой строки (открепить). */
 export interface ILicenseHolderRef {
+	id: string
 	label: string
 	kind: 'employee' | 'free' | 'device'
+	seats: number
 }
 
 export interface ILicense {

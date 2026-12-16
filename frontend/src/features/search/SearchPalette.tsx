@@ -18,7 +18,7 @@ import { AppRoutes } from '@/pages/router/routes'
 import { useDebounce } from '@/hooks/useDebounce'
 import { STATUS_MAP } from '@/features/tasks/constants/taskMaps'
 import { getEquipmentStatus, type EquipmentStatus } from '@/features/equipment/types/equipment'
-import { LICENSE_STATUS_LABELS, licenseStatusOf } from '@/features/licenses/utils/licenseStatus'
+import { LICENSE_STATUS_LABELS, expiringSoonLabel, licenseDaysLeft, licenseStatusOf } from '@/features/licenses/utils/licenseStatus'
 import { PermRules } from '@/features/access/constants/permissions'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { useGetGlobalSearchQuery } from './searchApiSlice'
@@ -140,7 +140,11 @@ const SearchPaletteDialog: FC = () => {
 						license.version,
 						license.edition,
 						license.externalId,
-						LICENSE_STATUS_LABELS[licenseStatusOf(license)],
+						// Лейбл expiring в общем словаре — «Истекает через» (первая строка
+						// двухстрочного бейджа), в поиске нужна полная фраза с датой.
+						licenseStatusOf(license) === 'expiring' && licenseDaysLeft(license) !== null
+							? expiringSoonLabel(licenseDaysLeft(license)!)
+							: LICENSE_STATUS_LABELS[licenseStatusOf(license)],
 					]
 						.filter(Boolean)
 						.join(' · '),

@@ -12,13 +12,15 @@ const displayLabel = (h: ILicenseHolderRef) => (h.kind === 'device' ? h.label : 
 
 type Props = {
 	holders: ILicenseHolderRef[]
+	// Клик по ячейке (как по шевронной колонке в заявках) разворачивает строку.
+	onToggle?: () => void
 }
 
 // Ячейка «Держатели» реестра лицензий: сколько фамилий влезает в ширину
 // колонки замером (общий useFitCount), остальные «+N»; наведение показывает
 // полный список тултипом. Раскрытие строки (шеврон) рисует LicenseRow отдельной
 // строкой-подложкой, как описание в заявках.
-export const HoldersCell: FC<Props> = ({ holders }) => {
+export const HoldersCell: FC<Props> = ({ holders, onToggle }) => {
 	const rowRef = useRef<HTMLDivElement>(null)
 	const labels = holders.map(h => displayLabel(h))
 	const labelsWithCommas = labels.map((label, i) => label + (i < labels.length - 1 ? ',' : ''))
@@ -40,6 +42,15 @@ export const HoldersCell: FC<Props> = ({ holders }) => {
 		<Tooltip title={labels.join(', ')} placement='top'>
 			<Box
 				ref={rowRef}
+				onClick={
+					onToggle
+						? e => {
+								// Клик по ячейке не должен открывать карточку (строка кликабельна).
+								e.stopPropagation()
+								onToggle()
+							}
+						: undefined
+				}
 				sx={{
 					display: 'flex',
 					alignItems: 'center',
@@ -47,6 +58,7 @@ export const HoldersCell: FC<Props> = ({ holders }) => {
 					overflow: 'hidden',
 					whiteSpace: 'nowrap',
 					minWidth: 0,
+					cursor: onToggle ? 'pointer' : 'default',
 				}}
 			>
 				{visibleCount === 0 ? (
@@ -79,7 +91,7 @@ export const HoldersCell: FC<Props> = ({ holders }) => {
 								sx={{ fontSize: '0.875rem', fontWeight: 500, color: '#374151', whiteSpace: 'nowrap', flexShrink: 0 }}
 							>
 								{label}
-								{i < labels.length - 1 ? ',' : ''}
+								{i < visibleCount - 1 ? ',' : ''}
 							</Typography>
 						))}
 						{visibleCount < labels.length && (

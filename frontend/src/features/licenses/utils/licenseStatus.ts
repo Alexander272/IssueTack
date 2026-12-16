@@ -1,4 +1,12 @@
+import { pluralize } from '@/utils/plural'
 import type { ILicense, LicenseStatus } from '../types/license'
+
+/** Короткий статус истечения в одну строку: «Истекает через 4 дня». */
+export const expiringSoonLabel = (days: number): string =>
+	`Истекает через ${days} ${pluralize(days, ['день', 'дня', 'дней'])}`
+
+/** Градация срочности истечения: чем меньше дней, тем краснее. */
+export const expiringSoonColor = (days: number): string => (days <= 7 ? '#dc2626' : days <= 14 ? '#ea580c' : '#d97706')
 
 /** Горизонт бейджа «истекает скоро» — зеркало LicenseExpiringSoonDays на бэкенде. */
 export const EXPIRING_SOON_DAYS = 30
@@ -30,17 +38,14 @@ export const licenseDaysLeft = (license: Pick<ILicense, 'expiresAt'>, now = new 
 
 export const LICENSE_STATUS_LABELS: Record<LicenseStatus, string> = {
 	active: 'Активна',
-	expiring: 'Истекает скоро',
+	expiring: 'Истекает через',
 	expired: 'Истекла',
 	perpetual: 'Бессрочная',
 	pending: 'Не активирована',
 }
 
-export const licenseHolderLabel = (a: {
-	holderFullName: string
-	holderName: string
-	equipmentName: string
-}): string => a.holderFullName || a.holderName || a.equipmentName || '—'
+export const licenseHolderLabel = (a: { holderFullName: string; holderName: string; equipmentName: string }): string =>
+	a.holderFullName || a.holderName || a.equipmentName || '—'
 
 /** Есть ли свободные места для выдачи (totalSeats=0 — без лимита). */
 export const hasFreeSeats = (license: Pick<ILicense, 'usedSeats' | 'totalSeats'>): boolean =>

@@ -1,6 +1,6 @@
 import type { FC } from 'react'
 import { Autocomplete, Box, Button, TextField } from '@mui/material'
-import { FileDownIcon, SearchIcon } from 'lucide-mui'
+import { FileDownIcon, SearchIcon, XIcon } from 'lucide-mui'
 
 import { SearchPaletteButton } from '@/features/search/SearchPaletteButton'
 import { useGetAllSitesQuery } from '@/features/sites/sitesApiSlice'
@@ -24,11 +24,24 @@ type Props = {
 	onSiteChange: (value: string | null) => void
 	// Экспорт текущей выборки (по тем же фильтрам) в XLSX; нет — кнопки нет.
 	onExport?: () => void
+	// «Сбросить фильтры» — видна только при активном отборе (showReset).
+	onResetFilters?: () => void
+	showReset?: boolean
 }
 
 // Тулбар-плашка списка лицензий: поиск и фильтры в одной карточке, как у
 // оборудования. Сброс страницы при смене фильтров — на контейнере списка.
-export const Toolbar: FC<Props> = ({ search, onSearchChange, status, onStatusChange, siteId, onSiteChange, onExport }) => {
+export const Toolbar: FC<Props> = ({
+	search,
+	onSearchChange,
+	status,
+	onStatusChange,
+	siteId,
+	onSiteChange,
+	onExport,
+	onResetFilters,
+	showReset,
+}) => {
 	const { data: sitesData } = useGetAllSitesQuery()
 	const sites = sitesData?.data ?? []
 
@@ -79,6 +92,24 @@ export const Toolbar: FC<Props> = ({ search, onSearchChange, status, onStatusCha
 				sx={{ minWidth: { xs: 0, sm: 220 }, flexShrink: 0 }}
 				renderInput={params => <TextField {...params} label='Площадка' placeholder='Все площадки' />}
 			/>
+			{showReset && onResetFilters && (
+				<Button
+					size='small'
+					variant='text'
+					startIcon={<XIcon sx={{ fontSize: 14 }} />}
+					onClick={onResetFilters}
+					sx={{
+						flexShrink: 0,
+						height: 40,
+						textTransform: 'none',
+						whiteSpace: 'nowrap',
+						color: '#64748b',
+						px: 1,
+					}}
+				>
+					Сбросить фильтры
+				</Button>
+			)}
 			{onExport && (
 				<Button
 					variant='outlined'

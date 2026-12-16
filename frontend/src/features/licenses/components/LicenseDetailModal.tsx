@@ -30,7 +30,14 @@ import {
 	useGetLicenseRenewalTasksQuery,
 	useLogLicenseKeyRevealMutation,
 } from '../licensesApiSlice'
-import { LICENSE_STATUS_LABELS, hasFreeSeats, licenseDaysLeft, licenseStatusOf } from '../utils/licenseStatus'
+import {
+	LICENSE_STATUS_LABELS,
+	expiringSoonColor,
+	expiringSoonLabel,
+	hasFreeSeats,
+	licenseDaysLeft,
+	licenseStatusOf,
+} from '../utils/licenseStatus'
 import { AssignLicenseDialog } from './AssignLicenseDialog'
 import { LICENSE_ACCENT } from './detailConsts'
 import { DetailCard } from './DetailCard'
@@ -54,10 +61,10 @@ const HEADER_STATUS_COLORS: Record<string, string> = {
 
 const HeaderStatusChip: FC<{ license: ILicense }> = ({ license }) => {
 	const status = licenseStatusOf(license)
-	const color = HEADER_STATUS_COLORS[status]
 	const days = licenseDaysLeft(license)
+	const color = status === 'expiring' && days !== null ? expiringSoonColor(days) : HEADER_STATUS_COLORS[status]
 	let label = LICENSE_STATUS_LABELS[status]
-	if (status === 'expiring' && days !== null) label += ` · через ${days} дн.`
+	if (status === 'expiring' && days !== null) label = expiringSoonLabel(days)
 	if (status === 'expired' && days !== null) label += ` · ${-days} дн. назад`
 	return (
 		<Box
@@ -71,6 +78,7 @@ const HeaderStatusChip: FC<{ license: ILicense }> = ({ license }) => {
 				bgcolor: `${color}1a`,
 				color,
 				whiteSpace: 'nowrap',
+				fontVariantNumeric: 'tabular-nums',
 			}}
 		>
 			{label}
@@ -402,6 +410,7 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 															color: '#0f172a',
 															textAlign: 'right',
 															minWidth: 0,
+															fontVariantNumeric: 'tabular-nums',
 														}}
 													>
 														{dueText}
