@@ -129,6 +129,7 @@ func (f *fakeLicenseRepo) UpsertCategoryAccess(_ context.Context, dto *models.Li
 	return &models.LicenseCategoryAccess{ID: uuid.New(), RealmID: dto.RealmID, CategoryID: dto.CategoryID, SubjectType: dto.SubjectType, SubjectID: dto.SubjectID, CanRead: dto.CanRead, CanWrite: dto.CanWrite}, nil
 }
 func (f *fakeLicenseRepo) DeleteCategoryAccess(_ context.Context, _ uuid.UUID) error { return nil }
+func (f *fakeLicenseRepo) DeleteCategoryAccessBySubject(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ uuid.UUID, _ string) error { return nil }
 
 func (f *fakeLicenseRepo) GetCategoryByID(_ context.Context, realmID, id uuid.UUID) (*models.LicenseCategory, error) {
 	c, ok := f.categories[id]

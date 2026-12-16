@@ -86,6 +86,10 @@ func (s *LicenseService) ListCategoryAccess(ctx context.Context, actorID uuid.UU
 }
 
 // SetCategoryAccess — upsert гранта доступа (категории + субъект + права).
+// Если переданы can_read=false и can_write=false — запись автоматически
+// удаляется, и категория становится публичной (доступна всем с license:read).
+// Это исправляет баг, когда upsert с false/false оставлял «мёртвую» запись,
+// из-за которой категория скрывалась от всех кроме супервайзеров.
 func (s *LicenseService) SetCategoryAccess(ctx context.Context, actorID uuid.UUID, dto *models.LicenseCategoryAccessDTO) (*models.LicenseCategoryAccess, error) {
 	if err := s.checkSupervisor(ctx, actorID, dto.RealmID); err != nil {
 		return nil, err
@@ -95,6 +99,18 @@ func (s *LicenseService) SetCategoryAccess(ctx context.Context, actorID uuid.UUI
 		dto.SubjectID == uuid.Nil {
 		return nil, models.ErrInvalidInput
 	}
+
+	// ФИКС: если оба флага false — удаляем запись, чтобы категория стала публичной.
+	// Раньше upsert с false/false оставлял строку с can_read=false, что делало
+	// категорию невидимой для обычных пользователей (fail-closed наоборот).
+	if !dto.CanRead && !dto.CanWrite {
+		if err := s.repo.DeleteCategoryAccessBySubject(ctx, dto.RealmID, dto.CategoryID, dto.SubjectID, dto.SubjectType); err != nil {
+			return nil, fmt.Errorf("failed to delete category access: %w", err)
+		}
+		// Категория теперь без grant-ов → публичная (видны всем с license:read)
+		return nil, nil
+	}
+
 	created, err := s.repo.UpsertCategoryAccess(ctx, dto)
 	if err != nil {
 		return nil, fmt.Errorf("failed to set category access. error: %w", err)

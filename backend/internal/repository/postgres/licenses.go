@@ -47,6 +47,11 @@ type Licenses interface {
 	ListCategoryAccess(ctx context.Context, realmID uuid.UUID) ([]*models.LicenseCategoryAccess, error)
 	UpsertCategoryAccess(ctx context.Context, dto *models.LicenseCategoryAccessDTO) (*models.LicenseCategoryAccess, error)
 	DeleteCategoryAccess(ctx context.Context, id uuid.UUID) error
+	// DeleteCategoryAccessBySubject удаляет грант доступа к категории по
+	//subject_type + subject_id + category_id + realm_id. При передаче
+	// can_read=false и can_write=false в SetCategoryAccess эта операция
+	// выполняется автоматически, делая категорию публичной.
+	DeleteCategoryAccessBySubject(ctx context.Context, realmID, categoryID, subjectID uuid.UUID, subjectType string) error
 
 	Assign(ctx context.Context, tx Tx, dto *models.AssignLicenseDTO) (*models.LicenseAssignment, error)
 	ReturnAssignment(ctx context.Context, tx Tx, dto *models.ReturnLicenseDTO) error

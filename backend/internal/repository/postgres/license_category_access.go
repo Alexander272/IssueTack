@@ -144,3 +144,18 @@ func (r *LicenseRepo) DeleteCategoryAccess(ctx context.Context, id uuid.UUID) er
 	}
 	return nil
 }
+
+// DeleteCategoryAccessBySubject удаляет грант по субъекту и категории.
+// Использует уникальное ограничение (realm_id, category_id, subject_type, subject_id).
+func (r *LicenseRepo) DeleteCategoryAccessBySubject(ctx context.Context, realmID, categoryID, subjectID uuid.UUID, subjectType string) error {
+	query := fmt.Sprintf(`DELETE FROM %s WHERE realm_id = $1 AND category_id = $2 AND subject_type = $3 AND subject_id = $4`, Tables.LicenseCategoryAccess)
+	res, err := r.db.Exec(ctx, query, realmID, categoryID, subjectType, subjectID)
+	if err != nil {
+		return MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	if res.RowsAffected() == 0 {
+		// Записи не найдено — это не ошибка, категория и так публична
+		return nil
+	}
+	return nil
+}
