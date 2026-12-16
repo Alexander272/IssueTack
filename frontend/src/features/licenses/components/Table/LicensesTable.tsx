@@ -18,7 +18,7 @@ import { pluralize } from '@/utils/plural'
 import { EmptyState } from './EmptyState'
 
 // Число колонок таблицы лицензий — для colSpan строк загрузки и пустоты.
-export const LICENSES_TABLE_COLUMNS = 6
+export const LICENSES_TABLE_COLUMNS = 7
 
 const headerCellSx = { color: 'text.secondary', fontSize: '0.875rem' } as const
 
@@ -118,15 +118,16 @@ export const LicensesTable: FC<Props> = ({
 				elevation={0}
 				sx={{ borderRadius: 3, border: '1px solid #f3f4f6', overflow: 'hidden', overflowX: 'auto' }}
 			>
-				<Table sx={{ tableLayout: 'fixed', minWidth: 900 }}>
+				<Table sx={{ tableLayout: 'fixed', minWidth: 1120 }}>
 					<TableHead>
 						<TableRow sx={{ borderBottom: '1px solid #f3f4f6' }}>
-							<TableCell sx={headerCellSx}>Название</TableCell>
-							<TableCell sx={{ ...headerCellSx, width: 190 }}>Места</TableCell>
-							<TableCell sx={{ ...headerCellSx, width: 170 }}>Действует до</TableCell>
-							<TableCell sx={{ ...headerCellSx, width: 190 }}>Площадка</TableCell>
-							<TableCell sx={{ ...headerCellSx, width: 190 }}>Статус</TableCell>
 							<TableCell sx={{ width: 44 }} />
+							<TableCell sx={headerCellSx}>Название</TableCell>
+							<TableCell sx={{ ...headerCellSx, width: 230 }}>Держатели</TableCell>
+							<TableCell sx={{ ...headerCellSx, width: 170 }}>Места</TableCell>
+							<TableCell sx={{ ...headerCellSx, width: 160 }}>Действует до</TableCell>
+							<TableCell sx={{ ...headerCellSx, width: 170 }}>Площадка</TableCell>
+							<TableCell sx={{ ...headerCellSx, width: 180 }}>Статус</TableCell>
 						</TableRow>
 					</TableHead>
 					<TableBody>

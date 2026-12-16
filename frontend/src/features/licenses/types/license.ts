@@ -1,5 +1,11 @@
 export type LicenseStatus = 'active' | 'expiring' | 'expired' | 'perpetual' | 'pending'
 
+/** Открытый держатель в списке реестра: подпись и тип (иконка/сокращение). */
+export interface ILicenseHolderRef {
+	label: string
+	kind: 'employee' | 'free' | 'device'
+}
+
 export interface ILicense {
 	id: string
 	realmId: string
@@ -25,6 +31,8 @@ export interface ILicense {
 	/** Срок в месяцах с даты активации; null — срока от активации нет (дата ручная или бессрочная). */
 	termMonths: number | null
 	expiresAt: string | null
+	/** Открытые держатели (для колонки реестра); пустой список — массив, не null. */
+	holders: ILicenseHolderRef[]
 	autoRenew: boolean
 	/** Магазин/поставщик (подсказки свободного ввода, как у оборудования). */
 	shop: string
@@ -158,6 +166,21 @@ export interface IAssignLicenseDTO {
 	seats: number
 	assignedAt?: string | null
 	comment: string
+}
+
+export interface ILinkLicenseHolderDTO {
+	holderUserId?: string | null
+	equipmentId?: string | null
+}
+
+export interface ISplitAssignmentPart {
+	holderName?: string
+	holderUserId?: string | null
+	equipmentId?: string | null
+}
+
+export interface ISplitLicenseAssignmentDTO {
+	parts: ISplitAssignmentPart[]
 }
 
 export interface IReturnLicenseDTO {

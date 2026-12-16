@@ -1,9 +1,10 @@
 import type { FC } from 'react'
 import { Box, Stack, Tooltip, Typography } from '@mui/material'
-import { FileKeyIcon } from 'lucide-mui'
+import { FileKeyIcon, UsersIcon } from 'lucide-mui'
 
 import type { ILicense } from '../types/license'
 import { licenseStatusOf } from '../utils/licenseStatus'
+import { shortenPersonName } from '../utils/holderName'
 import { LICENSE_ACCENT } from './detailConsts'
 import { LicenseStatusBadge, SeatsChip } from './LicenseStatusBadge'
 
@@ -19,6 +20,13 @@ export const LicenseCard: FC<Props> = ({ license, onOpen }) => {
 	const subtitle = [license.vendor, license.version, license.edition, license.externalId, license.siteName]
 		.filter(Boolean)
 		.join(' · ')
+	const holdersLine =
+		license.holders.length > 0
+			? license.holders
+					.slice(0, 2)
+					.map(h => (h.kind === 'device' ? h.label : shortenPersonName(h.label)))
+					.join(', ') + (license.holders.length > 2 ? ` +${license.holders.length - 2}` : '')
+			: ''
 
 	return (
 		<Box
@@ -81,6 +89,18 @@ export const LicenseCard: FC<Props> = ({ license, onOpen }) => {
 						>
 							{subtitle}
 						</Typography>
+					)}
+
+					{holdersLine && (
+						<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5, minWidth: 0 }}>
+							<UsersIcon sx={{ fontSize: 12, color: '#9ca3af', flexShrink: 0 }} />
+							<Typography
+								sx={{ fontSize: '0.75rem', color: '#6b7280', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+								title={license.holders.map(h => h.label).join(', ')}
+							>
+								{holdersLine}
+							</Typography>
+						</Box>
 					)}
 
 					<Stack direction='row' spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', mt: 0.75 }}>

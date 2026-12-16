@@ -143,6 +143,92 @@ func (r *LicenseRepo) ReturnAssignment(ctx context.Context, tx Tx, dto *models.R
 	return nil
 }
 
+// LinkHolder привязывает свободную выдачу к сотруднику или оборудованию:
+// заданное поле ставится, свободное имя очищается. Вызывающий сервис уже
+// проверил, что выдача открыта и именно свободная.
+func (r *LicenseRepo) LinkHolder(ctx context.Context, tx Tx, realmID, assignmentID uuid.UUID, holderUserID, equipmentID *uuid.UUID) error {
+	query := fmt.Sprintf(`UPDATE %s SET
+			holder_user_id = COALESCE($3, holder_user_id),
+			equipment_id = COALESCE($4, equipment_id),
+			holder_name = ''
+		WHERE id = $1 AND realm_id = $2 AND returned_at IS NULL`, Tables.LicenseAssignments)
+	res, err := r.getExec(tx).Exec(ctx, query, assignmentID, realmID, holderUserID, equipmentID)
+	if err != nil {
+		return MapError(fmt.Errorf("failed to link license assignment holder: %w", err))
+	}
+	if res.RowsAffected() == 0 {
+		return models.ErrNotFound
+	}
+	return nil
+}
+
+// SplitAssignment заменяет одну открытую выдачу несколькими (по 1 месту):
+// оригинал удаляется, части наследуют его площадку, дату и комментарий.
+// Лимит мест проверяется под блокировкой лицензии с учётом освобождаемых
+// мест оригинала.
+func (r *LicenseRepo) SplitAssignment(ctx context.Context, tx Tx, realmID, licenseID, assignmentID uuid.UUID, actorID *uuid.UUID, parts []models.LicenseHolderInput) ([]*models.LicenseAssignment, error) {
+	exec := r.getExec(tx)
+
+	var totalSeats, usedSeats int
+	err := exec.QueryRow(ctx, fmt.Sprintf(`SELECT l.total_seats,
+			COALESCE((SELECT SUM(a.seats) FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL), 0)
+		FROM %s l WHERE l.id = $1 AND l.realm_id = $2 FOR UPDATE OF l`,
+		Tables.LicenseAssignments, Tables.Licenses), licenseID, realmID).Scan(&totalSeats, &usedSeats)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, models.ErrNotFound
+	}
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to lock license: %w", err))
+	}
+
+	var origSeats int
+	var assignedAt time.Time
+	var siteID *uuid.UUID
+	var comment string
+	var returnedAt *time.Time
+	err = exec.QueryRow(ctx, fmt.Sprintf(`SELECT seats, assigned_at, site_id, comment, returned_at FROM %s
+		WHERE id = $1 AND license_id = $2 AND realm_id = $3 FOR UPDATE`,
+		Tables.LicenseAssignments), assignmentID, licenseID, realmID).
+		Scan(&origSeats, &assignedAt, &siteID, &comment, &returnedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, models.ErrNotFound
+	}
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to load license assignment: %w", err))
+	}
+	if returnedAt != nil {
+		return nil, models.ErrLicenseAssignmentClosed
+	}
+	if totalSeats > 0 && usedSeats-origSeats+len(parts) > totalSeats {
+		return nil, models.ErrLicenseSeatsExceeded
+	}
+
+	if _, err := exec.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = $1 AND realm_id = $2`, Tables.LicenseAssignments), assignmentID, realmID); err != nil {
+		return nil, MapError(fmt.Errorf("failed to delete split assignment: %w", err))
+	}
+
+	created := []*models.LicenseAssignment{}
+	for _, part := range parts {
+		id := uuid.New()
+		query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, holder_user_id, holder_name,
+				equipment_id, site_id, seats, assigned_at, assigned_by, comment)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			Tables.LicenseAssignments)
+		if _, err := exec.Exec(ctx, query,
+			id, realmID, licenseID, part.HolderUserID, part.HolderName,
+			part.EquipmentID, siteID, 1, assignedAt, actorID, comment); err != nil {
+			return nil, MapError(fmt.Errorf("failed to create split assignment: %w", err))
+		}
+		row := exec.QueryRow(ctx, licenseAssignmentSelectBase()+` WHERE a.id = $1`, id)
+		item, err := scanLicenseAssignment(row)
+		if err != nil {
+			return nil, MapError(fmt.Errorf("failed to load split assignment: %w", err))
+		}
+		created = append(created, item)
+	}
+	return created, nil
+}
+
 func (r *LicenseRepo) GetAssignmentLicenseID(ctx context.Context, realmID, assignmentID uuid.UUID) (uuid.UUID, error) {
 	var licenseID uuid.UUID
 	err := r.db.QueryRow(ctx, fmt.Sprintf(`SELECT license_id FROM %s WHERE id = $1 AND realm_id = $2`,

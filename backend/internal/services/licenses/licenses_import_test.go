@@ -232,6 +232,11 @@ func TestSplitLicenseHolders_RunTogether(t *testing.T) {
 		[]string{"Кононец В.А.", "Маркова М.Д.", "Бабин АВ."},
 		splitLicenseHolders("Кононец В.А. Маркова М.Д. Бабин АВ."))
 
+	// Финальные инициалы без точки («Белов В.Д») — тоже группа человека.
+	assert.Equal(t,
+		[]string{"Бузмаков М.В.", "Белов В.Д"},
+		splitLicenseHolders("Бузмаков М.В. Белов В.Д"))
+
 	assert.Equal(t,
 		[]string{
 			"Холкина ИВ", "Лазарев НА (1905)", "Плюснин АЛ", "TEMES-sealur",

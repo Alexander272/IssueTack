@@ -16,6 +16,9 @@ func (s *LicenseService) Get(ctx context.Context, actorID uuid.UUID, filter *mod
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to get licenses. error: %w", err)
 	}
+	for _, item := range data {
+		attachHolderRefs(item)
+	}
 	if !s.canSeeKey(ctx, actorID, filter.RealmID) {
 		maskLicenses(data)
 	}
@@ -27,6 +30,7 @@ func (s *LicenseService) GetByID(ctx context.Context, actorID uuid.UUID, req *mo
 	if err != nil {
 		return nil, fmt.Errorf("failed to get license by id. error: %w", err)
 	}
+	attachHolderRefs(data)
 	if !s.canSeeKey(ctx, actorID, req.RealmID) {
 		maskLicenseKey(data)
 	}

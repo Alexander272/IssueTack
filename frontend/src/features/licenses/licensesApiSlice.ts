@@ -7,6 +7,8 @@ import type {
 	ILicenseHints,
 	ILicenseImportResult,
 	ILicenseKeyHistory,
+	ILinkLicenseHolderDTO,
+	ISplitLicenseAssignmentDTO,
 	ILicenseList,
 	ILicenseRenewalTask,
 	ILicenseStats,
@@ -211,6 +213,40 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
 		}),
 
+		linkLicenseHolder: builder.mutation<
+			{ id: string; message: string },
+			{ id: string; assignmentId: string; body: ILinkLicenseHolderDTO }
+		>({
+			query: ({ id, assignmentId, body }) => ({
+				url: API.licenses.linkHolder(id, assignmentId),
+				method: 'POST',
+				body,
+			}),
+			invalidatesTags: (_result, _err, { id }) => [
+				{ type: 'Licenses', id: 'ALL' },
+				{ type: 'Licenses', id },
+				{ type: 'Licenses', id: `assignments-${id}` },
+			],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
+		splitLicenseAssignment: builder.mutation<
+			{ data: ILicenseAssignment[] },
+			{ id: string; assignmentId: string; body: ISplitLicenseAssignmentDTO }
+		>({
+			query: ({ id, assignmentId, body }) => ({
+				url: API.licenses.splitAssignment(id, assignmentId),
+				method: 'POST',
+				body,
+			}),
+			invalidatesTags: (_result, _err, { id }) => [
+				{ type: 'Licenses', id: 'ALL' },
+				{ type: 'Licenses', id },
+				{ type: 'Licenses', id: `assignments-${id}` },
+			],
+			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),
+		}),
+
 		// Аудит раскрытия секрета: факт показа пишется в журнал активности
 		// (без значения). Ошибки не тостим — показ не должен зависеть от лога.
 		logLicenseKeyReveal: builder.mutation<
@@ -341,6 +377,8 @@ export const {
 	useGetLicenseRenewalTasksQuery,
 	useRunLicenseRenewalMutation,
 	useLogLicenseKeyRevealMutation,
+	useLinkLicenseHolderMutation,
+	useSplitLicenseAssignmentMutation,
 	useGetLicenseAttachmentsQuery,
 	useUploadLicenseAttachmentMutation,
 	useDeleteLicenseAttachmentMutation,

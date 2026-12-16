@@ -87,6 +87,23 @@ func strOrNone(s *string) string {
 	return *s
 }
 
+// attachHolderRefs склеивает параллельные массивы выборки (подписи/типы) в
+// Holders для API. Массивы всегда инициализированы (пустой — [], не null).
+func attachHolderRefs(l *models.License) {
+	if l == nil {
+		return
+	}
+	refs := []*models.LicenseHolderRef{}
+	for i, label := range l.HoldersLabels {
+		kind := "free"
+		if i < len(l.HoldersKinds) && l.HoldersKinds[i] != "" {
+			kind = l.HoldersKinds[i]
+		}
+		refs = append(refs, &models.LicenseHolderRef{Label: label, Kind: kind})
+	}
+	l.Holders = refs
+}
+
 func termOrNone(m *int) string {
 	if m == nil {
 		return "none"

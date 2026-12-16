@@ -233,3 +233,78 @@ func TestLicenseRepo_TermMonthsPending_IT(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, list, 1)
 }
+
+// LinkHolder на живой БД: holder_name NOT NULL — привязка обязана ставить
+// пустую строку, а не NULL (регресс с 23502 на проде).
+func TestLicenseRepo_LinkHolder_IT(t *testing.T) {
+	pool := itPool(t)
+	ctx := context.Background()
+	repo := NewLicenseRepo(pool, NewTransactionRepo(pool))
+
+	realmID := uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO realms (id, code, name) VALUES ($1, $2, $3)`,
+		realmID, "liclink-"+realmID.String()[:8], "License Link Test Realm")
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM realms WHERE id = $1`, realmID) })
+
+	userID := uuid.New()
+	_, err = pool.Exec(ctx, `INSERT INTO users (id, username, first_name, last_name) VALUES ($1, $2, 'Иван', 'Иванов')`,
+		userID, "link-"+realmID.String()[:8])
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID) })
+
+	created, err := repo.Create(ctx, nil, &models.LicenseDTO{
+		RealmID: realmID, Name: "Office", LicenseKey: "KEY-LINK-IT", TotalSeats: 5,
+	})
+	require.NoError(t, err)
+
+	assigned, err := repo.Assign(ctx, nil, &models.AssignLicenseDTO{
+		LicenseID: created.ID, RealmID: realmID, Seats: 1,
+		Holders:    []models.LicenseHolderInput{{HolderName: "Иванов И.И."}},
+		HolderName: "Иванов И.И.",
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, repo.LinkHolder(ctx, nil, realmID, assigned.ID, &userID, nil))
+
+	assignments, err := repo.GetAssignments(ctx, realmID, created.ID)
+	require.NoError(t, err)
+	require.Len(t, assignments, 1)
+	require.NotNil(t, assignments[0].HolderUserID)
+	assert.Equal(t, userID, *assignments[0].HolderUserID)
+	assert.Empty(t, assignments[0].HolderName)
+	assert.Equal(t, "Иванов Иван", assignments[0].HolderFullName)
+}
+
+// Открытые держатели в выборке реестра: подписи и типы параллельными массивами.
+func TestLicenseRepo_OpenHolders_IT(t *testing.T) {
+	pool := itPool(t)
+	ctx := context.Background()
+	repo := NewLicenseRepo(pool, NewTransactionRepo(pool))
+
+	realmID := uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO realms (id, code, name) VALUES ($1, $2, $3)`,
+		realmID, "licload-"+realmID.String()[:8], "License Holders Test Realm")
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM realms WHERE id = $1`, realmID) })
+
+	created, err := repo.Create(ctx, nil, &models.LicenseDTO{
+		RealmID: realmID, Name: "Office", LicenseKey: "KEY-HOLDERS-IT", TotalSeats: 5,
+	})
+	require.NoError(t, err)
+
+	for _, name := range []string{"Свободный Первый", "Свободный Второй"} {
+		_, err := repo.Assign(ctx, nil, &models.AssignLicenseDTO{
+			LicenseID: created.ID, RealmID: realmID,
+			Holders:    []models.LicenseHolderInput{{HolderName: name}},
+			HolderName: name, Seats: 1,
+		})
+		require.NoError(t, err)
+	}
+
+	list, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID})
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.ElementsMatch(t, []string{"Свободный Первый", "Свободный Второй"}, list[0].HoldersLabels)
+	assert.Equal(t, []string{"free", "free"}, list[0].HoldersKinds)
+}

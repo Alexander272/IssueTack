@@ -43,6 +43,8 @@ func Register(api *gin.RouterGroup, deps Deps) {
 	write.POST("/:id/assign", h.assign)
 	write.POST("/:id/assignments/:assignmentId/return", h.returnAssignment)
 	write.POST("/:id/assignments/:assignmentId/transfer", h.transferAssignment)
+	write.POST("/:id/assignments/:assignmentId/link-holder", h.linkHolder)
+	write.POST("/:id/assignments/:assignmentId/split", h.splitAssignment)
 	write.POST("/:id/renewal/run", h.manualRun)
 	write.POST("/:id/key-reveal", h.logKeyReveal)
 

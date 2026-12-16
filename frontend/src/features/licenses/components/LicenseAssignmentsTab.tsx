@@ -3,8 +3,13 @@ import {
 	Autocomplete,
 	Box,
 	Button,
+	Divider,
 	IconButton,
 	InputAdornment,
+	ListItemIcon,
+	ListItemText,
+	Menu,
+	MenuItem,
 	Stack,
 	TextField,
 	Tooltip,
@@ -12,13 +17,25 @@ import {
 	useMediaQuery,
 	useTheme,
 } from '@mui/material'
-import { ArrowRightLeftIcon, MonitorIcon, SearchIcon, Undo2Icon, UserIcon, UserPlusIcon, UsersIcon } from 'lucide-mui'
+import {
+	ArrowRightLeftIcon,
+	MonitorIcon,
+	MoreVerticalIcon,
+	ScissorsIcon,
+	SearchIcon,
+	Undo2Icon,
+	UserIcon,
+	UserPlusIcon,
+	UsersIcon,
+} from 'lucide-mui'
 import { toast } from 'react-toastify'
 
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 import { getDate } from '@/utils/date'
 import type { ILicense, ILicenseAssignment } from '../types/license'
 import { TransferLicenseDialog } from './TransferLicenseDialog'
+import { LinkHolderDialog } from './LinkHolderDialog'
+import { SplitAssignmentDialog } from './SplitAssignmentDialog'
 import { useReturnLicenseAssignmentMutation } from '../licensesApiSlice'
 import { hasFreeSeats, licenseHolderLabel } from '../utils/licenseStatus'
 import { Loader } from '@/components/Fallback/Loader'
@@ -49,6 +66,10 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 	const [transferTarget, setTransferTarget] = useState<ILicenseAssignment | null>(null)
 	const [query, setQuery] = useState('')
 	const [siteIdFilter, setSiteIdFilter] = useState('all')
+	// Меню «⋯» строки: якорь + выдача, над которой оно открыто.
+	const [menuState, setMenuState] = useState<{ assignment: ILicenseAssignment; anchorEl: HTMLElement } | null>(null)
+	const [linkTarget, setLinkTarget] = useState<{ assignment: ILicenseAssignment; mode: 'user' | 'equipment' } | null>(null)
+	const [splitTarget, setSplitTarget] = useState<ILicenseAssignment | null>(null)
 
 	const handleReturn = async () => {
 		if (!returnTarget) return
@@ -101,7 +122,7 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 		px: { xs: 1.5, sm: 2 },
 		gridTemplateColumns: {
 			xs: 'minmax(0, 1fr) auto',
-			sm: hasSiteColumn ? 'minmax(200px, 2fr) 130px 150px 110px 84px' : 'minmax(200px, 2fr) 130px 110px 84px',
+			sm: hasSiteColumn ? 'minmax(200px, 2fr) 130px 150px 110px 48px' : 'minmax(200px, 2fr) 130px 110px 48px',
 		},
 	} as const
 
@@ -211,33 +232,20 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 					{getDate(a.assignedAt)}
 				</Typography>
 				{canWrite && !a.returnedAt ? (
-					<Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.25 }}>
-						<Tooltip title='Передать' placement='top'>
+					<Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+						<Tooltip title='Действия' placement='top'>
 							<IconButton
 								size='small'
-								aria-label='Передать'
-								onClick={() => setTransferTarget(a)}
+								aria-label='Действия с выдачей'
+								aria-haspopup='menu'
+								onClick={e => setMenuState({ assignment: a, anchorEl: e.currentTarget })}
 								sx={{
 									color: '#64748b',
 									p: isMobile ? 1.25 : 0.75,
 									'&:hover': { color: 'primary.main', bgcolor: '#f8fafc' },
 								}}
 							>
-								<ArrowRightLeftIcon sx={{ fontSize: 16 }} />
-							</IconButton>
-						</Tooltip>
-						<Tooltip title='Вернуть' placement='top'>
-							<IconButton
-								size='small'
-								aria-label='Вернуть'
-								onClick={() => setReturnTarget(a)}
-								sx={{
-									color: '#64748b',
-									p: isMobile ? 1.25 : 0.75,
-									'&:hover': { color: 'primary.main', bgcolor: '#f8fafc' },
-								}}
-							>
-								<Undo2Icon sx={{ fontSize: 16 }} />
+								<MoreVerticalIcon sx={{ fontSize: 18 }} />
 							</IconButton>
 						</Tooltip>
 					</Box>
@@ -392,6 +400,97 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 					onClose={() => setTransferTarget(null)}
 					license={license}
 					assignment={transferTarget}
+				/>
+			)}
+
+			{/* Меню строки «⋯»: базовые действия всегда; привязка и разбиение —
+			    только у свободных ФИО (импорт не разрешил держателя). */}
+			<Menu
+				anchorEl={menuState?.anchorEl ?? null}
+				open={Boolean(menuState)}
+				onClose={() => setMenuState(null)}
+				slotProps={{ paper: { sx: { minWidth: 220 } } }}
+			>
+				{menuState && (
+					<>
+						<MenuItem
+							onClick={() => {
+								setTransferTarget(menuState.assignment)
+								setMenuState(null)
+							}}
+						>
+							<ListItemIcon>
+								<ArrowRightLeftIcon fontSize='small' />
+							</ListItemIcon>
+							<ListItemText>Передать</ListItemText>
+						</MenuItem>
+						<MenuItem
+							onClick={() => {
+								setReturnTarget(menuState.assignment)
+								setMenuState(null)
+							}}
+						>
+							<ListItemIcon>
+								<Undo2Icon fontSize='small' />
+							</ListItemIcon>
+							<ListItemText>Вернуть</ListItemText>
+						</MenuItem>
+						{!menuState.assignment.holderUserId && menuState.assignment.holderName.trim() !== '' && (
+							<>
+								<Divider />
+								<MenuItem
+									onClick={() => {
+										setLinkTarget({ assignment: menuState.assignment, mode: 'user' })
+										setMenuState(null)
+									}}
+								>
+									<ListItemIcon>
+										<UserPlusIcon fontSize='small' />
+									</ListItemIcon>
+									<ListItemText>Привязать к сотруднику…</ListItemText>
+								</MenuItem>
+								<MenuItem
+									onClick={() => {
+										setLinkTarget({ assignment: menuState.assignment, mode: 'equipment' })
+										setMenuState(null)
+									}}
+								>
+									<ListItemIcon>
+										<MonitorIcon fontSize='small' />
+									</ListItemIcon>
+									<ListItemText>Привязать к оборудованию…</ListItemText>
+								</MenuItem>
+								<MenuItem
+									onClick={() => {
+										setSplitTarget(menuState.assignment)
+										setMenuState(null)
+									}}
+								>
+									<ListItemIcon>
+										<ScissorsIcon fontSize='small' />
+									</ListItemIcon>
+									<ListItemText>Разбить на людей…</ListItemText>
+								</MenuItem>
+							</>
+						)}
+					</>
+				)}
+			</Menu>
+
+			{linkTarget && (
+				<LinkHolderDialog
+					licenseId={license.id}
+					assignment={linkTarget.assignment}
+					mode={linkTarget.mode}
+					onClose={() => setLinkTarget(null)}
+				/>
+			)}
+
+			{splitTarget && (
+				<SplitAssignmentDialog
+					license={license}
+					assignment={splitTarget}
+					onClose={() => setSplitTarget(null)}
 				/>
 			)}
 		</Stack>

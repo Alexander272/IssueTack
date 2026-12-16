@@ -172,6 +172,9 @@ export const API = {
 		assign: (id: string) => `/licenses/${id}/assign` as const,
 		returnAssignment: (id: string, assignmentId: string) =>
 			`/licenses/${id}/assignments/${assignmentId}/return` as const,
+		linkHolder: (id: string, assignmentId: string) => `/licenses/${id}/assignments/${assignmentId}/link-holder` as const,
+		splitAssignment: (id: string, assignmentId: string) =>
+			`/licenses/${id}/assignments/${assignmentId}/split` as const,
 		renewalTasks: (id: string) => `/licenses/${id}/renewal-tasks` as const,
 		renewalRun: (id: string) => `/licenses/${id}/renewal/run` as const,
 		import: '/licenses/import' as const,

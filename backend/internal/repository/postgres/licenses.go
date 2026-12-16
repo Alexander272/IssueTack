@@ -41,6 +41,12 @@ type Licenses interface {
 	TransferAssignment(ctx context.Context, tx Tx, dto *models.TransferLicenseDTO) (*models.LicenseAssignment, error)
 	// GetAssignmentLicenseID возвращает лицензию выдачи (для журнала возврата).
 	GetAssignmentLicenseID(ctx context.Context, realmID, assignmentID uuid.UUID) (uuid.UUID, error)
+	// LinkHolder привязывает свободную выдачу к сотруднику/оборудованию:
+	// заданное поле ставится, свободное имя очищается.
+	LinkHolder(ctx context.Context, tx Tx, realmID, assignmentID uuid.UUID, holderUserID, equipmentID *uuid.UUID) error
+	// SplitAssignment заменяет одну открытую выдачу несколькими по частям
+	// (каждая по 1 месту) под блокировкой строки лицензии с проверкой лимита.
+	SplitAssignment(ctx context.Context, tx Tx, realmID, licenseID, assignmentID uuid.UUID, actorID *uuid.UUID, parts []models.LicenseHolderInput) ([]*models.LicenseAssignment, error)
 	CreateKeyHistory(ctx context.Context, tx Tx, h *models.LicenseKeyHistory) error
 	GetKeyHistory(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseKeyHistory, error)
 
@@ -77,19 +83,38 @@ type Licenses interface {
 // COUNT(*) OVER() для тотала страницы. Ключ в выборке есть: маскирует его
 // сервис по праву вызывающего, а не репозиторий.
 func licenseSelectBase() string {
+	// Открытые держатели для реестра: параллельные массивы подписей и типов
+	// (сервис склеит в Holders). Порядок в обоих одинаковый: дата выдачи, id —
+	// иначе подписи и типы разъедутся между массивами.
+	holdersSubquery := fmt.Sprintf(`
+			SELECT COALESCE(NULLIF(TRIM(hu.last_name || ' ' || hu.first_name), ''), hu.username, a.holder_name, eq.name, '') AS label,
+				CASE WHEN a.holder_user_id IS NOT NULL THEN 'employee'
+					WHEN a.holder_name IS NOT NULL AND a.holder_name <> '' THEN 'free'
+					ELSE 'device' END AS kind,
+				a.assigned_at, a.id
+			FROM %s a
+			LEFT JOIN %s hu ON hu.id = a.holder_user_id
+			LEFT JOIN %s eq ON eq.id = a.equipment_id
+			WHERE a.license_id = l.id AND a.returned_at IS NULL`,
+		Tables.LicenseAssignments, Tables.Users, Tables.Equipment)
+	holdersCols := fmt.Sprintf(
+		`COALESCE((SELECT ARRAY_AGG(label ORDER BY assigned_at, id) FROM (%s) s WHERE label <> ''), ARRAY[]::text[]) AS holders_labels,
+			COALESCE((SELECT ARRAY_AGG(kind ORDER BY assigned_at, id) FROM (%s) s WHERE label <> ''), ARRAY[]::text[]) AS holders_kinds,`,
+		holdersSubquery, holdersSubquery)
 	return fmt.Sprintf(`SELECT
 			l.id, l.realm_id, l.name, l.vendor, l.external_id, l.version, l.edition,
 			l.login, l.password, l.license_key,
 			l.total_seats,
 			COALESCE((SELECT SUM(a.seats) FROM %s a
 				WHERE a.license_id = l.id AND a.returned_at IS NULL), 0) AS used_seats,
+			%s
 			l.purchase_date::text, l.activation_date::text, l.term_months, l.expires_at::text, l.auto_renew, l.shop, l.order_number,
 			l.site_id, COALESCE(s.name, '') AS site_name,
 			l.renewal_task_enabled, l.notes, l.created_by, l.created_at, l.updated_at,
 			COUNT(*) OVER() AS total_count
 		FROM %s l
 		LEFT JOIN %s s ON s.id = l.site_id`,
-		Tables.LicenseAssignments, Tables.Licenses, Tables.Sites)
+		Tables.LicenseAssignments, holdersCols, Tables.Licenses, Tables.Sites)
 }
 
 type licenseRow struct {

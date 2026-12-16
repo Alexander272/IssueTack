@@ -180,6 +180,48 @@ func (f *fakeLicenseRepo) Assign(_ context.Context, _ repository.Tx, dto *models
 	return &cp, nil
 }
 
+func (f *fakeLicenseRepo) LinkHolder(_ context.Context, _ repository.Tx, realmID, assignmentID uuid.UUID, holderUserID, equipmentID *uuid.UUID) error {
+	a, ok := f.assignments[assignmentID]
+	if !ok || a.RealmID != realmID || a.ReturnedAt != nil {
+		return models.ErrNotFound
+	}
+	if holderUserID != nil {
+		a.HolderUserID = holderUserID
+	}
+	if equipmentID != nil {
+		a.EquipmentID = equipmentID
+	}
+	a.HolderName = ""
+	return nil
+}
+
+func (f *fakeLicenseRepo) SplitAssignment(_ context.Context, _ repository.Tx, realmID, licenseID, assignmentID uuid.UUID, actorID *uuid.UUID, parts []models.LicenseHolderInput) ([]*models.LicenseAssignment, error) {
+	orig, ok := f.assignments[assignmentID]
+	if !ok || orig.RealmID != realmID || orig.LicenseID != licenseID {
+		return nil, models.ErrNotFound
+	}
+	if orig.ReturnedAt != nil {
+		return nil, models.ErrLicenseAssignmentClosed
+	}
+	lic := f.licenses[licenseID]
+	if lic.TotalSeats > 0 && f.usedSeats(licenseID)-orig.Seats+len(parts) > lic.TotalSeats {
+		return nil, models.ErrLicenseSeatsExceeded
+	}
+	delete(f.assignments, assignmentID)
+	created := []*models.LicenseAssignment{}
+	for _, part := range parts {
+		a := &models.LicenseAssignment{
+			ID: uuid.New(), RealmID: realmID, LicenseID: licenseID,
+			HolderUserID: part.HolderUserID, HolderName: part.HolderName, EquipmentID: part.EquipmentID,
+			SiteID: orig.SiteID, Seats: 1, AssignedAt: orig.AssignedAt, AssignedBy: actorID, Comment: orig.Comment,
+		}
+		f.assignments[a.ID] = a
+		cp := *a
+		created = append(created, &cp)
+	}
+	return created, nil
+}
+
 func (f *fakeLicenseRepo) ReturnAssignment(_ context.Context, _ repository.Tx, dto *models.ReturnLicenseDTO) error {
 	a, ok := f.assignments[dto.AssignmentID]
 	if !ok || a.RealmID != dto.RealmID {

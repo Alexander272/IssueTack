@@ -114,6 +114,10 @@ type Licenses interface {
 	// TransferAssignment переносит лицензию другому держателю: прежняя выдача
 	// закрывается, новая ссылается на неё (transferred_from_id).
 	TransferAssignment(ctx context.Context, dto *models.TransferLicenseDTO) (*models.LicenseAssignment, error)
+	// LinkHolder привязывает свободную выдачу к сотруднику/оборудованию.
+	LinkHolder(ctx context.Context, dto *models.LinkLicenseHolderDTO) error
+	// SplitAssignment разбивает свободную выдачу на несколько частей.
+	SplitAssignment(ctx context.Context, dto *models.SplitLicenseAssignmentDTO) ([]*models.LicenseAssignment, error)
 	GetAssignments(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseAssignment, error)
 	// GetKeyHistory — история смены ключа при продлении; без license:write
 	// ключи маскируются сервисом.

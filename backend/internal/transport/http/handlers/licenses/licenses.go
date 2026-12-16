@@ -272,6 +272,75 @@ func (h *Handler) transferAssignment(c *gin.Context) {
 	response.SendData(c, data)
 }
 
+func (h *Handler) linkHolder(c *gin.Context) {
+	licenseID, ok := parseID(c, "id")
+	if !ok {
+		return
+	}
+	assignmentID, ok := parseID(c, "assignmentId")
+	if !ok {
+		return
+	}
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+	dto := &models.LinkLicenseHolderDTO{}
+	if err := c.BindJSON(dto); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
+	dto.LicenseID = licenseID
+	dto.RealmID = realmID
+	dto.AssignmentID = assignmentID
+	dto.Actor = actor
+
+	if err := h.service.LinkHolder(c, dto); err != nil {
+		response.SendError(c, err, dto)
+		return
+	}
+	c.JSON(http.StatusOK, response.IdResponse{Id: assignmentID, Message: "Держатель привязан"})
+}
+
+func (h *Handler) splitAssignment(c *gin.Context) {
+	licenseID, ok := parseID(c, "id")
+	if !ok {
+		return
+	}
+	assignmentID, ok := parseID(c, "assignmentId")
+	if !ok {
+		return
+	}
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+	dto := &models.SplitLicenseAssignmentDTO{}
+	if err := c.BindJSON(dto); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
+	dto.LicenseID = licenseID
+	dto.RealmID = realmID
+	dto.AssignmentID = assignmentID
+	dto.Actor = actor
+
+	data, err := h.service.SplitAssignment(c, dto)
+	if err != nil {
+		response.SendError(c, err, dto)
+		return
+	}
+	response.SendData(c, data, len(data))
+}
+
 func (h *Handler) getKeyHistory(c *gin.Context) {
 	licenseID, ok := parseID(c, "id")
 	if !ok {

@@ -360,6 +360,23 @@ func TestLicenseService_KeyHistoryAndPasswordMasking(t *testing.T) {
 
 // Срок от активации: ExpiresAt пересчитывает сервис; без активации лицензия
 // остаётся неактивированной (ExpiresAt пуст), срок при этом хранится.
+func TestAttachHolderRefs(t *testing.T) {
+	l := &models.License{
+		HoldersLabels: []string{"Иванов Иван", "SRV-01"},
+		HoldersKinds:  []string{"employee", "device"},
+	}
+	attachHolderRefs(l)
+	require.Len(t, l.Holders, 2)
+	assert.Equal(t, "Иванов Иван", l.Holders[0].Label)
+	assert.Equal(t, "employee", l.Holders[0].Kind)
+	assert.Equal(t, "device", l.Holders[1].Kind)
+
+	empty := &models.License{}
+	attachHolderRefs(empty)
+	assert.NotNil(t, empty.Holders, "пустой список — [], не null (инвариант API)")
+	assert.Empty(t, empty.Holders)
+}
+
 func TestLicenseService_TermMonths(t *testing.T) {
 	d := newTestService()
 	term := 12
@@ -394,6 +411,69 @@ func TestLicenseService_TermMonths(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, updated.ExpiresAt)
 	assert.Equal(t, "2027-03-01", *updated.ExpiresAt)
+}
+
+// LinkHolder/SplitAssignment: свободная выдача из импорта приводится к
+// сотруднику или разбивается на людей; уже привязанные и закрытые — отказ.
+func TestLicenseService_LinkAndSplitFreeHolder(t *testing.T) {
+	d := newTestService()
+	license := d.createLicense(t, 5, nil)
+
+	assignFree := func(name string) *models.LicenseAssignment {
+		t.Helper()
+		created, err := d.svc.Assign(context.Background(), &models.AssignLicenseDTO{
+			LicenseID: license.ID, RealmID: d.realmID, Seats: 1, Actor: d.actor(),
+			Holders: []models.LicenseHolderInput{{HolderName: name}},
+		})
+		require.NoError(t, err)
+		require.Len(t, created, 1)
+		return created[0]
+	}
+
+	// Привязка свободного имени к сотруднику очищает имя.
+	free := assignFree("Холкина ИВ")
+	userID := uuid.New()
+	require.NoError(t, d.svc.LinkHolder(context.Background(), &models.LinkLicenseHolderDTO{
+		LicenseID: license.ID, RealmID: d.realmID, AssignmentID: free.ID, HolderUserID: &userID, Actor: d.actor(),
+	}))
+	assignments, err := d.svc.GetAssignments(context.Background(), d.realmID, license.ID)
+	require.NoError(t, err)
+	require.Len(t, assignments, 1)
+	assert.Equal(t, userID, *assignments[0].HolderUserID)
+	assert.Empty(t, assignments[0].HolderName)
+
+	// Повторная привязка уже связанной выдачи — отказ.
+	assert.ErrorIs(t, d.svc.LinkHolder(context.Background(), &models.LinkLicenseHolderDTO{
+		LicenseID: license.ID, RealmID: d.realmID, AssignmentID: free.ID, HolderUserID: &userID, Actor: d.actor(),
+	}), models.ErrInvalidInput)
+
+	// Разбиение склеенного свободного имени на двух людей.
+	mega := assignFree("Кононец В.А. Маркова М.Д.")
+	created, err := d.svc.SplitAssignment(context.Background(), &models.SplitLicenseAssignmentDTO{
+		LicenseID: license.ID, RealmID: d.realmID, AssignmentID: mega.ID, Actor: d.actor(),
+		Parts: []models.LicenseHolderInput{{HolderName: "Кононец В.А."}, {HolderName: "Маркова М.Д."}},
+	})
+	require.NoError(t, err)
+	assert.Len(t, created, 2)
+	assignments, err = d.svc.GetAssignments(context.Background(), d.realmID, license.ID)
+	require.NoError(t, err)
+	assert.Len(t, assignments, 3, "оригинал заменён двумя частями, привязанная выдача на месте")
+}
+
+func TestLicenseService_SplitExceedsSeats(t *testing.T) {
+	d := newTestService()
+	license := d.createLicense(t, 1, nil)
+	created, err := d.svc.Assign(context.Background(), &models.AssignLicenseDTO{
+		LicenseID: license.ID, RealmID: d.realmID, Seats: 1, Actor: d.actor(),
+		Holders: []models.LicenseHolderInput{{HolderName: "Кононец В.А. Маркова М.Д."}},
+	})
+	require.NoError(t, err)
+
+	_, err = d.svc.SplitAssignment(context.Background(), &models.SplitLicenseAssignmentDTO{
+		LicenseID: license.ID, RealmID: d.realmID, AssignmentID: created[0].ID, Actor: d.actor(),
+		Parts: []models.LicenseHolderInput{{HolderName: "Кононец В.А."}, {HolderName: "Маркова М.Д."}},
+	})
+	assert.ErrorIs(t, err, models.ErrLicenseSeatsExceeded)
 }
 
 // LogKeyReveal: факт раскрытия пишется в журнал только с license:write,

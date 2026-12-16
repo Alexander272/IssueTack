@@ -1,5 +1,5 @@
 import { type FC, useRef } from 'react'
-import { Box, Button, Stack, type Theme, Tooltip, Typography } from '@mui/material'
+import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 import { PackageCheckIcon, UsersIcon } from 'lucide-mui'
 
 import { useFitCount } from '@/hooks/useFitCount'
@@ -8,7 +8,7 @@ import { shortenPersonName } from '../utils/holderName'
 
 import type { ILicense, ILicenseAssignment } from '../types/license'
 import { licenseHolderLabel } from '../utils/licenseStatus'
-import { LICENSE_ACCENT, sectionLabelSx, softButtonSx } from './detailConsts'
+import { LICENSE_ACCENT, plusCountChipSx as chipSx, sectionLabelSx, softButtonSx } from './detailConsts'
 import { DetailCard } from './DetailCard'
 import { SeatsProgress } from './LicenseStatusBadge'
 
@@ -34,26 +34,6 @@ const shortHolderLabel = (a: ILicenseAssignment): string => {
 }
 
 const holderLabelSx = { fontSize: 14, fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap', flexShrink: 0 } as const
-// Чип «+N» — один-в-один бейдж «+N» из SelectWithFilter: primary-тинт,
-// полупрозрачная рамка, прямоугольный (borderRadius 1).
-const chipSx = (t: Theme) =>
-	({
-		display: 'inline-flex',
-		alignItems: 'center',
-		justifyContent: 'center',
-		height: 22,
-		px: 0.75,
-		borderRadius: 1,
-		bgcolor: t.palette.primary.main + '14',
-		color: 'primary.main',
-		border: '1px solid',
-		borderColor: t.palette.primary.main + '33',
-		fontSize: 12,
-		fontWeight: 600,
-		lineHeight: 1,
-		whiteSpace: 'nowrap',
-		flexShrink: 0,
-	}) as const
 
 // Блок про держателей — зеркало HolderCard оборудования: плитка 40px, подпись
 // секции, строка фамилий с инициалами (сколько влезло, остальные «+N»),
@@ -83,11 +63,12 @@ export const LicenseHoldersCard: FC<Props> = ({ license, assignments, canWrite, 
 	// тексты с запятыми — как отрисованы, резерв под чип «+N» — его фактическая ширина.
 	const rowRef = useRef<HTMLDivElement>(null)
 	const holderLabels = displayHolders.map((d, i) => d.label + (i < displayHolders.length - 1 ? ',' : ''))
+	// minVisible не форсим: если первая фамилия с чипом не влезает, остаётся
+	// только чип «+N» (полный список — в тултипе строки).
 	const visibleHoldersCount = useFitCount(rowRef, holderLabels, {
 		font: el => `600 14px ${getComputedStyle(el).fontFamily}`,
 		gap: 6,
 		inset: 8,
-		minVisible: 1,
 		reserveForHidden: n => measureTextWidth(`+${n}`, '600 12px Roboto, Helvetica, Arial, sans-serif') + 30,
 	})
 
@@ -159,16 +140,35 @@ export const LicenseHoldersCard: FC<Props> = ({ license, assignments, canWrite, 
 											minWidth: 0,
 										}}
 									>
-										{displayHolders.slice(0, visibleHoldersCount).map((d, i) => (
-											<Typography key={d.key} sx={holderLabelSx}>
-												{d.label}
-												{i < displayHolders.length - 1 ? ',' : ''}
-											</Typography>
-										))}
-										{visibleHoldersCount < displayHolders.length && (
-											<Box component='span' sx={chipSx}>
-												+{displayHolders.length - visibleHoldersCount}
-											</Box>
+										{visibleHoldersCount === 0 ? (
+											// Первая фамилия длиннее строки: показываем её обрезанной,
+											// а не голый «+N» (полный список — в тултипе).
+											<>
+												<Typography
+													sx={{ ...holderLabelSx, flexShrink: 1, flexGrow: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}
+												>
+													{displayHolders[0]?.label}
+												</Typography>
+												{displayHolders.length > 1 && (
+													<Box component='span' sx={chipSx}>
+														+{displayHolders.length - 1}
+													</Box>
+												)}
+											</>
+										) : (
+											<>
+												{displayHolders.slice(0, visibleHoldersCount).map((d, i) => (
+													<Typography key={d.key} sx={holderLabelSx}>
+														{d.label}
+														{i < displayHolders.length - 1 ? ',' : ''}
+													</Typography>
+												))}
+												{visibleHoldersCount < displayHolders.length && (
+													<Box component='span' sx={chipSx}>
+														+{displayHolders.length - visibleHoldersCount}
+													</Box>
+												)}
+											</>
 										)}
 									</Box>
 								</Tooltip>

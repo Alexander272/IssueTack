@@ -34,8 +34,13 @@ type License struct {
 	// TotalSeats — всего мест (0 — учёт мест не ведётся, выдача не ограничена).
 	TotalSeats int `json:"totalSeats" db:"total_seats"`
 	// UsedSeats — сумма мест по открытым выдачам (вычисляется SQL).
-	UsedSeats    int     `json:"usedSeats" db:"used_seats"`
-	PurchaseDate *string `json:"purchaseDate" db:"purchase_date"`
+	UsedSeats int `json:"usedSeats" db:"used_seats"`
+	// Holders — открытые держатели для списков реестра (подпись + тип):
+	// собирается сервисом из параллельных массивов выборки (labels/kinds).
+	Holders       []*LicenseHolderRef `json:"holders" db:"-"`
+	HoldersLabels []string            `json:"-" db:"holders_labels"`
+	HoldersKinds  []string            `json:"-" db:"holders_kinds"`
+	PurchaseDate  *string             `json:"purchaseDate" db:"purchase_date"`
 	// ActivationDate — когда ключ активирован у вендора (между покупкой и
 	// окончанием); NULL — ещё не активирована.
 	ActivationDate *string `json:"activationDate" db:"activation_date"`
@@ -183,6 +188,14 @@ type LicenseStats struct {
 	FreeSeats    int `json:"freeSeats"`
 }
 
+// LicenseHolderRef — один открытый держатель в списке реестра: подпись
+// (ФИО пользователя, свободное имя или название оборудования) и тип
+// (employee | free | device) для иконки/сокращения на фронте.
+type LicenseHolderRef struct {
+	Label string `json:"label"`
+	Kind  string `json:"kind"`
+}
+
 // LicenseAssignment — выдача мест лицензии держателю.
 type LicenseAssignment struct {
 	ID             uuid.UUID  `json:"id" db:"id"`
@@ -264,6 +277,28 @@ type LicenseKeyHistory struct {
 	ChangedBy     *uuid.UUID `json:"changedBy" db:"changed_by"`
 	ChangedByName string     `json:"changedByName" db:"changed_by_name"`
 	CreatedAt     time.Time  `json:"createdAt" db:"created_at"`
+}
+
+// LinkLicenseHolderDTO — привязка свободной выдачи (импорт не разрешил
+// держателя) к сотруднику или оборудованию. Ровно одно поле из двух задано.
+type LinkLicenseHolderDTO struct {
+	LicenseID    uuid.UUID  `json:"-" db:"license_id"`
+	RealmID      uuid.UUID  `json:"-" db:"realm_id"`
+	AssignmentID uuid.UUID  `json:"-" db:"id"`
+	HolderUserID *uuid.UUID `json:"holderUserId"`
+	EquipmentID  *uuid.UUID `json:"equipmentId"`
+	Actor        *Actor     `json:"-"`
+}
+
+// SplitLicenseAssignmentDTO — разбиение одной свободной выдачи на несколько
+// (склеенные в импорте люди в одной ячейке). Частей минимум две, у каждой —
+// ровно один вид держателя; мест на часть — по одному.
+type SplitLicenseAssignmentDTO struct {
+	LicenseID    uuid.UUID            `json:"-" db:"license_id"`
+	RealmID      uuid.UUID            `json:"-" db:"realm_id"`
+	AssignmentID uuid.UUID            `json:"-" db:"id"`
+	Parts        []LicenseHolderInput `json:"parts" binding:"required,min=2"`
+	Actor        *Actor               `json:"-"`
 }
 
 // ReturnLicenseDTO — возврат выдачи (AssignmentID — из маршрута).
