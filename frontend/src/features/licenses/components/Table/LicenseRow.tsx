@@ -2,9 +2,10 @@ import type { FC } from 'react'
 import { Box, Button, IconButton, TableCell, TableRow, Tooltip, Typography } from '@mui/material'
 import { ChevronDownIcon, ChevronRightIcon, FileKeyIcon, RefreshCwIcon, UserPlusIcon, XIcon } from 'lucide-mui'
 
-import { getDate } from '@/utils/date'
+import { getShortDate } from '@/utils/date'
+import { pluralize } from '@/utils/plural'
 import type { ILicense, ILicenseHolderRef } from '../../types/license'
-import { hasFreeSeats, licenseStatusOf } from '../../utils/licenseStatus'
+import { expiringSoonColor, hasFreeSeats, licenseDaysLeft, licenseStatusOf } from '../../utils/licenseStatus'
 import { HOLDER_KIND_META, LICENSE_ACCENT, softButtonSx } from '../detailConsts'
 import { LicenseStatusBadge, SeatsProgress } from '../LicenseStatusBadge'
 import { HoldersCell } from './HoldersCell'
@@ -39,6 +40,15 @@ export const LicenseRow: FC<Props> = ({
 	const status = licenseStatusOf(license)
 	const expired = status === 'expired'
 	const showRenew = canWrite && Boolean(license.expiresAt) && (status === 'expiring' || status === 'expired')
+	// Отсчёт срочности живёт под датой (бейдж статуса — только состояние одной
+	// строкой): истекающим — градиент по дням, истёкшим — красный «N дней назад».
+	const daysLeft = licenseDaysLeft(license)
+	const expirySubline =
+		status === 'expiring' && daysLeft !== null
+			? { text: `через ${daysLeft} ${pluralize(daysLeft, ['день', 'дня', 'дней'])}`, color: expiringSoonColor(daysLeft) }
+			: status === 'expired' && daysLeft !== null
+				? { text: `${-daysLeft} ${pluralize(-daysLeft, ['день', 'дня', 'дней'])} назад`, color: '#dc2626' }
+				: null
 	const people = license.holders.filter(h => h.kind !== 'device')
 	const devices = license.holders.filter(h => h.kind === 'device')
 
@@ -253,8 +263,23 @@ export const LicenseRow: FC<Props> = ({
 						noWrap
 					>
 						{/* Неактивированная со сроком — прочерк, а не «бессрочная»: даты ещё нет. */}
-						{license.expiresAt ? getDate(license.expiresAt) : license.termMonths ? '—' : 'бессрочная'}
+						{license.expiresAt ? getShortDate(license.expiresAt) : license.termMonths ? '—' : 'бессрочная'}
 					</Typography>
+					{expirySubline && (
+						<Typography
+							sx={{
+								fontSize: '0.72rem',
+								fontWeight: 600,
+								color: expirySubline.color,
+								fontVariantNumeric: 'tabular-nums',
+								mt: 0.25,
+								lineHeight: 1.2,
+							}}
+							noWrap
+						>
+							{expirySubline.text}
+						</Typography>
+					)}
 				</TableCell>
 				<TableCell>
 					<Typography sx={{ fontSize: '0.875rem', color: '#6b7280' }} noWrap>

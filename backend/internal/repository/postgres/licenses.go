@@ -28,7 +28,8 @@ type Licenses interface {
 	Create(ctx context.Context, tx Tx, dto *models.LicenseDTO) (*models.License, error)
 	Update(ctx context.Context, tx Tx, dto *models.LicenseDTO) (*models.License, error)
 	Delete(ctx context.Context, dto *models.DelLicenseDTO) error
-	GetStats(ctx context.Context, realmID uuid.UUID) (*models.LicenseStats, error)
+	// GetStats — фасетные счётчики по фильтру без самого фасета (search/site/vendor).
+	GetStats(ctx context.Context, filter *models.LicenseFilter) (*models.LicenseStats, error)
 
 	Assign(ctx context.Context, tx Tx, dto *models.AssignLicenseDTO) (*models.LicenseAssignment, error)
 	ReturnAssignment(ctx context.Context, tx Tx, dto *models.ReturnLicenseDTO) error
@@ -149,8 +150,8 @@ func scanLicenseRows(rows pgx.Rows) ([]*models.License, int, error) {
 	return data, total, nil
 }
 
-func (r *LicenseRepo) Get(ctx context.Context, filter *models.LicenseFilter) ([]*models.License, int, error) {
-	w := &whereBuilder{}
+// licenseWhere собирает WHERE-условия списка/статистики из фильтра (ссылки на l.*).
+func licenseWhere(w *whereBuilder, filter *models.LicenseFilter) {
 	eq(w, "l.realm_id", &filter.RealmID)
 	eq(w, "l.site_id", filter.SiteID)
 
@@ -201,6 +202,15 @@ func (r *LicenseRepo) Get(ctx context.Context, filter *models.LicenseFilter) ([]
 			fmt.Sprintf("(SELECT COALESCE(SUM(a.seats),0) FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL)", Tables.LicenseAssignments)))
 	}
 
+	if filter.NoFreeSeats {
+		w.add(fmt.Sprintf(`(l.total_seats > 0 AND %s >= l.total_seats)`,
+			fmt.Sprintf("(SELECT COALESCE(SUM(a.seats),0) FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL)", Tables.LicenseAssignments)))
+	}
+}
+
+func (r *LicenseRepo) Get(ctx context.Context, filter *models.LicenseFilter) ([]*models.License, int, error) {
+	w := &whereBuilder{}
+	licenseWhere(w, filter)
 	order := "l.expires_at ASC NULLS LAST, l.name ASC"
 	if filter.Sort != nil {
 		switch *filter.Sort {
@@ -260,25 +270,43 @@ func (r *LicenseRepo) getByID(ctx context.Context, tx Tx, req *models.GetLicense
 	return data[0], nil
 }
 
-// GetStats — счётчики для шапки: всего, истекают скоро, истекли, бессрочные,
-// суммарно свободных мест (лицензии без лимита total_seats=0 не считаются).
-func (r *LicenseRepo) GetStats(ctx context.Context, realmID uuid.UUID) (*models.LicenseStats, error) {
+// GetStats — фасетные счётчики реестра одним агрегатным запросом: множество
+// фильтруется поиском/площадкой/вендором, но НЕ самим фасетом (статус/свободные
+// места из фильтра принудительно сбрасываются), чтобы чип показывал результат
+// клика по нему при текущем виде. Суммарные свободные места не считаем:
+// места разных продуктов несуммируемы; вместо них — дефицит (NoFreeSeats)
+// и его подмножество с перерасходом (OverLimit).
+func (r *LicenseRepo) GetStats(ctx context.Context, filter *models.LicenseFilter) (*models.LicenseStats, error) {
+	facetless := *filter
+	facetless.Status = nil
+	facetless.FreeSeats = false
+	facetless.NoFreeSeats = false
+
+	w := &whereBuilder{}
+	licenseWhere(w, &facetless)
+
 	query := fmt.Sprintf(`SELECT
 			COUNT(*)::int,
 			COUNT(*) FILTER (WHERE expires_at >= CURRENT_DATE AND expires_at <= CURRENT_DATE + %d)::int,
 			COUNT(*) FILTER (WHERE expires_at < CURRENT_DATE)::int,
 			COUNT(*) FILTER (WHERE expires_at IS NULL AND term_months IS NULL)::int,
 			COUNT(*) FILTER (WHERE expires_at IS NULL AND term_months IS NOT NULL)::int,
-			COALESCE(SUM(GREATEST(total_seats - used, 0)) FILTER (WHERE total_seats > 0), 0)::int
+			COUNT(*) FILTER (WHERE total_seats > 0 AND used >= total_seats)::int,
+			COUNT(*) FILTER (WHERE total_seats > 0 AND used > total_seats)::int
 		FROM (
 			SELECT l.expires_at, l.term_months, l.total_seats,
 				COALESCE((SELECT SUM(a.seats) FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL), 0) AS used
-			FROM %s l WHERE l.realm_id = $1
-		) sub`, models.LicenseExpiringSoonDays, Tables.LicenseAssignments, Tables.Licenses)
+			FROM %s l`,
+		models.LicenseExpiringSoonDays, Tables.LicenseAssignments, Tables.Licenses)
+	if len(w.clauses) > 0 {
+		query += " WHERE " + strings.Join(w.clauses, " AND ")
+	}
+	query += "\n\t\t) sub"
 
 	stats := &models.LicenseStats{}
-	if err := r.db.QueryRow(ctx, query, realmID).Scan(
-		&stats.Total, &stats.ExpiringSoon, &stats.Expired, &stats.Perpetual, &stats.Pending, &stats.FreeSeats,
+	if err := r.db.QueryRow(ctx, query, w.args...).Scan(
+		&stats.Total, &stats.ExpiringSoon, &stats.Expired, &stats.Perpetual, &stats.Pending,
+		&stats.NoFreeSeats, &stats.OverLimit,
 	); err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}

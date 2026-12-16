@@ -1,14 +1,9 @@
 import { type FC, useCallback, useMemo, useState } from 'react'
 import { Box, useMediaQuery, useTheme } from '@mui/material'
 
-import { createDefaultEquipmentFilters, isTreeMode, type EquipmentFilters, type TypeFilter } from '../Toolbar/types'
+import { IS_KIT_BY_TYPE, isTreeMode, toEquipmentFilter, type EquipmentFilters } from '../Toolbar/types'
 import { useDebounce } from '@/hooks/useDebounce'
-import {
-	useGetAllEquipmentQuery,
-	useGetEquipmentStatsQuery,
-	useGetEquipmentTreeQuery,
-	useLazyGetEquipmentExportQuery,
-} from '../../equipmentApiSlice'
+import { useGetAllEquipmentQuery, useGetEquipmentStatsQuery, useGetEquipmentTreeQuery } from '../../equipmentApiSlice'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { PermRules } from '@/features/access/constants/permissions'
 import { Pagination } from '@/components/Pagination/Pagination'
@@ -21,20 +16,21 @@ import { bundleRoots, sortNodes, toggleInSet } from './rows'
 
 const PAGE_SIZE = 50
 
-// Тип фильтра → is_kit для запроса: не задан («all») — не фильтровать, единицы / комплекты — только свои.
-const IS_KIT_BY_TYPE: Record<TypeFilter, boolean | undefined> = { all: undefined, unit: false, kit: true }
-
 type Props = {
 	onOpen: (id: string) => void
 	// Создание единицы — для кнопки пустого реестра; диалог живёт на странице.
 	onCreate?: () => void
+	// Фильтры живут на странице: экспорт в шапке собирает по ним тот же срез.
+	filters: EquipmentFilters
+	onFiltersChange: (updates: Partial<EquipmentFilters>) => void
+	onResetFilters: () => void
 }
 
 // Контейнер списка оборудования. Дерево грузится лениво (корни — страницей, дети —
 // при раскрытии), тип сужает набор корней (единицы/комплекты). Поиск и фильтры,
 // которые дерево не понимает, уводят в плоский серверный список. Так браузер не
 // тянет весь справочник: на страницу приходит ровно то, что показано.
-export const EquipmentList: FC<Props> = ({ onOpen, onCreate }) => {
+export const EquipmentList: FC<Props> = ({ onOpen, onCreate, filters, onFiltersChange, onResetFilters }) => {
 	const theme = useTheme()
 	// Узкий экран — строки-таблицы заменяются карточками. Считаем один раз здесь и
 	// кладём в контекст: строки дерева получают раскладку без своих media query.
@@ -44,11 +40,10 @@ export const EquipmentList: FC<Props> = ({ onOpen, onCreate }) => {
 	// запрос, что в шапке страницы: RTK Query отдаст из кэша).
 	const { data: statsData } = useGetEquipmentStatsQuery()
 	const registryEmpty = statsData?.data !== undefined && statsData.data.units + statsData.data.kits === 0
-	const [filters, setFilters] = useState<EquipmentFilters>(createDefaultEquipmentFilters)
 	const [page, setPage] = useState(0)
 	const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
-	const { search, typeFilter, statuses, typeIds, holderIds, places, warrantyWithinDays } = filters
+	const { search, typeFilter, statuses } = filters
 	const debouncedSearch = useDebounce(search, 300)
 	const query = debouncedSearch.trim()
 	const treeMode = isTreeMode(filters, query)
@@ -67,17 +62,7 @@ export const EquipmentList: FC<Props> = ({ onOpen, onCreate }) => {
 		{ skip: !treeMode },
 	)
 	const flatQuery = useGetAllEquipmentQuery(
-		{
-			search: query || undefined,
-			statuses: selectedStatuses,
-			isKit,
-			typeIds: typeIds.length > 0 ? typeIds : undefined,
-			holderIds: holderIds.length > 0 ? holderIds : undefined,
-			places: places.length > 0 ? JSON.stringify(places) : undefined,
-			warrantyWithinDays: warrantyWithinDays > 0 ? warrantyWithinDays : undefined,
-			limit: PAGE_SIZE,
-			offset: page * PAGE_SIZE,
-		},
+		toEquipmentFilter(filters, query, { limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
 		{ skip: treeMode },
 	)
 
@@ -100,36 +85,21 @@ export const EquipmentList: FC<Props> = ({ onOpen, onCreate }) => {
 	const flatItems = useMemo(() => sortNodes(itemsData ?? []), [itemsData])
 	const empty = treeMode ? bundles.length === 0 : flatItems.length === 0
 
-	// Сброс страницы и раскрытых узлов при смене фильтров.
-	const handleFiltersChange = useCallback((updates: Partial<EquipmentFilters>) => {
-		setFilters(prev => ({ ...prev, ...updates }))
-		setPage(0)
-		setExpanded(new Set())
-	}, [])
-
-	// Экспорт — вся выборка по текущим фильтрам (без пагинации дерева/списка):
-	// та же форма параметров, что у плоского запроса, минус limit/offset.
-	const [exportList] = useLazyGetEquipmentExportQuery()
-	const handleExport = useCallback(async () => {
-		await exportList({
-			filter: {
-				search: query || undefined,
-				statuses: selectedStatuses,
-				isKit,
-				typeIds: typeIds.length > 0 ? typeIds : undefined,
-				holderIds: holderIds.length > 0 ? holderIds : undefined,
-				places: places.length > 0 ? JSON.stringify(places) : undefined,
-				warrantyWithinDays: warrantyWithinDays > 0 ? warrantyWithinDays : undefined,
-			},
-			filename: `equipment-${new Date().toISOString().slice(0, 10)}.xlsx`,
-		}).unwrap()
-	}, [exportList, query, selectedStatuses, isKit, typeIds, holderIds, places, warrantyWithinDays])
+	// Сброс страницы и раскрытых узлов при смене фильтров (состояние — на странице).
+	const handleFiltersChange = useCallback(
+		(updates: Partial<EquipmentFilters>) => {
+			onFiltersChange(updates)
+			setPage(0)
+			setExpanded(new Set())
+		},
+		[onFiltersChange],
+	)
 
 	const handleResetFilters = useCallback(() => {
-		setFilters(createDefaultEquipmentFilters())
+		onResetFilters()
 		setPage(0)
 		setExpanded(new Set())
-	}, [])
+	}, [onResetFilters])
 
 	// Сброс страницы и раскрытых узлов при смене страницы пагинации.
 	const handlePageChange = useCallback((p: number) => {
@@ -168,7 +138,6 @@ export const EquipmentList: FC<Props> = ({ onOpen, onCreate }) => {
 				onFiltersChange={handleFiltersChange}
 				onReset={handleResetFilters}
 				onToggleAll={toggleAll}
-				onExport={handleExport}
 			/>
 
 			<EquipmentTreeContext.Provider value={treeState}>

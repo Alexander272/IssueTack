@@ -7,12 +7,21 @@ import {
 	MenuItem,
 	Popover,
 	Stack,
+	Tooltip,
 	Typography,
 	useTheme,
 	useMediaQuery,
 	ListItemIcon,
 } from '@mui/material'
-import { ChevronDownIcon, FileUpIcon, MonitorIcon, PackageOpenIcon, PlusIcon } from 'lucide-mui'
+import {
+	ChevronDownIcon,
+	FileDownIcon,
+	FileUpIcon,
+	MonitorIcon,
+	PackageOpenIcon,
+	PlusIcon,
+	SettingsIcon,
+} from 'lucide-mui'
 import { useNavigate } from 'react-router'
 
 import { AppRoutes } from '@/pages/router/routes'
@@ -20,14 +29,15 @@ import { PermRules } from '@/features/access/constants/permissions'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { pluralize } from '@/utils/plural'
 import { useGetEquipmentStatsQuery } from '../equipmentApiSlice'
-import { SettingIcon } from '@/components/Icons/SettingIcon'
 
 type Props = {
 	onCreate: (kit: boolean) => void
 	onImport: () => void
+	// Экспорт текущей выборки (по фильтрам списка) в XLSX — иконкой рядом с настройками.
+	onExport?: () => void
 }
 
-export const Header: FC<Props> = ({ onCreate, onImport }) => {
+export const Header: FC<Props> = ({ onCreate, onImport, onExport }) => {
 	const navigate = useNavigate()
 	const canWrite = useCheckPermissions({ anyOf: [PermRules.Equipment.Write] })
 	const { palette } = useTheme()
@@ -45,10 +55,20 @@ export const Header: FC<Props> = ({ onCreate, onImport }) => {
 	// Одна и та же кнопка настроек в двух местах: на мобильном — в углу рядом с
 	// заголовком, на десктопе — в ряду действий с кнопками создания.
 	const settingsButton = (
-		<Button variant='text' onClick={openSetting} aria-label='Настройки оборудования'>
-			<SettingIcon sx={{ fontSize: 22 }} />
+		<Button variant='text' onClick={openSetting} aria-label='Настройки оборудования' sx={{ minWidth: 46 }}>
+			<SettingsIcon sx={{ fontSize: 22, color: '#000', strokeWidth: 1.5 }} />
 		</Button>
 	)
+
+	// Экспорт — такой же текстовой иконкой, как шестерёнка настроек рядом:
+	// живёт в шапке, тултип объясняет текущий фильтр.
+	const exportButton = onExport ? (
+		<Tooltip title='Экспорт в XLSX по текущему фильтру' placement='top'>
+			<Button variant='text' onClick={onExport} aria-label='Экспорт реестра в XLSX' sx={{ minWidth: 46 }}>
+				<FileDownIcon sx={{ fontSize: 22, color: '#000', strokeWidth: 1.5 }} />
+			</Button>
+		</Tooltip>
+	) : null
 
 	return (
 		<Box
@@ -93,65 +113,74 @@ export const Header: FC<Props> = ({ onCreate, onImport }) => {
 					)}
 				</Box>
 
-				{/* На мобильном шестерёнка стоит в углу рядом с заголовком. */}
-				{canWrite && isMobile && settingsButton}
+				{/* На мобильном экспорт и шестерёнка стоят в углу рядом с заголовком. */}
+				{isMobile && (
+					<Stack direction='row' spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+						{exportButton}
+						{canWrite && settingsButton}
+					</Stack>
+				)}
 			</Box>
 
-			{canWrite && (
+			{(canWrite || (!isMobile && onExport)) && (
 				<Stack
 					direction='row'
-					spacing={1}
 					sx={{
 						flexWrap: 'nowrap',
 						flexShrink: 0,
-						gap: 1,
 						width: { xs: '100%', sm: 'auto' },
 						// Когда группа действий уезжает на свою строку — прижимаем вправо.
 						ml: { sm: 'auto' },
 					}}
 				>
-					{!isMobile && settingsButton}
+					{!isMobile && exportButton}
+					{canWrite && !isMobile && settingsButton}
 
 					{/* На десктопе отдельная кнопка «Новый комплект»; на мобильном её роль
 					    играет пункт меню у кнопки «Создать». */}
-					{!isMobile && (
+					{canWrite && !isMobile && (
 						<Button
 							variant='outlined'
 							color='inherit'
 							onClick={() => onCreate(true)}
-							sx={{ textTransform: 'none', background: '#fff', borderColor: '#6c6c6c' }}
+							sx={{ textTransform: 'none', background: '#fff', borderColor: '#6c6c6c', ml: 1 }}
 						>
 							<PackageOpenIcon sx={{ fontSize: 16, mr: 1 }} />
 							Новый комплект
 						</Button>
 					)}
 
-					<ButtonGroup variant='outlined' sx={{ borderRadius: '8px', width: { xs: '100%', sm: 'auto' } }}>
-						<Button
+					{canWrite && (
+						<ButtonGroup
 							variant='outlined'
-							onClick={() => onCreate(false)}
-							sx={{
-								textTransform: 'none',
-								background: '#fff',
-								width: { xs: '100%', sm: 'auto' },
-							}}
+							sx={{ borderRadius: '8px', width: { xs: '100%', sm: 'auto' }, ml: 1 }}
 						>
-							<PlusIcon sx={{ color: palette.primary.main, fontSize: 16, mr: 1 }} />
-							Создать
-						</Button>
+							<Button
+								variant='outlined'
+								onClick={() => onCreate(false)}
+								sx={{
+									textTransform: 'none',
+									background: '#fff',
+									width: { xs: '100%', sm: 'auto' },
+								}}
+							>
+								<PlusIcon sx={{ color: palette.primary.main, fontSize: 16, mr: 1 }} />
+								Создать
+							</Button>
 
-						<Button
-							variant='outlined'
-							aria-controls={open ? 'split-button-menu' : undefined}
-							aria-expanded={open ? 'true' : undefined}
-							aria-label='select merge strategy'
-							aria-haspopup='menu'
-							onClick={e => setAnchor(e.currentTarget)}
-							sx={{ background: '#fff' }}
-						>
-							<ChevronDownIcon sx={{ color: palette.primary.main, fontSize: 16 }} />
-						</Button>
-					</ButtonGroup>
+							<Button
+								variant='outlined'
+								aria-controls={open ? 'split-button-menu' : undefined}
+								aria-expanded={open ? 'true' : undefined}
+								aria-label='select merge strategy'
+								aria-haspopup='menu'
+								onClick={e => setAnchor(e.currentTarget)}
+								sx={{ background: '#fff' }}
+							>
+								<ChevronDownIcon sx={{ color: palette.primary.main, fontSize: 16 }} />
+							</Button>
+						</ButtonGroup>
+					)}
 				</Stack>
 			)}
 

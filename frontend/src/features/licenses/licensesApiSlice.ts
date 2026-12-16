@@ -54,10 +54,13 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 			providesTags: [{ type: 'Licenses', id: 'ALL' }],
 		}),
 
-		getLicenseStats: builder.query<{ data: ILicenseStats }, void>({
-			query: () => ({
+		// Фасетные счётчики: аргумент — фильтр без самого фасета (search/siteId/vendor),
+		// пустой объект — глобальные счётчики реалма (пустой реестр).
+		getLicenseStats: builder.query<{ data: ILicenseStats }, ILicenseFilter | void>({
+			query: filter => ({
 				url: API.licenses.stats,
 				method: 'GET',
+				params: filter ?? undefined,
 			}),
 			providesTags: [{ type: 'Licenses', id: 'ALL' }],
 			onQueryStarted: (_arg, api) => notifyQueryResult(api.queryFulfilled),

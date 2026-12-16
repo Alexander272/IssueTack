@@ -8,11 +8,12 @@ import {
 	MenuList,
 	Popover,
 	Stack,
+	Tooltip,
 	Typography,
 	useMediaQuery,
 	useTheme,
 } from '@mui/material'
-import { ChevronDownIcon, FileKeyIcon, FileUpIcon, PlusIcon } from 'lucide-mui'
+import { ChevronDownIcon, FileDownIcon, FileKeyIcon, FileUpIcon, PlusIcon, SettingsIcon } from 'lucide-mui'
 import { useNavigate } from 'react-router'
 
 import { useAppSelector } from '@/hooks/redux'
@@ -20,31 +21,18 @@ import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { PermRules } from '@/features/access/constants/permissions'
 import { getCurrentCapabilities } from '@/features/user/userSlice'
 import { AppRoutes } from '@/pages/router/routes'
-import { pluralize } from '@/utils/plural'
-import { SettingIcon } from '@/components/Icons/SettingIcon'
-import { useGetLicenseStatsQuery } from '../licensesApiSlice'
-import type { LicenseStatus } from '../types/license'
 
 type Props = {
 	onCreate: () => void
 	onImport: () => void
-	// Фильтры статуса/свободных мест: счётчики ниже — их переключатели.
-	statusFilter: LicenseStatus | ''
-	onStatusFilterChange: (value: LicenseStatus | '') => void
-	freeSeatsFilter: boolean
-	onFreeSeatsFilterChange: (value: boolean) => void
+	// Экспорт текущей выборки (по URL-фильтрам) в XLSX — иконкой рядом с настройками.
+	onExport?: () => void
 }
 
-// Шапка страницы лицензий — как Header оборудования: заголовок со счётчиками,
-// шестерёнка настроек и контурная кнопка создания справа.
-export const Header: FC<Props> = ({
-	onCreate,
-	onImport,
-	statusFilter,
-	onStatusFilterChange,
-	freeSeatsFilter,
-	onFreeSeatsFilterChange,
-}) => {
+// Шапка страницы лицензий — как Header оборудования: заголовок с подзаголовком,
+// шестерёнка настроек и контурная кнопка создания справа. Счётчики-фасеты
+// живут в списке (LicensesList): они считаются по его поиску/площадке.
+export const Header: FC<Props> = ({ onCreate, onImport, onExport }) => {
 	const theme = useTheme()
 	const { palette } = theme
 	const navigate = useNavigate()
@@ -53,32 +41,30 @@ export const Header: FC<Props> = ({
 	// Настройки меняет начальник области (проверяет бэкенд) — шестерёнку
 	// показываем ему же, а не любому с license:write.
 	const { isRealmAdmin } = useAppSelector(getCurrentCapabilities)
-	const { data } = useGetLicenseStatsQuery()
-	const stats = data?.data
 
 	const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
 	const menuOpen = Boolean(anchor)
 
-	const segmentSx = (active: boolean) =>
-		({
-			p: 0,
-			minWidth: 0,
-			minHeight: 0,
-			textTransform: 'none',
-			fontSize: 'inherit',
-			fontWeight: active ? 700 : 400,
-			color: active ? 'primary.main' : 'inherit',
-			'&:hover': { bgcolor: 'transparent', textDecoration: 'underline' },
-		}) as const
-
-	const toggleStatus = (value: LicenseStatus) =>
-		onStatusFilterChange(statusFilter === value ? '' : value)
-
 	const settingsButton = (
-		<Button variant='text' onClick={() => navigate(AppRoutes.LicensesSettings)} aria-label='Настройки лицензий'>
-			<SettingIcon sx={{ fontSize: 22 }} />
+		<Button
+			variant='text'
+			onClick={() => navigate(AppRoutes.LicensesSettings)}
+			aria-label='Настройки лицензий'
+			sx={{ minWidth: 46 }}
+		>
+			<SettingsIcon sx={{ fontSize: 22, color: '#000', strokeWidth: 1.5 }} />
 		</Button>
 	)
+
+	// Экспорт — такой же текстовой иконкой, как шестерёнка настроек рядом:
+	// живёт в шапке, тултип объясняет текущий фильтр.
+	const exportButton = onExport ? (
+		<Tooltip title='Экспорт в XLSX по текущему фильтру' placement='top'>
+			<Button variant='text' onClick={onExport} aria-label='Экспорт реестра в XLSX' sx={{ minWidth: 46 }}>
+				<FileDownIcon sx={{ fontSize: 22, color: '#000', strokeWidth: 1.5 }} />
+			</Button>
+		</Tooltip>
+	) : null
 
 	return (
 		<Box
@@ -108,84 +94,23 @@ export const Header: FC<Props> = ({
 					<Typography variant='h5' sx={{ fontWeight: 700, color: '#1f2937' }}>
 						Лицензии
 					</Typography>
-					{stats && (
-						<Box
-							sx={{
-								display: 'flex',
-								flexWrap: 'wrap',
-								alignItems: 'baseline',
-								gap: 0.5,
-								color: '#6b7280',
-								fontSize: '0.875rem',
-							}}
-						>
-							{/* Счётчики — кликабельные фильтры: повторный клик снимает фильтр. */}
-							<Button
-								size='small'
-								variant='text'
-								onClick={() => {
-									onStatusFilterChange('')
-									onFreeSeatsFilterChange(false)
-								}}
-								sx={segmentSx(statusFilter === '' && !freeSeatsFilter)}
-							>
-								{stats.total} {pluralize(stats.total, ['лицензия', 'лицензии', 'лицензий'])}
-							</Button>
-							<span>·</span>
-							<Button
-								size='small'
-								variant='text'
-								onClick={() => toggleStatus('expiring')}
-								sx={segmentSx(statusFilter === 'expiring')}
-							>
-								{stats.expiringSoon}{' '}
-								{pluralize(stats.expiringSoon, ['истекает скоро', 'истекают скоро', 'истекают скоро'])}
-							</Button>
-							<span>·</span>
-							<Button
-								size='small'
-								variant='text'
-								onClick={() => toggleStatus('expired')}
-								sx={segmentSx(statusFilter === 'expired')}
-							>
-								{stats.expired} истекло
-							</Button>
-							<span>·</span>
-							<Button
-								size='small'
-								variant='text'
-								onClick={() => onFreeSeatsFilterChange(!freeSeatsFilter)}
-								sx={segmentSx(freeSeatsFilter)}
-							>
-								{stats.freeSeats}{' '}
-								{pluralize(stats.freeSeats, ['свободное место', 'свободных места', 'свободных мест'])}
-							</Button>
-							{stats.pending > 0 && (
-								<>
-									<span>·</span>
-									<Button
-										size='small'
-										variant='text'
-										onClick={() => toggleStatus('pending')}
-										sx={segmentSx(statusFilter === 'pending')}
-									>
-										{stats.pending}{' '}
-										{pluralize(stats.pending, ['не активирована', 'не активированы', 'не активированы'])}
-									</Button>
-								</>
-							)}
-						</Box>
-					)}
+					<Typography variant='body2' sx={{ color: '#6b7280', mt: 0.25 }}>
+						Ключи, места и держатели программных лицензий — сроки, активации и выдачи
+					</Typography>
 				</Box>
 
-				{/* На мобильном шестерёнка стоит в углу рядом с заголовком. */}
-				{isRealmAdmin && isMobile && settingsButton}
+				{/* На мобильном экспорт и шестерёнка стоят в углу рядом с заголовком. */}
+				{isMobile && (
+					<Stack direction='row' sx={{ alignItems: 'center', flexShrink: 0 }}>
+						{exportButton}
+						{isRealmAdmin && settingsButton}
+					</Stack>
+				)}
 			</Box>
 
-			{(isRealmAdmin || canWrite) && (
+			{(((isRealmAdmin || onExport) && !isMobile) || canWrite) && (
 				<Stack
 					direction='row'
-					spacing={1}
 					sx={{
 						flexWrap: 'nowrap',
 						alignItems: 'center',
@@ -193,13 +118,19 @@ export const Header: FC<Props> = ({
 						ml: { sm: 'auto' },
 					}}
 				>
+					{!isMobile && exportButton}
 					{isRealmAdmin && !isMobile && settingsButton}
 					{canWrite && (
 						/* Сплит-кнопка как у оборудования: основная кнопка создаёт,
 						    шеврон открывает меню, импорт спрятан внутрь. */
 						<ButtonGroup
 							variant='outlined'
-							sx={{ borderRadius: '8px', width: { xs: '100%', sm: 'auto' }, flex: { xs: 1, sm: 'none' } }}
+							sx={{
+								borderRadius: '8px',
+								width: { xs: '100%', sm: 'auto' },
+								flex: { xs: 1, sm: 'none' },
+								ml: 1,
+							}}
 						>
 							<Button
 								variant='outlined'

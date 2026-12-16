@@ -53,8 +53,8 @@ func (s *LicenseService) GetHints(ctx context.Context, realmID uuid.UUID) (*mode
 	return &models.LicenseHints{Vendors: vendors, Versions: versions, Shops: shops}, nil
 }
 
-func (s *LicenseService) GetStats(ctx context.Context, realmID uuid.UUID) (*models.LicenseStats, error) {
-	data, err := s.repo.GetStats(ctx, realmID)
+func (s *LicenseService) GetStats(ctx context.Context, filter *models.LicenseFilter) (*models.LicenseStats, error) {
+	data, err := s.repo.GetStats(ctx, filter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get license stats. error: %w", err)
 	}

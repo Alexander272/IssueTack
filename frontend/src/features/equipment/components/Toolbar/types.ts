@@ -1,4 +1,4 @@
-import type { EquipmentStatus } from '../../types/equipment'
+import type { EquipmentStatus, IEquipmentFilter } from '../../types/equipment'
 
 // Фильтр по типу в тулбаре: всё / единицы / комплекты.
 export type TypeFilter = 'all' | 'unit' | 'kit'
@@ -33,6 +33,27 @@ export const createDefaultEquipmentFilters = (): EquipmentFilters => ({
 	holderIds: [],
 	places: [],
 	warrantyWithinDays: 0,
+})
+
+// Тип фильтра → is_kit для запроса: не задан («all») — не фильтровать, единицы / комплекты — только свои.
+export const IS_KIT_BY_TYPE: Record<TypeFilter, boolean | undefined> = { all: undefined, unit: false, kit: true }
+
+// Единая сборка серверного фильтра из состояния тулбара: плоский список,
+// экспорт в шапке и дерево должны видеть один и тот же срез. query — уже
+// дебаунсированный и обрезанный поиск; пагинация — только у списочных запросов.
+export const toEquipmentFilter = (
+	filters: EquipmentFilters,
+	query: string,
+	pagination?: { limit: number; offset: number },
+): IEquipmentFilter => ({
+	search: query || undefined,
+	statuses: filters.statuses.length > 0 ? filters.statuses : undefined,
+	isKit: IS_KIT_BY_TYPE[filters.typeFilter],
+	typeIds: filters.typeIds.length > 0 ? filters.typeIds : undefined,
+	holderIds: filters.holderIds.length > 0 ? filters.holderIds : undefined,
+	places: filters.places.length > 0 ? JSON.stringify(filters.places) : undefined,
+	warrantyWithinDays: filters.warrantyWithinDays > 0 ? filters.warrantyWithinDays : undefined,
+	...pagination,
 })
 
 // Дерево понимает только статусы/isKit/includeWrittenOff и поиск по реквизитам

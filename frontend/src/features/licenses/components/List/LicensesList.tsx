@@ -1,4 +1,6 @@
 import { type FC, useCallback, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { Box } from '@mui/material'
 
 import { Pagination } from '@/components/Pagination/Pagination'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
@@ -6,14 +8,15 @@ import { PermRules } from '@/features/access/constants/permissions'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useRowExpansion } from '@/hooks/useRowExpansion'
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
-import type { ILicense, ILicenseHolderRef, ILicenseFilter, LicenseStatus } from '../../types/license'
+import type { ILicense, ILicenseHolderRef, ILicenseFilter, LicenseFocus } from '../../types/license'
 import {
 	useGetLicensesQuery,
 	useGetLicenseStatsQuery,
-	useLazyGetLicensesExportQuery,
 	useReturnLicenseAssignmentMutation,
 } from '../../licensesApiSlice'
+import { buildLicenseFilter, parseLicenseFocus } from '../../utils/licenseFilter'
 import { LicenseCard } from '../LicenseCard'
+import { SummaryChips } from '../SummaryChips'
 import { Toolbar } from '../Toolbar'
 import { AssignLicenseDialog } from '../AssignLicenseDialog'
 import { LicensesTable, LicenseRow } from '../Table'
@@ -26,58 +29,49 @@ type Props = {
 	onCreate?: () => void
 	// «Продлить» в раскрытой строке — редактирование карточки на странице.
 	onEdit?: (license: ILicense) => void
-	// Фильтры статуса/свободных мест живут на странице: их же переключают
-	// кликабельные счётчики шапки (Header).
-	statusFilter: LicenseStatus | ''
-	onStatusFilterChange: (value: LicenseStatus | '') => void
-	freeSeatsFilter: boolean
-	onFreeSeatsFilterChange: (value: boolean) => void
 }
 
+// Фасет, площадка и поиск персистятся в URL (?focus=soon&site=…&q=…): ссылка
+// коллеге показывает тот же срез, обновление страницы вид не сбрасывает.
+
 // Контейнер списка лицензий — как EquipmentList: состояние фильтров и
-// страницы, запросы, сборка строк/карточек; шапка, тулбар, таблица и
-// модалки — презентационные компоненты рядом.
-export const LicensesList: FC<Props> = ({
-	onOpen,
-	onCreate,
-	onEdit,
-	statusFilter: status,
-	onStatusFilterChange,
-	freeSeatsFilter,
-	onFreeSeatsFilterChange,
-}) => {
+// страницы, запросы, сборка строк/карточек; шапка, чипы сводки, тулбар,
+// таблица и модалки — презентационные компоненты рядом. Фильтры — источник
+// правды URL (?focus=&site=&q=), их же читает экспорт в шапке страницы.
+export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 	const canWrite = useCheckPermissions({ anyOf: [PermRules.Licenses.Write] })
-	const [searchText, setSearchText] = useState('')
+	const [searchParams, setSearchParams] = useSearchParams()
+	const focus = parseLicenseFocus(searchParams.get('focus'))
+	const siteId = searchParams.get('site')
+	const searchText = searchParams.get('q') ?? ''
 	const debouncedSearch = useDebounce(searchText, 300)
-	const [siteId, setSiteId] = useState<string | null>(null)
 	const [page, setPage] = useState(0)
 
-	// Счётчики шапки меняют фильтры снаружи — страницу сбрасываем паттерном
-	// «adjust state during render» (без эффекта и лишнего запроса со старой страницы).
-	const [prevFilters, setPrevFilters] = useState({ status, freeSeatsFilter })
-	if (prevFilters.status !== status || prevFilters.freeSeatsFilter !== freeSeatsFilter) {
-		setPrevFilters({ status, freeSeatsFilter })
+	// Фасет/площадка меняются снаружи (чипы, ссылка) — страницу сбрасываем
+	// паттерном «adjust state during render» (без эффекта и лишнего запроса).
+	const [prevFilters, setPrevFilters] = useState({ focus, siteId })
+	if (prevFilters.focus !== focus || prevFilters.siteId !== siteId) {
+		setPrevFilters({ focus, siteId })
 		setPage(0)
 	}
 
 	const filter: ILicenseFilter = useMemo(
-		() => ({
-			search: debouncedSearch.trim() || undefined,
-			status: status || undefined,
-			siteId: siteId ?? undefined,
-			freeSeats: freeSeatsFilter || undefined,
-			sort: 'expiresAt_asc',
-			limit: PAGE_SIZE,
-			offset: page * PAGE_SIZE,
-		}),
-		[debouncedSearch, status, siteId, freeSeatsFilter, page],
+		() => buildLicenseFilter({ search: debouncedSearch, siteId, focus, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+		[debouncedSearch, focus, siteId, page],
 	)
 
 	const { data, isLoading } = useGetLicensesQuery(filter)
-	// Итог по реалму без фильтров — для пустого состояния реестра (тот же
-	// запрос, что в шапке страницы: RTK Query отдаст из кэша).
-	const { data: statsData } = useGetLicenseStatsQuery()
-	const registryEmpty = statsData?.data !== undefined && statsData.data.total === 0
+	// Фасетные счётчики: множество без самого фасета (только поиск+площадка) —
+	// чип показывает результат клика по нему при текущем виде.
+	const facetedFilter: ILicenseFilter = useMemo(
+		() => ({ search: debouncedSearch.trim() || undefined, siteId: siteId ?? undefined }),
+		[debouncedSearch, siteId],
+	)
+	const { data: statsData } = useGetLicenseStatsQuery(facetedFilter)
+	const stats = statsData?.data
+	// Глобальный итог реалма (без фильтров) — только для пустого состояния реестра.
+	const { data: globalStatsData } = useGetLicenseStatsQuery({})
+	const registryEmpty = globalStatsData?.data !== undefined && globalStatsData.data.total === 0
 
 	const licenses = data?.data ?? []
 	// Раскрытие держателей строк (как описания в заявках): дефолт+исключения
@@ -90,21 +84,51 @@ export const LicensesList: FC<Props> = ({
 	const totalPages = Math.ceil(total / PAGE_SIZE) || 1
 	const displayPage = Math.min(page, totalPages - 1)
 
-	const handleSearchChange = useCallback((value: string) => {
-		setSearchText(value)
-		setPage(0)
-	}, [])
-	const handleStatusChange = useCallback(
-		(value: LicenseStatus | '') => {
-			onStatusFilterChange(value)
+	const handleSearchChange = useCallback(
+		(value: string) => {
+			setSearchParams(
+				prev => {
+					const params = new URLSearchParams(prev)
+					if (value) params.set('q', value)
+					else params.delete('q')
+					return params
+				},
+				{ replace: true },
+			)
 			setPage(0)
 		},
-		[onStatusFilterChange],
+		[setSearchParams],
 	)
-	const handleSiteChange = useCallback((value: string | null) => {
-		setSiteId(value)
-		setPage(0)
-	}, [])
+	const handleFocusChange = useCallback(
+		(next: LicenseFocus) => {
+			setSearchParams(
+				prev => {
+					const params = new URLSearchParams(prev)
+					if (next === 'all') params.delete('focus')
+					else params.set('focus', next)
+					return params
+				},
+				{ replace: true },
+			)
+			setPage(0)
+		},
+		[setSearchParams],
+	)
+	const handleSiteChange = useCallback(
+		(value: string | null) => {
+			setSearchParams(
+				prev => {
+					const params = new URLSearchParams(prev)
+					if (value) params.set('site', value)
+					else params.delete('site')
+					return params
+				},
+				{ replace: true },
+			)
+			setPage(0)
+		},
+		[setSearchParams],
+	)
 
 	// Действия из раскрытой строки реестра: назначение на свободное место
 	// (диалог выдачи), открепление держателя (возврат с подтверждением),
@@ -129,34 +153,33 @@ export const LicensesList: FC<Props> = ({
 		setDetachTarget(null)
 	}
 
-	const filtersActive = searchText.trim() !== '' || status !== '' || siteId !== null || freeSeatsFilter
+	const filtersActive = searchText.trim() !== '' || siteId !== null || focus !== 'all'
 	const handleResetFilters = useCallback(() => {
-		setSearchText('')
-		onStatusFilterChange('')
-		setSiteId(null)
-		onFreeSeatsFilterChange(false)
+		setSearchParams(
+			prev => {
+				const params = new URLSearchParams(prev)
+				params.delete('focus')
+				params.delete('site')
+				params.delete('q')
+				return params
+			},
+			{ replace: true },
+		)
 		setPage(0)
-	}, [onStatusFilterChange, onFreeSeatsFilterChange])
-
-	// Экспорт — вся выборка по текущим фильтрам (без пагинации).
-	const [exportList] = useLazyGetLicensesExportQuery()
-	const handleExport = useCallback(async () => {
-		await exportList({
-			filter: { ...filter, limit: undefined, offset: undefined },
-			filename: `licenses-${new Date().toISOString().slice(0, 10)}.xlsx`,
-		}).unwrap()
-	}, [exportList, filter])
+	}, [setSearchParams])
 
 	return (
 		<>
+			{stats && (
+				<Box sx={{ mb: 2 }}>
+					<SummaryChips stats={stats} focus={focus} onFocusChange={handleFocusChange} />
+				</Box>
+			)}
 			<Toolbar
 				search={searchText}
 				onSearchChange={handleSearchChange}
-				status={status}
-				onStatusChange={handleStatusChange}
 				siteId={siteId}
 				onSiteChange={handleSiteChange}
-				onExport={handleExport}
 				onResetFilters={handleResetFilters}
 				showReset={filtersActive}
 			/>

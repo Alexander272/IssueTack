@@ -23,8 +23,9 @@ const STATUS_COLORS: Record<LicenseStatus, string> = {
 
 export const LicenseStatusBadge: FC<{
 	license: Pick<ILicense, 'expiresAt' | 'termMonths'>
-	// Одна строка («Истекает через 4 дня») вместо двухстрочной: для широких
-	// мест (карточка диалога выдачи), где вторая строка не нужна.
+	// Полная фраза с отсчётом («Истекает через 4 дня») вместо голого состояния:
+	// только для широких мест (карточка диалога выдачи). В таблице бейдж —
+	// однострочное состояние, а отсчёт живёт под датой в колонке «Действует до».
 	singleLine?: boolean
 }> = ({ license, singleLine }) => {
 	const status = licenseStatusOf(license)
@@ -32,13 +33,9 @@ export const LicenseStatusBadge: FC<{
 	const color = STATUS_COLORS[status]
 	let label = LICENSE_STATUS_LABELS[status]
 	if (status === 'expiring' && days !== null && singleLine) label = expiringSoonLabel(days)
-	if (status === 'expired' && days !== null) label += ` · ${-days} дн. назад`
-	// Истечение — две строки («Истекает скоро» / «через N дней») с градиентом
-	// срочности: <=7 дн. — красный, <=14 — оранжевый, дальше — янтарный.
-	// Одной строкой длинный текст не влезал в ячейку, а уменьшать шрифт
-	// важного статуса нельзя — поэтому дата уходит на вторую строку.
-	const twoLineExpiring = status === 'expiring' && days !== null && !singleLine
-	const badgeColor = twoLineExpiring ? expiringSoonColor(days) : color
+	// Градиент срочности — только у полной фразы; у голого состояния цвет ровный,
+	// чтобы бейдж и отсчёт под датой не кричали о срочности по-разному.
+	const badgeColor = status === 'expiring' && days !== null && singleLine ? expiringSoonColor(days) : color
 
 	return (
 		<Box
@@ -54,46 +51,26 @@ export const LicenseStatusBadge: FC<{
 				whiteSpace: 'nowrap',
 			}}
 		>
-			<Box
-				component='span'
-				sx={{
-					width: 6,
-					height: 6,
-					borderRadius: '50%',
-					bgcolor: badgeColor,
-					flexShrink: 0,
-					// mt: twoLineExpiring ? '5px' : undefined,
-				}}
-			/>
+			<Box component='span' sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: badgeColor, flexShrink: 0 }} />
 			<Typography
 				component='span'
-				sx={{ fontSize: '0.75rem', fontWeight: 500, lineHeight: twoLineExpiring ? 1.3 : 1, fontVariantNumeric: 'tabular-nums' }}
+				sx={{ fontSize: '0.75rem', fontWeight: 500, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}
 			>
-				{twoLineExpiring ? (
-					<>
-						<Box component='span' sx={{ display: 'block', whiteSpace: 'nowrap' }}>
-							{LICENSE_STATUS_LABELS.expiring}
-						</Box>
-						<Box
-							component='span'
-							sx={{ display: 'block', whiteSpace: 'nowrap', textAlign: 'center', fontWeight: 'bold' }}
-						>
-							{days} {pluralize(days, ['день', 'дня', 'дней'])}
-						</Box>
-					</>
-				) : (
-					label
-				)}
+				{label}
 			</Typography>
 		</Box>
 	)
 }
 
 /**
- * Прогресс занятых мест — по дизайну TaskProgressBar подзадач: компактный
- * чип с дробью сверху и тонкой полосой снизу. Полностью занятая лицензия —
- * норма (зелёный «complete», как у подзадач), красная — только превышение.
- * Вариант wide — широкая шкала карточки «Обзора» с подписью свободных мест.
+ * Занятость мест — одна таблица истинности на весь интерфейс (та же, что у
+ * фасет-чипа «Без свободных мест» в сводке):
+ *   есть свободные места  9/10  — зелёный (можно назначить);
+ *   свободных нет         10/10 — янтарный (очередь на закупку/чистку);
+ *   перерасход            11/10 — красный (комплаенс).
+ * Контейнер без рамки: состояние несут только цвет дроби и бара, иначе колонка
+ * мест кричит громче колонки статуса. Variant wide — широкая шкала карточки
+ * «Обзора» с подписью свободных мест.
  */
 export const SeatsProgress: FC<{
 	license: Pick<ILicense, 'usedSeats' | 'totalSeats'>
@@ -108,7 +85,9 @@ export const SeatsProgress: FC<{
 	const percent = Math.min(100, Math.round((usedSeats / totalSeats) * 100))
 	const freeSeats = totalSeats - usedSeats
 	const overLimit = freeSeats < 0
-	const isComplete = freeSeats === 0
+	const isFull = freeSeats === 0
+	const stateColor = overLimit ? '#dc2626' : isFull ? '#d97706' : '#16a34a'
+	const barColor = overLimit ? '#dc2626' : isFull ? '#f59e0b' : '#22c55e'
 
 	if (variant === 'wide') {
 		return (
@@ -116,14 +95,14 @@ export const SeatsProgress: FC<{
 				<LinearProgress
 					variant='determinate'
 					value={percent}
-					color={overLimit ? 'error' : 'primary'}
+					color={overLimit ? 'error' : isFull ? 'warning' : 'success'}
 					sx={{ flexGrow: 1, height: 6, borderRadius: 3, bgcolor: '#eef2f7' }}
 				/>
 				<Typography
 					sx={{
 						fontSize: '0.75rem',
 						fontVariantNumeric: 'tabular-nums',
-						color: overLimit ? '#b91c1c' : freeSeats > 0 && freeSeats <= 3 ? '#16a34a' : '#4b5563',
+						color: stateColor,
 						whiteSpace: 'nowrap',
 					}}
 				>
@@ -143,35 +122,30 @@ export const SeatsProgress: FC<{
 			sx={{
 				display: 'inline-flex',
 				flexDirection: 'column',
-				alignItems: 'center',
+				alignItems: 'stretch',
 				justifyContent: 'center',
 				minWidth: 64,
-				height: 28,
-				px: 1,
-				bgcolor: isComplete ? '#ecfdf5' : '#f8fafc',
-				border: '1px solid',
-				borderColor: overLimit ? '#fecaca' : isComplete ? '#a7f3d0' : '#e2e8f0',
-				borderRadius: '6px',
+				gap: '4px',
 			}}
 		>
 			<Typography
 				sx={{
-					fontSize: '0.7rem',
+					fontSize: '0.75rem',
 					fontWeight: 600,
 					fontVariantNumeric: 'tabular-nums',
-					color: overLimit ? '#b91c1c' : isComplete ? '#047857' : '#334155',
+					color: stateColor,
 					lineHeight: 1,
-					mb: '4px',
+					textAlign: 'center',
 				}}
 			>
 				{usedSeats}/{totalSeats}
 			</Typography>
-			<Box sx={{ width: '100%', height: 3, bgcolor: '#cbd5e1', borderRadius: '999px', overflow: 'hidden' }}>
+			<Box sx={{ width: '100%', height: 4, bgcolor: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
 				<Box
 					sx={{
 						width: `${percent}%`,
 						height: '100%',
-						bgcolor: overLimit ? '#dc2626' : isComplete ? '#10b981' : '#3b82f6',
+						bgcolor: barColor,
 						transition: 'width 0.25s ease, background-color 0.2s',
 					}}
 				/>
@@ -180,10 +154,18 @@ export const SeatsProgress: FC<{
 	)
 }
 
-/** Чип мест для мобильной карточки — в духе QuantityChip оборудования. */
+/** Чип мест для мобильной карточки — та же таблица истинности, что у SeatsProgress. */
 export const SeatsChip: FC<{ license: Pick<ILicense, 'usedSeats' | 'totalSeats'> }> = ({ license }) => {
 	const { usedSeats, totalSeats } = license
-	const full = totalSeats > 0 && usedSeats >= totalSeats
+	const overLimit = totalSeats > 0 && usedSeats > totalSeats
+	const full = totalSeats > 0 && usedSeats === totalSeats
+	const chipSx = overLimit
+		? { bgcolor: '#fee2e2', color: '#b91c1c' }
+		: full
+			? { bgcolor: '#fef3c7', color: '#b45309' }
+			: totalSeats > 0
+				? { bgcolor: '#dcfce7', color: '#15803d' }
+				: { bgcolor: '#f1f5f9', color: '#475569' }
 	return (
 		<Box
 			component='span'
@@ -196,8 +178,8 @@ export const SeatsChip: FC<{ license: Pick<ILicense, 'usedSeats' | 'totalSeats'>
 				borderRadius: '999px',
 				fontSize: '0.7rem',
 				fontWeight: 600,
-				bgcolor: full ? '#fef3c7' : '#eff6ff',
-				color: full ? '#b45309' : '#2563eb',
+				...chipSx,
+				fontVariantNumeric: 'tabular-nums',
 				maxWidth: '100%',
 				overflow: 'hidden',
 				textOverflow: 'ellipsis',

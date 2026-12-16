@@ -195,7 +195,7 @@ func TestLicenseRepo_IT(t *testing.T) {
 	assert.True(t, foundByHolder, "поиск по имени держателя должен находить лицензию")
 
 	// Статистика реалма.
-	stats, err := repo.GetStats(ctx, realmID)
+	stats, err := repo.GetStats(ctx, &models.LicenseFilter{RealmID: realmID})
 	require.NoError(t, err)
 	assert.Equal(t, 2, stats.Total)
 	assert.Equal(t, 1, stats.ExpiringSoon)
@@ -223,7 +223,7 @@ func TestLicenseRepo_TermMonthsPending_IT(t *testing.T) {
 	assert.Equal(t, 12, *created.TermMonths)
 	assert.Nil(t, created.ExpiresAt)
 
-	stats, err := repo.GetStats(ctx, realmID)
+	stats, err := repo.GetStats(ctx, &models.LicenseFilter{RealmID: realmID})
 	require.NoError(t, err)
 	assert.Equal(t, 1, stats.Pending)
 	assert.Equal(t, 0, stats.Perpetual)
@@ -232,6 +232,65 @@ func TestLicenseRepo_TermMonthsPending_IT(t *testing.T) {
 	list, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID, Status: &pendingFilter})
 	require.NoError(t, err)
 	assert.Len(t, list, 1)
+}
+
+// Фасетная статистика: дефицит мест и перерасход считаются по множеству без
+// самого фасета (поиск сужает множество, статус в фильтре статистики игнорируется).
+func TestLicenseRepo_GetStatsFacets_IT(t *testing.T) {
+	pool := itPool(t)
+	ctx := context.Background()
+	repo := NewLicenseRepo(pool, NewTransactionRepo(pool))
+
+	realmID := uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO realms (id, code, name) VALUES ($1, $2, $3)`,
+		realmID, "licstats-"+realmID.String()[:8], "License Stats Test Realm")
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM realms WHERE id = $1`, realmID) })
+
+	actor := (*models.Actor)(nil)
+	mk := func(name, key string, total int) uuid.UUID {
+		created, err := repo.Create(ctx, nil, &models.LicenseDTO{
+			RealmID: realmID, Name: name, LicenseKey: key, TotalSeats: total,
+		})
+		require.NoError(t, err)
+		return created.ID
+	}
+	fullID := mk("StatsFull", "KEY-STATS-FULL", 1)
+	overID := mk("StatsOver", "KEY-STATS-OVER", 2)
+	_ = mk("StatsFree", "KEY-STATS-FREE", 5)
+
+	assign := func(licenseID uuid.UUID, seats int) {
+		_, err := repo.Assign(ctx, nil, &models.AssignLicenseDTO{
+			LicenseID: licenseID, RealmID: realmID, Seats: seats, Actor: actor,
+			Holders: []models.LicenseHolderInput{{HolderName: "Holder"}},
+		})
+		require.NoError(t, err)
+	}
+	assign(fullID, 1)
+	assign(overID, 2)
+	// Перерасход — как легаси после урезания лимита: занято 2 при лимите 1.
+	_, err = pool.Exec(ctx, fmt.Sprintf(`UPDATE %s SET total_seats = 1 WHERE id = $1`, Tables.Licenses), overID)
+	require.NoError(t, err)
+
+	stats, err := repo.GetStats(ctx, &models.LicenseFilter{RealmID: realmID})
+	require.NoError(t, err)
+	assert.Equal(t, 3, stats.Total)
+	assert.Equal(t, 2, stats.NoFreeSeats, "полная и перерасходная лицензии — без свободных мест")
+	assert.Equal(t, 1, stats.OverLimit)
+
+	// Поиск сужает фасетное множество; статус игнорируется репозиторием.
+	search := "StatsFull"
+	expired := models.LicenseStatusExpired
+	scoped, err := repo.GetStats(ctx, &models.LicenseFilter{RealmID: realmID, Search: &search, Status: &expired})
+	require.NoError(t, err)
+	assert.Equal(t, 1, scoped.Total)
+	assert.Equal(t, 1, scoped.NoFreeSeats)
+	assert.Equal(t, 0, scoped.OverLimit)
+
+	// Фильтр списка noFreeSeats находит ровно дефицитную очередь.
+	list, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID, NoFreeSeats: true})
+	require.NoError(t, err)
+	assert.Len(t, list, 2)
 }
 
 // LinkHolder на живой БД: holder_name NOT NULL — привязка обязана ставить

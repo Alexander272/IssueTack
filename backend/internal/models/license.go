@@ -175,19 +175,27 @@ type LicenseFilter struct {
 	SiteID    *uuid.UUID `form:"siteId,parser=encoding.TextUnmarshaler" json:"siteId"`
 	Status    *string    `form:"status" json:"status"`
 	FreeSeats bool       `form:"freeSeats" json:"freeSeats"`
-	Sort      *string    `form:"sort" json:"sort"`
-	Limit     int        `form:"limit" json:"limit"`
-	Offset    int        `form:"offset" json:"offset"`
+	// NoFreeSeats — только лицензии с лимитом, где все места заняты (used >= total).
+	NoFreeSeats bool    `form:"noFreeSeats" json:"noFreeSeats"`
+	Sort        *string `form:"sort" json:"sort"`
+	Limit       int     `form:"limit" json:"limit"`
+	Offset      int     `form:"offset" json:"offset"`
 }
 
-// LicenseStats — счётчики лицензий реалма для шапки страницы.
+// LicenseStats — фасетные счётчики реестра: считаются по множеству,
+// отфильтрованному поиском/площадкой/вендором (без самого фасета-фильтра),
+// поэтому каждый чип показывает результат клика по нему при текущем виде.
 type LicenseStats struct {
 	Total        int `json:"total"`
 	ExpiringSoon int `json:"expiringSoon"`
 	Expired      int `json:"expired"`
 	Perpetual    int `json:"perpetual"`
 	Pending      int `json:"pending"`
-	FreeSeats    int `json:"freeSeats"`
+	// NoFreeSeats — лицензий с лимитом, где все места заняты; OverLimit — из них
+	// с перерасходом (used > total). Суммарные свободные места не считаем:
+	// места разных продуктов несуммируемы и цифра не отвечает ни на один вопрос.
+	NoFreeSeats int `json:"noFreeSeats"`
+	OverLimit   int `json:"overLimit"`
 }
 
 // LicenseHolderRef — один открытый держатель в списке реестра: подпись

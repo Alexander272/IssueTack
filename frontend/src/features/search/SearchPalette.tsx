@@ -140,8 +140,8 @@ const SearchPaletteDialog: FC = () => {
 						license.version,
 						license.edition,
 						license.externalId,
-						// Лейбл expiring в общем словаре — «Истекает через» (первая строка
-						// двухстрочного бейджа), в поиске нужна полная фраза с датой.
+						// Лейбл expiring в общем словаре — голое состояние («Истекает скоро»,
+						// отсчёт под датой в реестре), в поиске нужна полная фраза с датой.
 						licenseStatusOf(license) === 'expiring' && licenseDaysLeft(license) !== null
 							? expiringSoonLabel(licenseDaysLeft(license)!)
 							: LICENSE_STATUS_LABELS[licenseStatusOf(license)],

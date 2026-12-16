@@ -38,7 +38,7 @@ export const licenseDaysLeft = (license: Pick<ILicense, 'expiresAt'>, now = new 
 
 export const LICENSE_STATUS_LABELS: Record<LicenseStatus, string> = {
 	active: 'Активна',
-	expiring: 'Истекает через',
+	expiring: 'Истекает скоро',
 	expired: 'Истекла',
 	perpetual: 'Бессрочная',
 	pending: 'Не активирована',

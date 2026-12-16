@@ -1,5 +1,11 @@
 export type LicenseStatus = 'active' | 'expiring' | 'expired' | 'perpetual' | 'pending'
 
+/**
+ * Фасет-фильтр реестра (чипы сводки): одно измерение «на что смотреть»,
+ * активен ровно один. Персистится в URL (?focus=soon|expired|nofree|notactivated).
+ */
+export type LicenseFocus = 'all' | 'soon' | 'expired' | 'nofree' | 'notactivated'
+
 /** Открытый держатель в списке реестра: подпись и тип (иконка/сокращение),
  *  id выдачи — для действий из раскрытой строки (открепить). */
 export interface ILicenseHolderRef {
@@ -88,6 +94,8 @@ export interface ILicenseFilter {
 	siteId?: string
 	status?: LicenseStatus | ''
 	freeSeats?: boolean
+	/** Только лицензии с лимитом, где все места заняты (фасет «Без свободных мест»). */
+	noFreeSeats?: boolean
 	sort?: string
 	limit?: number
 	offset?: number
@@ -106,7 +114,10 @@ export interface ILicenseStats {
 	expired: number
 	perpetual: number
 	pending: number
-	freeSeats: number
+	/** Лицензий с лимитом, где все места заняты; суммарные свободные места не считаем. */
+	noFreeSeats: number
+	/** Из noFreeSeats — с перерасходом (used > total). */
+	overLimit: number
 }
 
 export interface ILicenseAssignment {

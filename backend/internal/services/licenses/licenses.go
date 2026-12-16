@@ -105,7 +105,8 @@ type Licenses interface {
 	Create(ctx context.Context, dto *models.LicenseDTO) (*models.License, error)
 	Update(ctx context.Context, dto *models.LicenseDTO) (*models.License, error)
 	Delete(ctx context.Context, dto *models.DelLicenseDTO) error
-	GetStats(ctx context.Context, realmID uuid.UUID) (*models.LicenseStats, error)
+	// GetStats — фасетные счётчики реестра по фильтру без самого фасета.
+	GetStats(ctx context.Context, filter *models.LicenseFilter) (*models.LicenseStats, error)
 	// GetHints — distinct вендоры/версии реалма для freeSolo-подсказок формы.
 	GetHints(ctx context.Context, realmID uuid.UUID) (*models.LicenseHints, error)
 

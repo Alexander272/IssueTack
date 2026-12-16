@@ -150,7 +150,7 @@ func (f *fakeLicenseRepo) Delete(_ context.Context, dto *models.DelLicenseDTO) e
 	return nil
 }
 
-func (f *fakeLicenseRepo) GetStats(context.Context, uuid.UUID) (*models.LicenseStats, error) {
+func (f *fakeLicenseRepo) GetStats(context.Context, *models.LicenseFilter) (*models.LicenseStats, error) {
 	return &models.LicenseStats{Total: len(f.licenses)}, nil
 }
 

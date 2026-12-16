@@ -96,7 +96,15 @@ func (h *Handler) getStats(c *gin.Context) {
 	if !ok {
 		return
 	}
-	data, err := h.service.GetStats(c, realmID)
+	// Фасетные счётчики: фильтр из query (search/siteId/vendor), сам фасет
+	// (status/свободные места) здесь игнорируется — его сбрасывает репозиторий.
+	filter := &models.LicenseFilter{}
+	if err := c.ShouldBindQuery(filter); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	filter.RealmID = realmID
+	data, err := h.service.GetStats(c, filter)
 	if err != nil {
 		response.SendError(c, err)
 		return

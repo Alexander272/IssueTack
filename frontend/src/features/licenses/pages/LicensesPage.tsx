@@ -1,16 +1,18 @@
-import { type FC, useState } from 'react'
-import { useMatch, useNavigate } from 'react-router'
+import { type FC, useCallback, useState } from 'react'
+import { useMatch, useNavigate, useSearchParams } from 'react-router'
 import { Box } from '@mui/material'
 
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { PermRules } from '@/features/access/constants/permissions'
 import { AppRoutes } from '@/pages/router/routes'
 import { Header } from '../components/Header'
-import type { ILicense, LicenseStatus } from '../types/license'
+import type { ILicense } from '../types/license'
 import { LicensesList } from '../components/List'
 import { LicenseDetailModal } from '../components/LicenseDetailModal'
 import { LicenseDialog } from '../components/LicenseDialog'
 import { LicenseImportDialog } from '../components/LicenseImportDialog'
+import { useLazyGetLicensesExportQuery } from '../licensesApiSlice'
+import { buildLicenseFilter, parseLicenseFocus } from '../utils/licenseFilter'
 
 // Страница лицензий — как EquipmentPage: тонкий контейнер композиции.
 // Состояние открытой карточки и диалогов — здесь, фильтры/запросы/пагинация
@@ -29,11 +31,22 @@ export const LicensesPage: FC = () => {
 		if (deepLinkId) navigate(AppRoutes.Licenses, { replace: true })
 	}
 
-	// Фильтры статуса и свободных мест живут здесь: их переключают и тулбар
-	// списка, и кликабельные счётчики шапки.
-	const [statusFilter, setStatusFilter] = useState<LicenseStatus | ''>('')
-	const [freeSeatsFilter, setFreeSeatsFilter] = useState(false)
-
+	// Фильтры списка (фасет, поиск, площадка) живут в LicensesList и в URL —
+	// фасетные счётчики считаются по ним же. Экспорт в шапке собирает тот же
+	// фильтр из URL тем же хелпером, что и список, — без пагинации.
+	const [searchParams] = useSearchParams()
+	const [exportList] = useLazyGetLicensesExportQuery()
+	const handleExport = useCallback(async () => {
+		const filter = buildLicenseFilter({
+			search: searchParams.get('q'),
+			siteId: searchParams.get('site'),
+			focus: parseLicenseFocus(searchParams.get('focus')),
+		})
+		await exportList({
+			filter,
+			filename: `licenses-${new Date().toISOString().slice(0, 10)}.xlsx`,
+		}).unwrap()
+	}, [exportList, searchParams])
 	const [dialogOpen, setDialogOpen] = useState(false)
 	const [dialogSeq, setDialogSeq] = useState(0)
 	// Редактирование из строки реестра («Продлить» у истекающих): та же форма,
@@ -52,27 +65,12 @@ export const LicensesPage: FC = () => {
 
 	return (
 		<Box sx={{ p: { xs: 2, sm: 3 } }}>
-			<Header
-				onCreate={openCreate}
-				onImport={() => setImportOpen(true)}
-				statusFilter={statusFilter}
-				onStatusFilterChange={setStatusFilter}
-				freeSeatsFilter={freeSeatsFilter}
-				onFreeSeatsFilterChange={setFreeSeatsFilter}
-			/>
+			<Header onCreate={openCreate} onImport={() => setImportOpen(true)} onExport={handleExport} />
 
-			<LicensesList
-				onOpen={setPickedId}
-				onCreate={openCreate}
-				onEdit={openEdit}
-				statusFilter={statusFilter}
-				onStatusFilterChange={setStatusFilter}
-				freeSeatsFilter={freeSeatsFilter}
-				onFreeSeatsFilterChange={setFreeSeatsFilter}
-			/>
+			<LicensesList onOpen={setPickedId} onCreate={openCreate} onEdit={openEdit} />
 
 			<LicenseDialog
-				key={dialogSeq}
+				key={`create-${dialogSeq}`}
 				open={dialogOpen}
 				onClose={() => setDialogOpen(false)}
 				license={null}
@@ -80,7 +78,7 @@ export const LicensesPage: FC = () => {
 			/>
 
 			<LicenseDialog
-				key={editSeq}
+				key={`edit-${editSeq}`}
 				open={Boolean(editLicense)}
 				onClose={() => setEditLicense(null)}
 				license={editLicense}
