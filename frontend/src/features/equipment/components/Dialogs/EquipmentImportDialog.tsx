@@ -123,7 +123,7 @@ export const EquipmentImportDialog: FC<Props> = ({ open, onClose }) => {
 					<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 						Импорт оборудования
 					</Typography>
-					<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+					<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 						Загрузка единиц из файла Excel или CSV
 					</Typography>
 				</Stack>

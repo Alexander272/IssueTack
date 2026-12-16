@@ -138,7 +138,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 							<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 								Передать лицензию
 							</Typography>
-							<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+							<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 								{license.name} · сейчас у: {licenseHolderLabel(assignment)}
 							</Typography>
 						</Box>

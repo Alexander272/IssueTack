@@ -176,7 +176,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 							<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 								Выдача лицензии
 							</Typography>
-							<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+							<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 								Выдача мест сотруднику или устройству
 							</Typography>
 						</Box>

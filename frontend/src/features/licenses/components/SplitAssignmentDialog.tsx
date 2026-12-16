@@ -127,7 +127,7 @@ export const SplitAssignmentDialog: FC<Props> = ({ license, assignment, onClose 
 					<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 						Разбить на людей
 					</Typography>
-					<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+					<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 						Исходная выдача будет заменена отдельными по числу частей
 					</Typography>
 				</Box>

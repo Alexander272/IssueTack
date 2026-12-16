@@ -101,7 +101,7 @@ export const LinkHolderDialog: FC<Props> = ({ licenseId, assignment, mode, onClo
 					<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 						{mode === 'user' ? 'Привязать к сотруднику' : 'Привязать к оборудованию'}
 					</Typography>
-					<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+					<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 						Сейчас: «{licenseHolderLabel(assignment)}»
 					</Typography>
 				</Box>

@@ -93,7 +93,7 @@ export const EquipmentStockDialog: FC<Props> = ({ open, onClose, unit, mode }) =
 					<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 						{isWriteOff ? 'Списать количество' : 'Добавить количество'}
 					</Typography>
-					<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+					<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 						{unit.name} · остаток {unit.quantity} {unitLabel}
 					</Typography>
 				</Stack>

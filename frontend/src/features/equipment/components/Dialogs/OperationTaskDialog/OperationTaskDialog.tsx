@@ -146,7 +146,7 @@ export const OperationTaskDialog: FC<OperationTaskDialogProps> = ({ open, onClos
 					<Typography variant='h6' sx={{ fontWeight: 700 }}>
 						{isEditing ? 'Редактирование правила' : 'Новое правило автоматической задачи'}
 					</Typography>
-					<Typography variant='caption' sx={{ color: '#6b7280', display: 'block', fontSize: '12px' }}>
+					<Typography variant='caption' component='p' sx={{ color: '#6b7280', display: 'block', fontSize: '12px' }}>
 						{isEditing
 							? 'Измените условие срабатывания и параметры заявки'
 							: 'Создаёт заявку после события или при приближении срока'}

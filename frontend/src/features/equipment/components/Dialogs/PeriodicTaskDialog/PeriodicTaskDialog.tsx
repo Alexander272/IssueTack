@@ -130,7 +130,7 @@ export const PeriodicTaskDialog: FC<PeriodicTaskDialogProps> = ({ open, onClose,
 					<Typography variant='h6' sx={{ fontWeight: 700 }}>
 						{isEditing ? 'Редактирование шаблона' : 'Новый шаблон периодической задачи'}
 					</Typography>
-					<Typography variant='caption' sx={{ color: '#6b7280', display: 'block', fontSize: '12px' }}>
+					<Typography variant='caption' component='p' sx={{ color: '#6b7280', display: 'block', fontSize: '12px' }}>
 						{isEditing
 							? 'Измените параметры шаблона'
 							: 'Будет применяться ко всему оборудованию выбранного типа'}

@@ -107,7 +107,7 @@ export const LicenseImportDialog: FC<Props> = ({ open, onClose }) => {
 					<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 						Импорт лицензий
 					</Typography>
-					<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+					<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 						Загрузка лицензий из файла Excel или CSV
 					</Typography>
 				</Stack>

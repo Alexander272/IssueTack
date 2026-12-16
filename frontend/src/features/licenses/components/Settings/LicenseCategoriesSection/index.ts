@@ -1,0 +1,1 @@
+export { LicenseCategoriesSection } from './LicenseCategoriesSection'

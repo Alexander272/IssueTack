@@ -179,7 +179,7 @@ export const EquipmentAssignDialog: FC<Props> = ({ open, onClose, unit }) => {
 					<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 						Выдача оборудования
 					</Typography>
-					<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+					<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 						Передача оборудования сотруднику под подпись
 					</Typography>
 				</Stack>

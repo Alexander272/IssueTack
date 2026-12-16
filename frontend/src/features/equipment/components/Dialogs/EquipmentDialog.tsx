@@ -83,7 +83,7 @@ export const EquipmentDialog: FC<Props> = ({ open, onClose, unit, onDeleted }) =
 					<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 						{isEdit ? 'Редактирование оборудования' : 'Новое оборудование'}
 					</Typography>
-					<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+					<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 						{isEdit
 							? 'Обновите данные единицы'
 							: willBeCommissioned

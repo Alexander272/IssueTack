@@ -18,11 +18,7 @@ import dayjs from 'dayjs'
 
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 import type { ILicense } from '../types/license'
-import {
-	useCreateLicenseMutation,
-	useDeleteLicenseMutation,
-	useUpdateLicenseMutation,
-} from '../licensesApiSlice'
+import { useCreateLicenseMutation, useDeleteLicenseMutation, useUpdateLicenseMutation } from '../licensesApiSlice'
 import { LicenseForm } from './LicenseDialog/LicenseForm'
 import { buildLicenseDTO, toFormValues, validateLicenseForm, type LicenseFormValues } from './LicenseDialog/form'
 
@@ -132,7 +128,7 @@ export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, on
 							<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 								{isEdit ? 'Редактирование лицензии' : 'Новая лицензия'}
 							</Typography>
-							<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+							<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 								{isEdit ? 'Обновите реквизиты лицензии' : 'Лицензия будет добавлена в реестр'}
 							</Typography>
 						</Box>
@@ -141,7 +137,7 @@ export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, on
 						</IconButton>
 					</DialogTitle>
 
-					<DialogContent dividers sx={{ px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 3 } }}>
+					<DialogContent dividers sx={{ px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 3, md: 1.5 } }}>
 						<LicenseForm license={license} />
 					</DialogContent>
 

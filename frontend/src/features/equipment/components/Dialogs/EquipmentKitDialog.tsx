@@ -240,7 +240,7 @@ export const EquipmentKitDialog: FC<Props> = ({ open, onClose, unit, onDeleted }
 					<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 						{isEdit ? 'Редактирование комплекта' : 'Новый комплект'}
 					</Typography>
-					<Typography variant='caption' sx={{ color: '#6b7280' }}>
+					<Typography variant='caption' component='p' sx={{ color: '#6b7280' }}>
 						{isEdit
 							? 'Реквизиты комплекта; состав правится в карточке'
 							: 'Комплект и его состав сохраняются вместе'}

@@ -118,7 +118,7 @@ export const EquipmentDefectDialog: FC<Props> = ({ open, onClose, unit }) => {
 					<Typography variant='h6' sx={{ fontWeight: 'bold' }}>
 						Добавить дефект
 					</Typography>
-					<Typography variant='caption' sx={{ color: 'text.secondary' }}>
+					<Typography variant='caption' component='p' sx={{ color: 'text.secondary' }}>
 						Фиксация неисправности оборудования
 					</Typography>
 				</Stack>
