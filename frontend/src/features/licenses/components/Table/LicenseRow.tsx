@@ -120,7 +120,7 @@ export const LicenseRow: FC<Props> = ({
 
 				{withActions && canWrite && hasFreeSeats(license) ? (
 					<Button
-						aria-label='Добавить держателя'
+						aria-label='Добавить сотрудника или устройство'
 						onClick={e => {
 							e.stopPropagation()
 							onAssignFreeSeat()
@@ -140,7 +140,7 @@ export const LicenseRow: FC<Props> = ({
 		</Box>
 	)
 	// Подпись различает одноимённые лицензии: вендор/версия/редакция/идентификатор.
-	const subtitle = [license.vendor, license.version, license.edition, license.externalId, license.shop]
+	const subtitle = [license.version, license.edition, license.externalId, license.shop]
 		.filter(Boolean)
 		.join(' · ')
 
@@ -169,10 +169,10 @@ export const LicenseRow: FC<Props> = ({
 					}}
 				>
 					{license.holders.length > 0 ? (
-						<Tooltip title={expanded ? 'Скрыть держателей' : 'Показать всех держателей'} placement='top'>
+						<Tooltip title={expanded ? 'Скрыть, за кем закреплена' : 'Показать, за кем закреплена'} placement='top'>
 							<IconButton
 								size='small'
-								aria-label={expanded ? 'Скрыть держателей' : 'Показать всех держателей'}
+								aria-label={expanded ? 'Скрыть, за кем закреплена' : 'Показать, за кем закреплена'}
 								sx={{ color: '#9ca3af' }}
 							>
 								{expanded ? (

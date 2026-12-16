@@ -35,7 +35,7 @@ const toFormValues = (settings: ILicenseTaskSettings | undefined): FormValues =>
 })
 
 // Переменные шаблонов задачи — те же токены, что подставляет бэкенд.
-const TEMPLATE_VARIABLES = ['{license}', '{vendor}', '{expiresAt}', '{daysLeft}', '{seats}', '{site}', '{holders}'] as const
+const TEMPLATE_VARIABLES = ['{license}', '{expiresAt}', '{daysLeft}', '{seats}', '{site}', '{holders}'] as const
 const DAY_PRESETS = [7, 14, 30, 60] as const
 
 const TASK_TITLE_ID = 'license-task-title'
@@ -335,7 +335,7 @@ export const LicenseExpirySettingsSection: FC = () => {
 									<TextField
 										id={TASK_DESCRIPTION_ID}
 										label='Описание задачи'
-										placeholder='Пусто — составной текст со сроком, площадкой, местами и держателями'
+										placeholder='Пусто — составной текст со сроком, площадкой, местами и закреплениями'
 										multiline
 										fullWidth
 										minRows={4}
@@ -402,7 +402,7 @@ export const LicenseExpirySettingsSection: FC = () => {
 											}
 											label={
 												<Typography sx={{ fontSize: 13, color: '#475569' }}>
-													Не создавать задачу, если у лицензии включено автопродление вендором
+													Не создавать задачу, если у лицензии включено автопродление
 												</Typography>
 											}
 										/>

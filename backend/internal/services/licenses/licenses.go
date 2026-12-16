@@ -110,6 +110,13 @@ type Licenses interface {
 	// GetHints — distinct вендоры/версии реалма для freeSolo-подсказок формы.
 	GetHints(ctx context.Context, realmID uuid.UUID) (*models.LicenseHints, error)
 
+	// Категории лицензий: список — всем с license:read, мутации — только
+	// начальнику реалма (supervisor, как настройки авто-задачи).
+	GetCategories(ctx context.Context, realmID uuid.UUID) ([]*models.LicenseCategory, error)
+	CreateCategory(ctx context.Context, actorID uuid.UUID, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error)
+	UpdateCategory(ctx context.Context, actorID uuid.UUID, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error)
+	DeleteCategory(ctx context.Context, actorID, realmID, id uuid.UUID) error
+
 	Assign(ctx context.Context, dto *models.AssignLicenseDTO) ([]*models.LicenseAssignment, error)
 	ReturnAssignment(ctx context.Context, dto *models.ReturnLicenseDTO) error
 	// TransferAssignment переносит лицензию другому держателю: прежняя выдача

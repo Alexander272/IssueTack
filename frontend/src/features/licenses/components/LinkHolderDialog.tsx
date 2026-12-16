@@ -66,7 +66,7 @@ export const LinkHolderDialog: FC<Props> = ({ licenseId, assignment, mode, onClo
 			assignmentId: assignment.id,
 			body: mode === 'user' ? { holderUserId: selectedUser!.id } : { equipmentId: selectedEquipment!.id },
 		}).unwrap()
-		toast.success('Держатель привязан')
+		toast.success('Уточнено, за кем закреплена')
 		onClose()
 	}
 

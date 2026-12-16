@@ -129,6 +129,10 @@ func licenseSnapshot(l *models.License) map[string]any {
 	if site == "" {
 		site = "none"
 	}
+	category := l.CategoryName
+	if category == "" {
+		category = "none"
+	}
 	return map[string]any{
 		"name":               l.Name,
 		"vendor":             l.Vendor,
@@ -145,9 +149,29 @@ func licenseSnapshot(l *models.License) map[string]any {
 		"shop":               l.Shop,
 		"orderNumber":        l.OrderNumber,
 		"site":               site,
+		"category":           category,
 		"renewalTaskEnabled": l.RenewalTaskEnabled,
 		"notes":              l.Notes,
 	}
+}
+
+// actorDisplayName — человекочитаемое имя актора для снапшота журнала: ФИО
+// из БД, а не username. Actor.Name в сессии — preferred_username из Keycloak
+// («martynov»), в журнал он попадать не должен. Резолв best-effort: не нашёлся
+// пользователь — остаётся Actor.Name, операция из-за имени не падает.
+func (s *LicenseService) actorDisplayName(ctx context.Context, actor *models.Actor) string {
+	name := actorName(actor)
+	if actor == nil || actor.ID == uuid.Nil || s.users == nil {
+		return name
+	}
+	user, err := s.users.GetByID(ctx, actor.ID)
+	if err != nil {
+		return name
+	}
+	if full := models.PersonName(user.LastName, user.FirstName); full != "" {
+		return full
+	}
+	return name
 }
 
 // logActivity пишет запись журнала в той же транзакции операции. RealmID
@@ -160,7 +184,7 @@ func (s *LicenseService) logActivity(ctx context.Context, tx repository.Tx, acto
 		ID:            uuid.New(),
 		Action:        action,
 		ChangedBy:     actorID(actor),
-		ChangedByName: actorName(actor),
+		ChangedByName: s.actorDisplayName(ctx, actor),
 		EntityType:    models.EntityTypeLicense,
 		EntityID:      license.ID,
 		Entity:        license.Name,

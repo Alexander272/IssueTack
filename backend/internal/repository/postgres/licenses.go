@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -30,6 +31,13 @@ type Licenses interface {
 	Delete(ctx context.Context, dto *models.DelLicenseDTO) error
 	// GetStats — фасетные счётчики по фильтру без самого фасета (search/site/vendor).
 	GetStats(ctx context.Context, filter *models.LicenseFilter) (*models.LicenseStats, error)
+
+	// Категории лицензий (справочник реалма; мутации гейтит сервис по supervisor).
+	GetCategories(ctx context.Context, realmID uuid.UUID) ([]*models.LicenseCategory, error)
+	GetCategoryByID(ctx context.Context, realmID, id uuid.UUID) (*models.LicenseCategory, error)
+	CreateCategory(ctx context.Context, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error)
+	UpdateCategory(ctx context.Context, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error)
+	DeleteCategory(ctx context.Context, realmID, id uuid.UUID) error
 
 	Assign(ctx context.Context, tx Tx, dto *models.AssignLicenseDTO) (*models.LicenseAssignment, error)
 	ReturnAssignment(ctx context.Context, tx Tx, dto *models.ReturnLicenseDTO) error
@@ -113,11 +121,13 @@ func licenseSelectBase() string {
 			%s
 			l.purchase_date::text, l.activation_date::text, l.term_months, l.expires_at::text, l.auto_renew, l.shop, l.order_number,
 			l.site_id, COALESCE(s.name, '') AS site_name,
+			l.category_id, COALESCE(cat.name, '') AS category_name,
 			l.renewal_task_enabled, l.notes, l.created_by, l.created_at, l.updated_at,
 			COUNT(*) OVER() AS total_count
 		FROM %s l
-		LEFT JOIN %s s ON s.id = l.site_id`,
-		Tables.LicenseAssignments, holdersCols, Tables.Licenses, Tables.Sites)
+		LEFT JOIN %s s ON s.id = l.site_id
+		LEFT JOIN %s cat ON cat.id = l.category_id`,
+		Tables.LicenseAssignments, holdersCols, Tables.Licenses, Tables.Sites, Tables.LicenseCategories)
 }
 
 type licenseRow struct {
@@ -196,6 +206,11 @@ func licenseWhere(w *whereBuilder, filter *models.LicenseFilter) {
 		w.add(fmt.Sprintf(`EXISTS (SELECT 1 FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL AND a.holder_user_id = ANY($%d::uuid[]))`,
 			Tables.LicenseAssignments, w.idx))
 		w.args = append(w.args, filter.HolderIDs)
+	}
+	if len(filter.CategoryIDs) > 0 {
+		w.idx++
+		w.add(fmt.Sprintf("l.category_id = ANY($%d::uuid[])", w.idx))
+		w.args = append(w.args, filter.CategoryIDs)
 	}
 	if filter.ExpiresFrom != nil && *filter.ExpiresFrom != "" {
 		w.idx++
@@ -350,14 +365,14 @@ func (r *LicenseRepo) Create(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 
 	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, name, vendor, external_id, version, edition, login, password, license_key, total_seats,
 			purchase_date, activation_date, expires_at, auto_renew, shop, order_number, site_id,
-			renewal_task_enabled, notes, created_by, term_months)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::date, NULLIF($13, '')::date, NULLIF($14, '')::date, $15, $16, $17, $18, $19, $20, $21, $22)`,
+			renewal_task_enabled, notes, created_by, term_months, category_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::date, NULLIF($13, '')::date, NULLIF($14, '')::date, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
 		Tables.Licenses)
 
 	_, err := r.getExec(tx).Exec(ctx, query,
 		id, dto.RealmID, dto.Name, dto.Vendor, dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password, dto.LicenseKey, dto.TotalSeats,
 		dto.PurchaseDate, dto.ActivationDate, dto.ExpiresAt, dto.AutoRenew, dto.Shop, dto.OrderNumber, dto.SiteID,
-		enabled, dto.Notes, dto.CreatedBy, dto.TermMonths)
+		enabled, dto.Notes, dto.CreatedBy, dto.TermMonths, dto.CategoryID)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -378,13 +393,13 @@ func (r *LicenseRepo) Update(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 			purchase_date=NULLIF($11, '')::date, activation_date=NULLIF($12, '')::date,
 			expires_at=NULLIF($13, '')::date, auto_renew=$14,
 			shop=$15, order_number=$16, site_id=$17,
-			renewal_task_enabled=$18, notes=$19, term_months=$21, updated_at=NOW()
+			renewal_task_enabled=$18, notes=$19, term_months=$21, category_id=$22, updated_at=NOW()
 		WHERE id=$1 AND realm_id=$20`, Tables.Licenses)
 
 	res, err := r.getExec(tx).Exec(ctx, query,
 		dto.ID, dto.Name, dto.Vendor, dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password, dto.LicenseKey, dto.TotalSeats,
 		dto.PurchaseDate, dto.ActivationDate, dto.ExpiresAt, dto.AutoRenew, dto.Shop, dto.OrderNumber, dto.SiteID,
-		enabled, dto.Notes, dto.RealmID, dto.TermMonths)
+		enabled, dto.Notes, dto.RealmID, dto.TermMonths, dto.CategoryID)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -474,6 +489,77 @@ func (r *LicenseRepo) ensureShop(ctx context.Context, tx Tx, realmID uuid.UUID, 
 		ON CONFLICT (realm_id, name) DO NOTHING`, Tables.EquipmentShops)
 	if _, err := r.getExec(tx).Exec(ctx, query, realmID, name); err != nil {
 		return MapError(fmt.Errorf("failed to ensure shop: %w", err))
+	}
+	return nil
+}
+
+// GetCategories — справочник категорий реалма по алфавиту.
+func (r *LicenseRepo) GetCategories(ctx context.Context, realmID uuid.UUID) ([]*models.LicenseCategory, error) {
+	query := fmt.Sprintf(`SELECT id, realm_id, name, created_at, updated_at FROM %s
+		WHERE realm_id = $1 ORDER BY lower(name)`, Tables.LicenseCategories)
+	rows, err := r.db.Query(ctx, query, realmID)
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	defer rows.Close()
+
+	data := []*models.LicenseCategory{}
+	for rows.Next() {
+		item := &models.LicenseCategory{}
+		if err := rows.Scan(&item.ID, &item.RealmID, &item.Name, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return nil, MapError(fmt.Errorf("scan row error: %w", err))
+		}
+		data = append(data, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, MapError(fmt.Errorf("rows iteration error: %w", err))
+	}
+	return data, nil
+}
+
+func (r *LicenseRepo) GetCategoryByID(ctx context.Context, realmID, id uuid.UUID) (*models.LicenseCategory, error) {
+	query := fmt.Sprintf(`SELECT id, realm_id, name, created_at, updated_at FROM %s
+		WHERE id = $1 AND realm_id = $2`, Tables.LicenseCategories)
+	item := &models.LicenseCategory{}
+	err := r.db.QueryRow(ctx, query, id, realmID).Scan(&item.ID, &item.RealmID, &item.Name, &item.CreatedAt, &item.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, models.ErrNotFound
+	}
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	return item, nil
+}
+
+func (r *LicenseRepo) CreateCategory(ctx context.Context, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error) {
+	id := uuid.New()
+	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, name) VALUES ($1, $2, $3)`, Tables.LicenseCategories)
+	if _, err := r.db.Exec(ctx, query, id, dto.RealmID, strings.TrimSpace(dto.Name)); err != nil {
+		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	return r.GetCategoryByID(ctx, dto.RealmID, id)
+}
+
+func (r *LicenseRepo) UpdateCategory(ctx context.Context, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error) {
+	query := fmt.Sprintf(`UPDATE %s SET name = $3, updated_at = NOW() WHERE id = $1 AND realm_id = $2`, Tables.LicenseCategories)
+	res, err := r.db.Exec(ctx, query, *dto.ID, dto.RealmID, strings.TrimSpace(dto.Name))
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	if res.RowsAffected() == 0 {
+		return nil, models.ErrNotFound
+	}
+	return r.GetCategoryByID(ctx, dto.RealmID, *dto.ID)
+}
+
+func (r *LicenseRepo) DeleteCategory(ctx context.Context, realmID, id uuid.UUID) error {
+	query := fmt.Sprintf(`DELETE FROM %s WHERE id = $1 AND realm_id = $2`, Tables.LicenseCategories)
+	res, err := r.db.Exec(ctx, query, id, realmID)
+	if err != nil {
+		return MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	if res.RowsAffected() == 0 {
+		return models.ErrNotFound
 	}
 	return nil
 }

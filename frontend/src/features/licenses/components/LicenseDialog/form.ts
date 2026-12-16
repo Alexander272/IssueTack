@@ -25,6 +25,7 @@ export type LicenseFormValues = {
 	shop: string
 	orderNumber: string
 	siteId: string
+	categoryId: string
 	renewalTaskEnabled: boolean
 	notes: string
 }
@@ -53,6 +54,7 @@ export const toFormValues = (license: ILicense | null): LicenseFormValues =>
 				shop: license.shop,
 				orderNumber: license.orderNumber,
 				siteId: license.siteId ?? '',
+				categoryId: license.categoryId ?? '',
 				renewalTaskEnabled: license.renewalTaskEnabled,
 				notes: license.notes,
 			}
@@ -77,6 +79,7 @@ export const toFormValues = (license: ILicense | null): LicenseFormValues =>
 				shop: '',
 				orderNumber: '',
 				siteId: '',
+				categoryId: '',
 				renewalTaskEnabled: true,
 				notes: '',
 			}
@@ -117,6 +120,7 @@ export const buildLicenseDTO = (form: LicenseFormValues, license: ILicense | nul
 	shop: form.shop.trim(),
 	orderNumber: form.orderNumber.trim(),
 	siteId: form.siteId || null,
+	categoryId: form.categoryId || null,
 	renewalTaskEnabled: form.renewalTaskEnabled,
 	notes: form.notes,
 })

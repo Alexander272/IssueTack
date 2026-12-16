@@ -37,7 +37,7 @@ type Props = {
 	onEdit?: (license: ILicense) => void
 }
 
-// Фасет, поиск и измерения поповера персистятся в URL (?focus=soon&q=…&sites=…&vendors=…):
+// Фасет, поиск и измерения поповера персистятся в URL (?focus=soon&q=…&sites=…&categories=…):
 // ссылка коллеге показывает тот же срез, обновление страницы вид не сбрасывает.
 
 // Контейнер списка лицензий — как EquipmentList: состояние фильтров и
@@ -135,7 +135,7 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 	const handleResetSectionFilters = useCallback(
 		() =>
 			updateParams(
-				licenseFilterValuesToParams({ vendors: [], siteIds: [], holderIds: [], expiresFrom: '', expiresTo: '' }),
+				licenseFilterValuesToParams({ siteIds: [], holderIds: [], categoryIds: [], expiresFrom: '', expiresTo: '' }),
 			),
 		[updateParams],
 	)
@@ -164,7 +164,7 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 	}
 
 	const sectionsActive =
-		filterValues.vendors.length > 0 ||
+		filterValues.categoryIds.length > 0 ||
 		filterValues.siteIds.length > 0 ||
 		filterValues.holderIds.length > 0 ||
 		filterValues.expiresFrom !== '' ||
@@ -174,7 +174,13 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 		updateParams({
 			q: null,
 			focus: null,
-			...licenseFilterValuesToParams({ vendors: [], siteIds: [], holderIds: [], expiresFrom: '', expiresTo: '' }),
+			...licenseFilterValuesToParams({
+				siteIds: [],
+				holderIds: [],
+				categoryIds: [],
+				expiresFrom: '',
+				expiresTo: '',
+			}),
 		})
 	}, [updateParams])
 
@@ -233,8 +239,8 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 
 			<ConfirmDialog
 				open={Boolean(detachTarget)}
-				title='Открепить держателя'
-				message={`Открепить «${detachTarget?.holder.label ?? ''}» от лицензии «${detachTarget?.licenseName ?? ''}»? Место освободится для других держателей.`}
+				title='Открепить от лицензии'
+				message={`Открепить «${detachTarget?.holder.label ?? ''}» от лицензии «${detachTarget?.licenseName ?? ''}»? Место освободится для других сотрудников и устройств.`}
 				confirmLabel='Открепить'
 				onConfirm={handleDetachConfirm}
 				onCancel={() => setDetachTarget(null)}

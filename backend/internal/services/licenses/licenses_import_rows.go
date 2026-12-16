@@ -110,6 +110,23 @@ func (s *LicenseImportService) importRow(
 		siteID = &site.ID
 	}
 
+	// Категория по названию; недостающую заводит импорт (категории ведёт
+	// начальник реалма — у не-supervisor создание упадёт в отказ строки).
+	var categoryID *uuid.UUID
+	if categoryName := strings.TrimSpace(columns.cell(row, licColCategory)); categoryName != "" {
+		key := normalizeLicenseImportText(categoryName)
+		if category, ok := refs.categories[key]; ok {
+			categoryID = &category.ID
+		} else if created, err := s.licenses.CreateCategory(ctx, dto.Actor.ID, &models.LicenseCategoryDTO{
+			RealmID: dto.RealmID, Name: categoryName, Actor: dto.Actor,
+		}); err == nil {
+			refs.categories[key] = created
+			categoryID = &created.ID
+		} else {
+			return fail(fmt.Errorf("неизвестная категория «%s» (создать её может начальник реалма в настройках)", categoryName))
+		}
+	}
+
 	created, err := s.licenses.Create(ctx, &models.LicenseDTO{
 		RealmID:            dto.RealmID,
 		Name:               result.Name,
@@ -129,6 +146,7 @@ func (s *LicenseImportService) importRow(
 		Shop:               columns.cell(row, licColShop),
 		OrderNumber:        columns.cell(row, licColOrder),
 		SiteID:             siteID,
+		CategoryID:         categoryID,
 		RenewalTaskEnabled: renewalTaskEnabled,
 		Notes:              columns.cell(row, licColNotes),
 		CreatedBy:          &dto.Actor.ID,

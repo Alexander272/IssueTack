@@ -2,6 +2,7 @@ import type {
 	IAssignLicenseDTO,
 	ILicense,
 	ILicenseAssignment,
+	ILicenseCategory,
 	ILicenseDTO,
 	ILicenseFilter,
 	ILicenseHints,
@@ -52,6 +53,51 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 				method: 'GET',
 			}),
 			providesTags: [{ type: 'Licenses', id: 'ALL' }],
+		}),
+
+		// Справочник категорий: список нужен форме/фильтру всем с license:read,
+		// мутации — только начальнику реалма (проверяет сервис).
+		getLicenseCategories: builder.query<{ data: ILicenseCategory[] }, void>({
+			query: () => ({
+				url: API.licenses.categories,
+				method: 'GET',
+			}),
+			providesTags: [{ type: 'Licenses', id: 'categories' }],
+		}),
+
+		createLicenseCategory: builder.mutation<{ data: ILicenseCategory }, { name: string }>({
+			query: body => ({
+				url: API.licenses.categories,
+				method: 'POST',
+				body,
+			}),
+			invalidatesTags: [
+				{ type: 'Licenses', id: 'categories' },
+				{ type: 'Licenses', id: 'ALL' },
+			],
+		}),
+
+		updateLicenseCategory: builder.mutation<{ data: ILicenseCategory }, { id: string; name: string }>({
+			query: ({ id, name }) => ({
+				url: API.licenses.categoryById(id),
+				method: 'PUT',
+				body: { name },
+			}),
+			invalidatesTags: [
+				{ type: 'Licenses', id: 'categories' },
+				{ type: 'Licenses', id: 'ALL' },
+			],
+		}),
+
+		deleteLicenseCategory: builder.mutation<void, string>({
+			query: id => ({
+				url: API.licenses.categoryById(id),
+				method: 'DELETE',
+			}),
+			invalidatesTags: [
+				{ type: 'Licenses', id: 'categories' },
+				{ type: 'Licenses', id: 'ALL' },
+			],
 		}),
 
 		// Фасетные счётчики: аргумент — фильтр без самого фасета (search/siteId/vendor),
@@ -366,6 +412,10 @@ export const {
 	useGetLicensesQuery,
 	useGetLicenseQuery,
 	useGetLicenseHintsQuery,
+	useGetLicenseCategoriesQuery,
+	useCreateLicenseCategoryMutation,
+	useUpdateLicenseCategoryMutation,
+	useDeleteLicenseCategoryMutation,
 	useGetLicenseStatsQuery,
 	useCreateLicenseMutation,
 	useUpdateLicenseMutation,

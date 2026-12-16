@@ -40,6 +40,7 @@ import { LicenseHoldersCard } from './LicenseHoldersCard'
 import { SecretValue } from './SecretValue'
 import { LicenseKeyHistoryTab } from './LicenseKeyHistoryTab'
 import { LicenseAttachments } from './LicenseAttachments'
+import { LicenseHistoryTab } from './LicenseHistoryTab'
 import { LicenseRenewalTab } from './LicenseRenewalTab'
 
 // Статус-чип шапки — как StatusChip в DetailHeader оборудования: прямоугольный,
@@ -85,7 +86,7 @@ type Props = {
 	onClose: () => void
 }
 
-type TabKey = 'overview' | 'assignments' | 'renewal' | 'keys' | 'attachments'
+type TabKey = 'overview' | 'assignments' | 'history' | 'renewal' | 'keys' | 'attachments'
 
 const fmtDate = (d: string | null) => (d ? getDate(d) : '—')
 
@@ -95,7 +96,7 @@ type SpecRow = { label: string; value: string; mono?: boolean; secret?: boolean;
 // Секретные строки (ключ/пароль) рендерятся SecretValue: маска по умолчанию,
 // раскрытие и копирование — по кнопкам; замаскированные сервером — без кнопок.
 const specsOf = (license: ILicense): SpecRow[] => [
-	{ label: 'Производитель', value: license.vendor || '—' },
+	{ label: 'Категория', value: license.categoryName || '—' },
 	{ label: 'Идентификатор', value: license.externalId || '—', mono: Boolean(license.externalId) },
 	{ label: 'Версия', value: license.version || '—' },
 	{ label: 'Редакция / вид', value: license.edition || '—' },
@@ -142,6 +143,8 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 	const closeMenu = () => setMenuAnchor(null)
 	const canWrite = useCheckPermissions({ anyOf: [PermRules.Licenses.Write] })
 	const canDelete = useCheckPermissions({ anyOf: [PermRules.Licenses.Delete] })
+	// История изменений — тот же гейт, что у эндпоинта журнала активности.
+	const canReadActivityLog = useCheckPermissions({ anyOf: [PermRules.ActivityLog.Read] })
 	// Раскрытие секретов в характеристиках пишется в журнал (best-effort:
 	// показ не должен зависеть от успеха аудита).
 	const [logKeyReveal] = useLogLicenseKeyRevealMutation()
@@ -246,7 +249,7 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 									variant='body2'
 									sx={{ color: '#6b7280', mt: 0.25, display: { xs: 'none', sm: 'block' } }}
 								>
-									{[license.vendor, license.version, license.edition, license.siteName]
+									{[license.version, license.edition, license.siteName]
 										.filter(Boolean)
 										.join(' · ')}
 								</Typography>
@@ -339,6 +342,7 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 							<Tab value='overview' label='Обзор' />
 							<Tab value='attachments' label='Вложения' />
 							<Tab value='assignments' label={`Выдачи (${openHolders.length})`} />
+							{canReadActivityLog && <Tab value='history' label='История' />}
 							<Tab value='renewal' label={`Задачи (${renewalTasksCount})`} />
 							<Tab value='keys' label='Ключи' />
 						</Tabs>
@@ -538,6 +542,10 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 								canWrite={canWrite}
 								onAssign={() => setAssignOpen(true)}
 							/>
+						)}
+
+						{tab === 'history' && canReadActivityLog && (
+							<LicenseHistoryTab licenseId={license.id} assignments={assignments} />
 						)}
 
 						{tab === 'renewal' && <LicenseRenewalTab license={license} canWrite={canWrite} />}

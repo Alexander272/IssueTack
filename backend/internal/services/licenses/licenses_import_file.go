@@ -172,6 +172,7 @@ func detectLicenseCSVDelimiter(text string) rune {
 // Ключи полей лицензии в заголовках файла.
 const (
 	licColName       = "name"
+	licColCategory   = "category"
 	licColVendor     = "vendor"
 	licColVersion    = "version"
 	licColEdition    = "edition"
@@ -200,6 +201,8 @@ var licHeaderAliases = map[string]string{
 	"наименование": licColName, "наименование лицензии": licColName, "название": licColName,
 	"имя": licColName, "лицензия": licColName, "продукт": licColName, "оборудование": licColName,
 	"name": licColName, "license": licColName, "product": licColName,
+
+	"категория": licColCategory, "категория лицензии": licColCategory, "category": licColCategory,
 
 	"производитель": licColVendor, "вендор": licColVendor, "vendor": licColVendor,
 	"manufacturer": licColVendor, "бренд": licColVendor, "торговая марка": licColVendor,

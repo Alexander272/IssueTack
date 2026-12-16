@@ -24,7 +24,7 @@ import { useAppSelector } from '@/hooks/redux'
 import { getRealm } from '@/features/realms/realmSlice'
 import { useGetLicenseTaskSettingsQuery } from '@/features/realms/realmsApiSlice'
 import type { ILicense } from '../../types/license'
-import { useGetLicenseHintsQuery } from '../../licensesApiSlice'
+import { useGetLicenseCategoriesQuery, useGetLicenseHintsQuery } from '../../licensesApiSlice'
 import { useGetAllEquipmentShopsQuery } from '@/features/equipment/equipmentApiSlice'
 import { CollapsibleSection } from '../CollapsibleSection'
 import { SecretField } from '../SecretField'
@@ -75,6 +75,8 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 	const prevSeatsRef = useRef<number | null>(null)
 	const { data: hintsData } = useGetLicenseHintsQuery()
 	const hints = hintsData?.data
+	const { data: categoriesData } = useGetLicenseCategoriesQuery()
+	const categoryOptions = categoriesData?.data ?? []
 	// Магазины — общий с оборудованием справочник плюс уже встречавшиеся в
 	// лицензиях (бэкенд их объединяет в hints.shops; здесь только equipment-часть).
 	const { data: equipmentShopsData } = useGetAllEquipmentShopsQuery()
@@ -125,7 +127,7 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 	// freeSolo-подсказка (магазин у оборудования): выбрать из уже встречавшихся
 	// или ввести новое значение с клавиатуры.
 	const freeSoloField = (
-		name: 'vendor' | 'version' | 'shop',
+		name: 'version' | 'shop',
 		label: string,
 		options: string[],
 		placeholder: string,
@@ -283,7 +285,24 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 						/>
 					</Field>
 				</Box>
-				{freeSoloField('vendor', 'Производитель / вендор', hints?.vendors ?? [], 'Microsoft')}
+				<Field label='Категория'>
+					<Controller
+						name='categoryId'
+						control={control}
+						render={({ field }) => (
+							<Autocomplete
+								options={categoryOptions}
+								getOptionLabel={option => option.name}
+								getOptionKey={option => option.id}
+								isOptionEqualToValue={(option, value) => option.id === value.id}
+								value={categoryOptions.find(option => option.id === field.value) ?? null}
+								onChange={(_e, value) => field.onChange(value?.id ?? '')}
+								noOptionsText='Категорий пока нет — добавьте в настройках лицензий'
+								renderInput={params => <TextField {...params} placeholder='Необязательно' />}
+							/>
+						)}
+					/>
+				</Field>
 				{freeSoloField('version', 'Версия продукта', hints?.versions ?? [], 'Office 2021, Windows 11…')}
 				<Field label='Редакция / вид лицензии'>
 					<TextField fullWidth {...register('edition')} placeholder='Home & Business, Professional, OEM…' />
@@ -570,7 +589,7 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 						render={({ field }) => (
 							<SwitchCard
 								title='Автопродление'
-								description='Вендор продлевает подписку самостоятельно'
+								description='Подписка продлевается сама, задачу создавать не нужно'
 								checked={field.value}
 								onChange={field.onChange}
 							/>

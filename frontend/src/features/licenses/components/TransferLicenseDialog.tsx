@@ -79,7 +79,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 
 	const onSubmit = handleSubmit(async form => {
 		if (!form.user && !form.holderName.trim() && !form.equipment) {
-			toast.error('Укажите нового держателя: пользователя, ФИО или оборудование')
+			toast.error('Укажите, за кого закрепить: сотрудника, ФИО или устройство')
 			return
 		}
 		try {
@@ -151,7 +151,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 						dividers
 						sx={{ display: 'flex', flexDirection: 'column', gap: 2, px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 2 } }}
 					>
-						<Field label='Новый держатель (пользователь)'>
+						<Field label='Закрепить за сотрудником'>
 							<Controller
 								name='user'
 								control={control}

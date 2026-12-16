@@ -339,6 +339,44 @@ func TestLicenseRepo_GetStatsFacets_IT(t *testing.T) {
 	assert.Equal(t, 0, vendorStats.OverLimit)
 }
 
+// Категории: CRUD справочника, ссылка у лицензии, фильтр по категориям,
+// удаление категории обнуляет ссылку (FK SET NULL).
+func TestLicenseRepo_Categories_IT(t *testing.T) {
+	pool := itPool(t)
+	ctx := context.Background()
+	repo := NewLicenseRepo(pool, NewTransactionRepo(pool))
+
+	realmID := uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO realms (id, code, name) VALUES ($1, $2, $3)`,
+		realmID, "liccat-"+realmID.String()[:8], "License Category Test Realm")
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM realms WHERE id = $1`, realmID) })
+
+	category, err := repo.CreateCategory(ctx, &models.LicenseCategoryDTO{RealmID: realmID, Name: "CAD/САПР"})
+	require.NoError(t, err)
+	assert.Equal(t, "CAD/САПР", category.Name)
+
+	lic, err := repo.Create(ctx, nil, &models.LicenseDTO{
+		RealmID: realmID, Name: "Компас-3D", LicenseKey: "KEY-CAT-IT", TotalSeats: 3, CategoryID: &category.ID,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "CAD/САПР", lic.CategoryName)
+
+	list, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID, CategoryIDs: []uuid.UUID{category.ID}})
+	require.NoError(t, err)
+	assert.Len(t, list, 1)
+
+	renamed, err := repo.UpdateCategory(ctx, &models.LicenseCategoryDTO{ID: &category.ID, RealmID: realmID, Name: "САПР"})
+	require.NoError(t, err)
+	assert.Equal(t, "САПР", renamed.Name)
+
+	require.NoError(t, repo.DeleteCategory(ctx, realmID, category.ID))
+	after, err := repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: lic.ID, RealmID: realmID})
+	require.NoError(t, err)
+	assert.Nil(t, after.CategoryID)
+	assert.Equal(t, "", after.CategoryName)
+}
+
 // LinkHolder на живой БД: holder_name NOT NULL — привязка обязана ставить
 // пустую строку, а не NULL (регресс с 23502 на проде).
 func TestLicenseRepo_LinkHolder_IT(t *testing.T) {

@@ -97,7 +97,7 @@ export const Header: FC<Props> = ({ onCreate, onImport, onExport }) => {
 						Лицензии
 					</Typography>
 					<Typography variant='body2' sx={{ color: '#6b7280', mt: 0.25 }}>
-						Ключи, места и держатели программных лицензий — сроки, активации и выдачи
+						Ключи и места программных лицензий — сроки, активации и выдачи
 					</Typography>
 				</Box>
 

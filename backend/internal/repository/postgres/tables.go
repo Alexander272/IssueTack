@@ -58,6 +58,7 @@ var Tables = struct {
 	EquipmentPeriodicTaskInstances string
 	EquipmentOperationTasks        string
 	Licenses                       string
+	LicenseCategories              string
 	LicenseAssignments             string
 	LicenseTaskSettings            string
 	LicenseRenewalTasks            string
@@ -116,6 +117,7 @@ var Tables = struct {
 	EquipmentPeriodicTaskInstances: "equipment_periodic_task_instances",
 	EquipmentOperationTasks:        "equipment_operation_tasks",
 	Licenses:                       "licenses",
+	LicenseCategories:              "license_categories",
 	LicenseAssignments:             "license_assignments",
 	LicenseTaskSettings:            "license_task_settings",
 	LicenseRenewalTasks:            "license_renewal_tasks",

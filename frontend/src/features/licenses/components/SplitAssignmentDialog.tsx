@@ -17,6 +17,7 @@ import {
 import { PlusIcon, ScissorsIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
+import { pluralize } from '@/utils/plural'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
 import type { IUserData } from '@/features/user/types/user'
 import type { ILicense, ILicenseAssignment } from '../types/license'
@@ -91,7 +92,7 @@ export const SplitAssignmentDialog: FC<Props> = ({ license, assignment, onClose 
 				),
 			},
 		}).unwrap()
-		toast.success(`Выдача разбита на ${validParts.length} держателей`)
+		toast.success(`Выдача разделена на ${validParts.length} ${pluralize(validParts.length, ['часть', 'части', 'частей'])}`)
 		onClose()
 	}
 

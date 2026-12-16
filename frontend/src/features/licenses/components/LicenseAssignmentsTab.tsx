@@ -132,7 +132,7 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 
 	const renderHeader = () => (
 		<Box sx={{ ...columnsSx, py: 1.25, bgcolor: '#f8fafc', borderBottom: '1px solid #e5e7eb' }}>
-			<Typography sx={headerCellSx}>Держатель</Typography>
+			<Typography sx={headerCellSx}>Закреплена за</Typography>
 			<Typography sx={{ ...headerCellSx, display: { xs: 'none', sm: 'block' } }}>Тип</Typography>
 			{hasSiteColumn && (
 				<Typography sx={{ ...headerCellSx, display: { xs: 'none', sm: 'block' } }}>Площадка</Typography>
@@ -337,7 +337,7 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 						fullWidth
 						value={query}
 						onChange={e => setQuery(e.target.value)}
-						placeholder='Поиск по держателям'
+						placeholder='Поиск по сотрудникам и устройствам'
 						sx={{ flexGrow: 1, minWidth: { xs: 220, sm: 160 } }}
 						slotProps={{
 							input: {
@@ -395,7 +395,7 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 			<ConfirmDialog
 				open={Boolean(returnTarget)}
 				title='Возврат выдачи'
-				message={`Вернуть места у «${returnTarget ? licenseHolderLabel(returnTarget) : ''}»? Лицензия освободит эти места для других держателей.`}
+				message={`Вернуть места у «${returnTarget ? licenseHolderLabel(returnTarget) : ''}»? Лицензия освободит эти места для других сотрудников и устройств.`}
 				confirmLabel='Вернуть'
 				onConfirm={handleReturn}
 				onCancel={() => setReturnTarget(null)}

@@ -2,6 +2,7 @@ package licenses
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -128,6 +129,24 @@ func TestLicenseService_AssignMultiHoldersAndSeatLimit(t *testing.T) {
 	require.NoError(t, d.svc.ReturnAssignment(context.Background(), &models.ReturnLicenseDTO{
 		AssignmentID: got[0].ID, RealmID: d.realmID, Actor: d.actor(),
 	}))
+
+	// Журнал: возврат фиксирует актора и снапшот выдачи (не только assignmentId).
+	var returnedLog *models.ActivityLogDTO
+	for _, entry := range d.logs.entries {
+		if entry.Action == "returned" {
+			returnedLog = entry
+		}
+	}
+	require.NotNil(t, returnedLog, "возврат обязан писать запись журнала")
+	assert.Equal(t, d.actorID, returnedLog.ChangedBy)
+	assert.NotEmpty(t, returnedLog.ChangedByName)
+	require.NotNil(t, returnedLog.NewValues)
+	var returnedSnap map[string]any
+	require.NoError(t, json.Unmarshal(*returnedLog.NewValues, &returnedSnap))
+	assert.Equal(t, got[0].ID.String(), returnedSnap["assignmentId"])
+	assert.Contains(t, returnedSnap, "holder")
+	assert.Contains(t, returnedSnap, "seats")
+	assert.Contains(t, returnedSnap, "returnedAt")
 	_, err = d.svc.Assign(context.Background(), &models.AssignLicenseDTO{
 		LicenseID: created.ID, RealmID: d.realmID, Seats: 1, Actor: d.actor(),
 		Holders: []models.LicenseHolderInput{{HolderUserID: &user3}},
@@ -436,6 +455,19 @@ func TestLicenseService_LinkAndSplitFreeHolder(t *testing.T) {
 	require.NoError(t, d.svc.LinkHolder(context.Background(), &models.LinkLicenseHolderDTO{
 		LicenseID: license.ID, RealmID: d.realmID, AssignmentID: free.ID, HolderUserID: &userID, Actor: d.actor(),
 	}))
+
+	// Журнал привязки фиксирует вид связи — фронт формулирует «связал с сотрудником/оборудованием» точно.
+	var linkLog *models.ActivityLogDTO
+	for _, entry := range d.logs.entries {
+		if entry.Action == "holder_linked" {
+			linkLog = entry
+		}
+	}
+	require.NotNil(t, linkLog)
+	require.NotNil(t, linkLog.NewValues)
+	var linkSnap map[string]any
+	require.NoError(t, json.Unmarshal(*linkLog.NewValues, &linkSnap))
+	assert.Equal(t, "employee", linkSnap["kind"])
 	assignments, err := d.svc.GetAssignments(context.Background(), d.realmID, license.ID)
 	require.NoError(t, err)
 	require.Len(t, assignments, 1)
@@ -458,6 +490,44 @@ func TestLicenseService_LinkAndSplitFreeHolder(t *testing.T) {
 	assignments, err = d.svc.GetAssignments(context.Background(), d.realmID, license.ID)
 	require.NoError(t, err)
 	assert.Len(t, assignments, 3, "оригинал заменён двумя частями, привязанная выдача на месте")
+}
+
+// Категории: ведёт только начальник реалма; имя уникально без учёта регистра;
+// лицензия с несуществующей категорией — отказ входа.
+func TestLicenseService_CategoriesSupervisorOnly(t *testing.T) {
+	d := newTestService()
+
+	d.supervisor.ok = false
+	_, err := d.svc.CreateCategory(context.Background(), d.actorID, &models.LicenseCategoryDTO{RealmID: d.realmID, Name: "CAD/САПР"})
+	assert.ErrorIs(t, err, models.ErrPermissionDenied)
+
+	d.supervisor.ok = true
+	created, err := d.svc.CreateCategory(context.Background(), d.actorID, &models.LicenseCategoryDTO{RealmID: d.realmID, Name: "CAD/САПР"})
+	require.NoError(t, err)
+
+	_, err = d.svc.CreateCategory(context.Background(), d.actorID, &models.LicenseCategoryDTO{RealmID: d.realmID, Name: "cad/сапр"})
+	assert.ErrorIs(t, err, models.ErrInvalidInput, "имя категории уникально без учёта регистра")
+
+	list, err := d.svc.GetCategories(context.Background(), d.realmID)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+
+	bogus := uuid.New()
+	_, err = d.svc.Create(context.Background(), &models.LicenseDTO{Name: "Compass", RealmID: d.realmID, CategoryID: &bogus, TotalSeats: 1})
+	assert.ErrorIs(t, err, models.ErrInvalidInput)
+
+	lic, err := d.svc.Create(context.Background(), &models.LicenseDTO{Name: "Compass", RealmID: d.realmID, CategoryID: &created.ID, TotalSeats: 1})
+	require.NoError(t, err)
+	assert.Equal(t, "CAD/САПР", lic.CategoryName)
+
+	renamed, err := d.svc.UpdateCategory(context.Background(), d.actorID, &models.LicenseCategoryDTO{ID: &created.ID, RealmID: d.realmID, Name: "САПР"})
+	require.NoError(t, err)
+	assert.Equal(t, "САПР", renamed.Name)
+
+	require.NoError(t, d.svc.DeleteCategory(context.Background(), d.actorID, d.realmID, created.ID))
+	after, err := d.svc.GetByID(context.Background(), d.actorID, &models.GetLicenseByIdDTO{ID: lic.ID, RealmID: d.realmID})
+	require.NoError(t, err)
+	assert.Nil(t, after.CategoryID, "удаление категории обнуляет ссылку лицензии")
 }
 
 func TestLicenseService_SplitExceedsSeats(t *testing.T) {

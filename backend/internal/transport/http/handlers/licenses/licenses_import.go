@@ -27,7 +27,7 @@ func registerImport(read, write *gin.RouterGroup, h *Handler) {
 // понимает. Порядок повторяет карточку лицензии.
 var importTemplateHeaders = []string{
 	"Название",
-	"Вендор",
+	"Категория",
 	"Версия",
 	"Редакция / вид лицензии",
 	"Идентификатор лицензии",
@@ -52,7 +52,7 @@ var importTemplateHeaders = []string{
 // сотрудник запишется свободным ФИО.
 var importTemplateExample = []string{
 	"Microsoft 365 Business",
-	"Microsoft",
+	"Офисные",
 	"Office 2021",
 	"Home & Business",
 	"SUB-948210-RU",
@@ -79,7 +79,7 @@ var importTemplateExample = []string{
 // в статусе pending, а не бессрочная.
 var importTemplateExamplePending = []string{
 	"Пример: лицензия в запасе",
-	"Microsoft",
+	"",
 	"",
 	"",
 	"",

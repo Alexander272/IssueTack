@@ -136,9 +136,9 @@ export const LicensesTable: FC<Props> = ({
 										title={
 											holdersExpansion.hasItems
 												? holdersExpansion.allExpanded
-													? 'Свернуть всех держателей'
-													: 'Развернуть всех держателей'
-												: 'Нет открытых держателей'
+													? 'Свернуть закрепления'
+													: 'Развернуть закрепления'
+												: 'Нет закреплений'
 										}
 									>
 										<span>
@@ -146,7 +146,7 @@ export const LicensesTable: FC<Props> = ({
 												size='small'
 												disabled={!holdersExpansion.hasItems}
 												aria-label={
-													holdersExpansion.allExpanded ? 'Свернуть всех держателей' : 'Развернуть всех держателей'
+													holdersExpansion.allExpanded ? 'Свернуть закрепления' : 'Развернуть закрепления'
 												}
 												onClick={holdersExpansion.allExpanded ? holdersExpansion.collapseAll : holdersExpansion.expandAll}
 												sx={{ color: '#6b7280' }}
@@ -162,7 +162,7 @@ export const LicensesTable: FC<Props> = ({
 								)}
 							</TableCell>
 							<TableCell sx={headerCellSx}>Название</TableCell>
-							<TableCell sx={{ ...headerCellSx, width: 230 }}>Держатели</TableCell>
+							<TableCell sx={{ ...headerCellSx, width: 230 }}>Закреплена за</TableCell>
 							<TableCell sx={{ ...headerCellSx, width: 170 }}>Места</TableCell>
 							<TableCell sx={{ ...headerCellSx, width: 160 }}>Действует до</TableCell>
 							<TableCell sx={{ ...headerCellSx, width: 170 }}>Площадка</TableCell>

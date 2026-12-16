@@ -205,6 +205,32 @@ func TestLicenseImportService_TermColumn(t *testing.T) {
 	assert.Nil(t, pending.ExpiresAt, "без активации даты окончания ещё нет — pending, не бессрочная")
 }
 
+// Колонка «Категория»: существующая находит по имени, недостающую импорт
+// заводит в справочник сам (у начальника реалма) и переиспользует в файле.
+func TestLicenseImportService_CategoryColumn(t *testing.T) {
+	d := newTestService()
+	svc := newImportService(d, uuid.New(), uuid.New())
+
+	csvContent := "Название;Категория;Всего мест\n" +
+		"Компас-3D;CAD/САПР;5\n" +
+		"nanoCAD;CAD/САПР;2\n"
+
+	result, err := svc.Import(context.Background(), &models.LicenseImportDTO{
+		RealmID: d.realmID, FileName: "licenses.csv", Actor: d.actor(),
+		File: strings.NewReader(csvContent),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 2, result.Created)
+
+	lic, err := d.repo.GetByID(context.Background(), &models.GetLicenseByIdDTO{ID: *result.Rows[0].LicenseID, RealmID: d.realmID})
+	require.NoError(t, err)
+	assert.Equal(t, "CAD/САПР", lic.CategoryName)
+
+	categories, err := d.svc.GetCategories(context.Background(), d.realmID)
+	require.NoError(t, err)
+	assert.Len(t, categories, 1, "вторая строка переиспользует заведённую категорию")
+}
+
 func TestParseLicenseInitials(t *testing.T) {
 	for _, tt := range []struct {
 		input    string
@@ -251,6 +277,41 @@ func TestSplitLicenseHolders_RunTogether(t *testing.T) {
 	assert.Equal(t,
 		[]string{"SmarTest2 (ХП)"},
 		splitLicenseHolders("SmarTest2 (ХП)"))
+}
+
+// Составной сегмент выгрузки оборудования («Название (инвентарный) (s/n …)»):
+// точного совпадения нет, но токен инвентарного/серийного однозначно указывает
+// на единицу. Токены двух разных единиц — неоднозначность, совпадений нет.
+func TestLicenseEquipmentIndex_FindCompositeSegment(t *testing.T) {
+	strPtr := func(s string) *string { return &s }
+	asusID, otherID := uuid.New(), uuid.New()
+
+	index := newLicenseEquipmentIndex()
+	index.add(&models.Equipment{
+		ID: asusID, Name: `Ноутбук 14" ASUS Laptop 14 F415JA-EB1737W`,
+		InventoryNumber: strPtr("asus-service-11"), SerialNumber: strPtr("N1N0CX08V72302B"),
+	})
+	index.add(&models.Equipment{
+		ID: otherID, Name: "Ноутбук ASUS F15 FX507ZC4-HN009",
+		InventoryNumber: strPtr("gmx-service15"),
+	})
+
+	unit, ok := index.find(`Ноутбук 14" ASUS Laptop 14 F415JA-EB1737W (asus-service-11) (s/n N1N0CX08V72302B)`)
+	require.True(t, ok)
+	assert.Equal(t, asusID, unit.ID)
+
+	unit, ok = index.find("Ноутбук ASUS F15 FX507ZC4-HN009 (gmx-service15)")
+	require.True(t, ok)
+	assert.Equal(t, otherID, unit.ID)
+
+	// Токены двух разных единиц в одном сегменте — неоднозначно.
+	_, ok = index.find("asus-service-11 gmx-service15")
+	assert.False(t, ok)
+
+	// Точное совпадение по имени/инвентарному продолжает работать.
+	unit, ok = index.find("asus-service-11")
+	require.True(t, ok)
+	assert.Equal(t, asusID, unit.ID)
 }
 
 func TestLicenseImportService_MissingNameColumn(t *testing.T) {

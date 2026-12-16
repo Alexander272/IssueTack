@@ -65,10 +65,10 @@ export const RenewalPreviewCard: FC<Props> = ({
 			.replaceAll('{daysLeft}', String(days))
 			.replaceAll('{holders}', SAMPLE.holders)
 
-	const previewTitle = title.trim() ? fill(title) : `Обновить лицензию: ${SAMPLE.license} (${SAMPLE.vendor})`
+	const previewTitle = title.trim() ? fill(title) : `Обновить лицензию: ${SAMPLE.license}`
 	const previewBody = description.trim()
 		? fill(description)
-		: `Лицензия «${SAMPLE.license}» (${SAMPLE.vendor}) истекает ${SAMPLE.expiresAt}.\nПлощадка: ${SAMPLE.site}. Мест занято: ${SAMPLE.seats}.\nВыдана: ${SAMPLE.holders}.\nПосле продления обновите дату окончания в карточке лицензии.`
+		: `Лицензия «${SAMPLE.license}» истекает ${SAMPLE.expiresAt}.\nПлощадка: ${SAMPLE.site}. Мест занято: ${SAMPLE.seats}.\nВыдана: ${SAMPLE.holders}.\nПосле продления обновите дату окончания в карточке лицензии.`
 
 	const priorityStyle = PRIORITY_STYLES[priority]
 

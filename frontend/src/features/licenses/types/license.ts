@@ -48,6 +48,9 @@ export interface ILicense {
 	orderNumber: string
 	siteId: string | null
 	siteName: string
+	/** Категория по назначению продукта; null — не задана. */
+	categoryId: string | null
+	categoryName: string
 	renewalTaskEnabled: boolean
 	notes: string
 	createdBy: string | null
@@ -79,8 +82,18 @@ export interface ILicenseDTO {
 	shop: string
 	orderNumber: string
 	siteId: string | null
+	categoryId?: string | null
 	renewalTaskEnabled: boolean
 	notes: string
+}
+
+/** Категория лицензий из справочника настроек (ведение — менеджер реалма). */
+export interface ILicenseCategory {
+	id: string
+	realmId: string
+	name: string
+	createdAt: string
+	updatedAt: string
 }
 
 export interface ILicenseList {
@@ -90,11 +103,10 @@ export interface ILicenseList {
 
 export interface ILicenseFilter {
 	search?: string
-	vendor?: string
-	vendors?: string[]
 	siteId?: string
 	siteIds?: string[]
 	holderIds?: string[]
+	categoryIds?: string[]
 	expiresFrom?: string
 	expiresTo?: string
 	status?: LicenseStatus | ''
@@ -108,9 +120,9 @@ export interface ILicenseFilter {
 
 /** Измерения поповера фильтров (как EquipmentFilters у оборудования). */
 export interface LicenseFilterValues {
-	vendors: string[]
 	siteIds: string[]
 	holderIds: string[]
+	categoryIds: string[]
 	/** Диапазон даты окончания (YYYY-MM-DD); пустая строка — не задан. */
 	expiresFrom: string
 	expiresTo: string

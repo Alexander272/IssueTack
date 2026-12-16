@@ -57,6 +57,10 @@ type License struct {
 	OrderNumber string     `json:"orderNumber" db:"order_number"`
 	SiteID      *uuid.UUID `json:"siteId" db:"site_id"`
 	SiteName    string     `json:"siteName" db:"site_name"`
+	// CategoryID/CategoryName — категория по назначению продукта (антивирус,
+	// офисные, CAD…), ортогонально вендору. Категория необязательна.
+	CategoryID   *uuid.UUID `json:"categoryId" db:"category_id"`
+	CategoryName string     `json:"categoryName" db:"category_name"`
 	// RenewalTaskEnabled — создавать ли автоматическую задачу на продление
 	// для этой лицензии (выключено у бессрочных и у продлеваемых вне системы).
 	RenewalTaskEnabled bool       `json:"renewalTaskEnabled" db:"renewal_task_enabled"`
@@ -64,6 +68,24 @@ type License struct {
 	CreatedBy          *uuid.UUID `json:"createdBy" db:"created_by"`
 	CreatedAt          time.Time  `json:"createdAt" db:"created_at"`
 	UpdatedAt          time.Time  `json:"updatedAt" db:"updated_at"`
+}
+
+// LicenseCategory — категория лицензий реалма по назначению продукта
+// (антивирус, офисные, CAD…). Справочник ведут менеджеры реалма (настройки).
+type LicenseCategory struct {
+	ID        uuid.UUID `json:"id" db:"id"`
+	RealmID   uuid.UUID `json:"realmId" db:"realm_id"`
+	Name      string    `json:"name" db:"name"`
+	CreatedAt time.Time `json:"createdAt" db:"created_at"`
+	UpdatedAt time.Time `json:"updatedAt" db:"updated_at"`
+}
+
+// LicenseCategoryDTO — создание/переименование категории.
+type LicenseCategoryDTO struct {
+	ID      *uuid.UUID `json:"id" db:"id"`
+	RealmID uuid.UUID  `json:"realmId" db:"realm_id"`
+	Name    string     `json:"name" db:"name" binding:"required"`
+	Actor   *Actor     `json:"-"`
 }
 
 // LicenseHints — подсказки freeSolo-полей формы: уже встречавшиеся вендоры
@@ -149,6 +171,7 @@ type LicenseDTO struct {
 	Shop               string     `json:"shop" db:"shop"`
 	OrderNumber        string     `json:"orderNumber" db:"order_number"`
 	SiteID             *uuid.UUID `json:"siteId" db:"site_id"`
+	CategoryID         *uuid.UUID `json:"categoryId" db:"category_id"`
 	RenewalTaskEnabled *bool      `json:"renewalTaskEnabled" db:"renewal_task_enabled"`
 	Notes              string     `json:"notes" db:"notes"`
 	CreatedBy          *uuid.UUID `json:"-" db:"created_by"`
@@ -178,6 +201,8 @@ type LicenseFilter struct {
 	SiteID    *uuid.UUID  `form:"siteId,parser=encoding.TextUnmarshaler" json:"siteId"`
 	SiteIDs   []uuid.UUID `form:"siteIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"siteIds"`
 	HolderIDs []uuid.UUID `form:"holderIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"holderIds"`
+	// CategoryIDs — мультиселект категорий из поповера фильтров.
+	CategoryIDs []uuid.UUID `form:"categoryIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"categoryIds"`
 	// ExpiresFrom/ExpiresTo — диапазон даты окончания (YYYY-MM-DD), как «Срок»
 	// в фильтрах заявок; NULL expires_at в диапазон не попадает.
 	ExpiresFrom *string `form:"expiresFrom" json:"expiresFrom"`

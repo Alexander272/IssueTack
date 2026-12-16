@@ -136,7 +136,6 @@ const SearchPaletteDialog: FC = () => {
 					key: `license-${license.id}`,
 					title: license.name,
 					subtitle: [
-						license.vendor,
 						license.version,
 						license.edition,
 						license.externalId,

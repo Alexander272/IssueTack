@@ -61,6 +61,98 @@ func (s *LicenseService) GetStats(ctx context.Context, filter *models.LicenseFil
 	return data, nil
 }
 
+func (s *LicenseService) GetCategories(ctx context.Context, realmID uuid.UUID) ([]*models.LicenseCategory, error) {
+	data, err := s.repo.GetCategories(ctx, realmID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license categories. error: %w", err)
+	}
+	return data, nil
+}
+
+// checkCategoryNameUnique — имя категории в реалме уникально без учёта регистра
+// (страхует уникальный индекс БД человекочитаемой ошибкой входа).
+func (s *LicenseService) checkCategoryNameUnique(ctx context.Context, realmID uuid.UUID, name string, excludeID *uuid.UUID) error {
+	existing, err := s.repo.GetCategories(ctx, realmID)
+	if err != nil {
+		return fmt.Errorf("failed to get license categories. error: %w", err)
+	}
+	for _, item := range existing {
+		if excludeID != nil && item.ID == *excludeID {
+			continue
+		}
+		if strings.EqualFold(item.Name, name) {
+			return models.ErrInvalidInput
+		}
+	}
+	return nil
+}
+
+func (s *LicenseService) CreateCategory(ctx context.Context, actorID uuid.UUID, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error) {
+	// Справочник ведёт только начальник реалма и выше — как настройки продления.
+	if err := s.checkSupervisor(ctx, actorID, dto.RealmID); err != nil {
+		return nil, err
+	}
+	dto.Name = strings.TrimSpace(dto.Name)
+	if dto.Name == "" {
+		return nil, models.ErrInvalidInput
+	}
+	if err := s.checkCategoryNameUnique(ctx, dto.RealmID, dto.Name, nil); err != nil {
+		return nil, err
+	}
+	created, err := s.repo.CreateCategory(ctx, dto)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create license category. error: %w", err)
+	}
+	return created, nil
+}
+
+func (s *LicenseService) UpdateCategory(ctx context.Context, actorID uuid.UUID, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error) {
+	if err := s.checkSupervisor(ctx, actorID, dto.RealmID); err != nil {
+		return nil, err
+	}
+	if dto.ID == nil {
+		return nil, models.ErrInvalidInput
+	}
+	dto.Name = strings.TrimSpace(dto.Name)
+	if dto.Name == "" {
+		return nil, models.ErrInvalidInput
+	}
+	if err := s.checkCategoryNameUnique(ctx, dto.RealmID, dto.Name, dto.ID); err != nil {
+		return nil, err
+	}
+	updated, err := s.repo.UpdateCategory(ctx, dto)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update license category. error: %w", err)
+	}
+	return updated, nil
+}
+
+func (s *LicenseService) DeleteCategory(ctx context.Context, actorID, realmID, id uuid.UUID) error {
+	if err := s.checkSupervisor(ctx, actorID, realmID); err != nil {
+		return err
+	}
+	if err := s.repo.DeleteCategory(ctx, realmID, id); err != nil {
+		return fmt.Errorf("failed to delete license category. error: %w", err)
+	}
+	return nil
+}
+
+// validateLicenseCategory нормализует пустой uuid в отсутствие категории и
+// проверяет, что указанная категория существует в том же реалме.
+func (s *LicenseService) validateLicenseCategory(ctx context.Context, dto *models.LicenseDTO) error {
+	if dto.CategoryID == nil {
+		return nil
+	}
+	if *dto.CategoryID == uuid.Nil {
+		dto.CategoryID = nil
+		return nil
+	}
+	if _, err := s.repo.GetCategoryByID(ctx, dto.RealmID, *dto.CategoryID); err != nil {
+		return models.ErrInvalidInput
+	}
+	return nil
+}
+
 // normalizeDates валидирует и нормализует даты/цену DTO in-place.
 func normalizeDates(dto *models.LicenseDTO) error {
 	var err error
@@ -148,6 +240,9 @@ func (s *LicenseService) Create(ctx context.Context, dto *models.LicenseDTO) (*m
 	if dto.TotalSeats < 0 {
 		return nil, models.ErrInvalidInput
 	}
+	if err := s.validateLicenseCategory(ctx, dto); err != nil {
+		return nil, err
+	}
 	if err := applyTermMonths(dto, nil); err != nil {
 		return nil, err
 	}
@@ -193,6 +288,9 @@ func (s *LicenseService) Update(ctx context.Context, dto *models.LicenseDTO) (*m
 	previous, err := s.repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: *dto.ID, RealmID: dto.RealmID})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get license. error: %w", err)
+	}
+	if err := s.validateLicenseCategory(ctx, dto); err != nil {
+		return nil, err
 	}
 	// Срок/дату окончания разрешаем от прежней карточки до валидации дат:
 	// сдвиг активации должен пересчитать ExpiresAt ещё до проверки порядка дат.

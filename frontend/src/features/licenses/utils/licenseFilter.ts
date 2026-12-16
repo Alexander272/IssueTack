@@ -20,7 +20,7 @@ export type ParsedLicenseParams = {
 }
 
 /**
- * Единая точка чтения URL-параметров реестра (?focus=&q=&sites=&vendors=&holders=&from=&to=;
+ * Единая точка чтения URL-параметров реестра (?focus=&q=&sites=&holders=&categories=&from=&to=;
  * легаси ?site= — одна площадка). Список, фасетные счётчики и экспорт в шапке
  * должны видеть один и тот же срез — парсинг и маппинг живут только здесь.
  */
@@ -31,9 +31,9 @@ export const parseLicenseFilterParams = (params: URLSearchParams): ParsedLicense
 		focus: parseLicenseFocus(params.get('focus')),
 		search: params.get('q') ?? '',
 		values: {
-			vendors: splitCsv(params.get('vendors')),
-			siteIds: sites.length > 0 ? sites : legacySite ? [legacySite] : [],
+						siteIds: sites.length > 0 ? sites : legacySite ? [legacySite] : [],
 			holderIds: splitCsv(params.get('holders')),
+			categoryIds: splitCsv(params.get('categories')),
 			expiresFrom: params.get('from') ?? '',
 			expiresTo: params.get('to') ?? '',
 		},
@@ -42,10 +42,10 @@ export const parseLicenseFilterParams = (params: URLSearchParams): ParsedLicense
 
 /** Значения поповера обратно в URL-параметры (csv; пусто — удалить параметр). */
 export const licenseFilterValuesToParams = (values: LicenseFilterValues): Record<string, string | null> => ({
-	vendors: values.vendors.length > 0 ? values.vendors.join(',') : null,
 	sites: values.siteIds.length > 0 ? values.siteIds.join(',') : null,
 	site: null,
 	holders: values.holderIds.length > 0 ? values.holderIds.join(',') : null,
+	categories: values.categoryIds.length > 0 ? values.categoryIds.join(',') : null,
 	from: values.expiresFrom || null,
 	to: values.expiresTo || null,
 })
@@ -73,9 +73,9 @@ export const buildLicenseFilter = (args: {
 						? 'pending'
 						: undefined,
 		noFreeSeats: focus === 'nofree' || undefined,
-		vendors: values && values.vendors.length > 0 ? values.vendors : undefined,
 		siteIds: values && values.siteIds.length > 0 ? values.siteIds : undefined,
 		holderIds: values && values.holderIds.length > 0 ? values.holderIds : undefined,
+		categoryIds: values && values.categoryIds.length > 0 ? values.categoryIds : undefined,
 		expiresFrom: values?.expiresFrom || undefined,
 		expiresTo: values?.expiresTo || undefined,
 		sort: 'expiresAt_asc',

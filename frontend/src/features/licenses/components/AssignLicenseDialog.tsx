@@ -122,7 +122,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 			holders.push({ equipmentId: form.equipment.id })
 		}
 		if (holders.length === 0) {
-			toast.error('Укажите хотя бы одного держателя: пользователя, ФИО или оборудование')
+			toast.error('Укажите хотя бы одного: сотрудника, ФИО или устройство')
 			return
 		}
 		try {
@@ -136,7 +136,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 					comment: form.comment,
 				},
 			}).unwrap()
-			toast.success(holders.length > 1 ? `Выдано держателям: ${holders.length}` : 'Лицензия выдана')
+			toast.success('Лицензия выдана')
 			onClose()
 		} catch {
 			// Ошибку уже показал apiSlice (например, не хватает свободных мест).
@@ -177,7 +177,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 								Выдача лицензии
 							</Typography>
 							<Typography variant='caption' sx={{ color: 'text.secondary' }}>
-								Передача мест лицензии держателям
+								Выдача мест сотруднику или устройству
 							</Typography>
 						</Box>
 						<IconButton onClick={onClose} sx={{ color: 'text.secondary' }}>
@@ -234,7 +234,6 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 									{license.totalSeats > 0
 										? `Свободно ${Math.max(0, license.totalSeats - license.usedSeats)} из ${license.totalSeats} мест`
 										: 'Лимит мест не задан'}
-									{license.vendor ? ` · ${license.vendor}` : ''}
 								</Typography>
 							</Box>
 						</Box>
@@ -328,7 +327,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 						</Field>
 
 						<Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
-							<Field label='Мест на держателя'>
+							<Field label='Мест на каждого'>
 								<Controller
 									name='seats'
 									control={control}

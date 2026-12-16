@@ -103,19 +103,34 @@ func (s *LicenseImportService) Import(ctx context.Context, dto *models.LicenseIm
 
 // licenseImportRefs — справочники реалма, разрешённые один раз на весь файл.
 type licenseImportRefs struct {
-	sites     map[string]*models.Site
-	holders   *licenseHolderIndex
-	equipment *licenseEquipmentIndex
+	sites      map[string]*models.Site
+	categories map[string]*models.LicenseCategory
+	holders    *licenseHolderIndex
+	equipment  *licenseEquipmentIndex
 	// keys — существующие ключи (обрезанные) + созданные в ходе этого импорта.
 	keys map[string]bool
 }
 
 func (s *LicenseImportService) loadRefs(ctx context.Context, realmID uuid.UUID) (*licenseImportRefs, error) {
 	refs := &licenseImportRefs{
-		sites:     map[string]*models.Site{},
-		holders:   newLicenseHolderIndex(),
-		equipment: newLicenseEquipmentIndex(),
-		keys:      map[string]bool{},
+		sites:      map[string]*models.Site{},
+		categories: map[string]*models.LicenseCategory{},
+		holders:    newLicenseHolderIndex(),
+		equipment:  newLicenseEquipmentIndex(),
+		keys:       map[string]bool{},
+	}
+
+	categories, err := s.licenses.GetCategories(ctx, realmID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license categories. error: %w", err)
+	}
+	for _, item := range categories {
+		key := normalizeLicenseImportText(item.Name)
+		if key != "" {
+			if _, exists := refs.categories[key]; !exists {
+				refs.categories[key] = item
+			}
+		}
 	}
 
 	if s.keys != nil {
@@ -197,8 +212,26 @@ func (i *licenseEquipmentIndex) add(unit *models.Equipment) {
 }
 
 func (i *licenseEquipmentIndex) find(name string) (*models.Equipment, bool) {
-	unit, ok := i.byKey[normalizeLicenseImportText(name)]
-	return unit, ok
+	normalized := normalizeLicenseImportText(name)
+	if unit, ok := i.byKey[normalized]; ok {
+		return unit, true
+	}
+	// Составной сегмент выгрузки («Ноутбук ASUS … (инвентарный) (s/n …)»): ищем
+	// токены, точно совпадающие с ключами единиц (инвентарный/серийный — обычно
+	// один токен с дефисами). Побеждает только единственная единица; токены
+	// разных единиц — неоднозначность, как у ФИО, и сегмент уходит в свободное имя.
+	var found *models.Equipment
+	for _, token := range strings.Fields(normalized) {
+		unit, ok := i.byKey[token]
+		if !ok {
+			continue
+		}
+		if found != nil && found.ID != unit.ID {
+			return nil, false
+		}
+		found = unit
+	}
+	return found, found != nil
 }
 
 func stringValue(s *string) string {

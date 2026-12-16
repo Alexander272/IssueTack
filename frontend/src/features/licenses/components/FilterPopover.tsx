@@ -9,7 +9,7 @@ import { SelectWithFilter, type Option } from '@/components/SelectWithFilter/Sel
 import { useGetAllSitesQuery } from '@/features/sites/sitesApiSlice'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
 import type { LicenseFilterValues } from '../types/license'
-import { useGetLicenseHintsQuery } from '../licensesApiSlice'
+import { useGetLicenseCategoriesQuery } from '../licensesApiSlice'
 
 type Props = {
 	anchorEl: HTMLElement
@@ -40,18 +40,21 @@ const SECTION_BOX_SX = {
 // каждое изменение уходит сразу. Статус/места здесь нет — это фасет-чипы сводки
 // (дубль давал бы пересечение И с пустым результатом).
 export const FilterPopover: FC<Props> = ({ anchorEl, filters, onChange, onReset, onClose }) => {
-	const { data: hintsData, isLoading: hintsLoading } = useGetLicenseHintsQuery()
+	const { data: categoriesData, isLoading: categoriesLoading } = useGetLicenseCategoriesQuery()
 	const { data: sitesData, isLoading: sitesLoading } = useGetAllSitesQuery()
 	const { data: usersData, isLoading: usersLoading } = useGetRealmUsersQuery()
 
-	const vendorOptions: Option[] = (hintsData?.data?.vendors ?? []).map(vendor => ({ id: vendor, label: vendor }))
+	const categoryOptions: Option[] = (categoriesData?.data ?? []).map(category => ({
+		id: category.id,
+		label: category.name,
+	}))
 	const siteOptions: Option[] = (sitesData?.data ?? []).map(site => ({ id: site.id, label: site.name }))
 	const holderOptions: Option[] = (usersData?.data ?? []).map(user => ({
 		id: user.id,
 		label: `${user.lastName} ${user.firstName} (${user.username})`.trim(),
 	}))
 
-	const selectedVendors = vendorOptions.filter(option => filters.vendors.includes(option.id))
+	const selectedCategories = categoryOptions.filter(option => filters.categoryIds.includes(option.id))
 	const selectedSites = siteOptions.filter(option => filters.siteIds.includes(option.id))
 	const selectedHolders = holderOptions.filter(option => filters.holderIds.includes(option.id))
 
@@ -93,15 +96,16 @@ export const FilterPopover: FC<Props> = ({ anchorEl, filters, onChange, onReset,
 				</Box>
 
 				<Box sx={SECTION_BOX_SX}>
-					<Typography sx={SECTION_TITLE_SX}>Вендор</Typography>
+					<Typography sx={SECTION_TITLE_SX}>Категория</Typography>
 					<SelectWithFilter
 						placeholder='Выберите...'
-						values={selectedVendors}
-						options={vendorOptions}
-						isLoading={hintsLoading}
-						onChange={values => onChange({ vendors: values.map(value => value.id) })}
+						values={selectedCategories}
+						options={categoryOptions}
+						isLoading={categoriesLoading}
+						onChange={values => onChange({ categoryIds: values.map(value => value.id) })}
 					/>
 				</Box>
+
 
 				<Box sx={SECTION_BOX_SX}>
 					<Typography sx={SECTION_TITLE_SX}>Площадка</Typography>
@@ -115,7 +119,7 @@ export const FilterPopover: FC<Props> = ({ anchorEl, filters, onChange, onReset,
 				</Box>
 
 				<Box sx={SECTION_BOX_SX}>
-					<Typography sx={SECTION_TITLE_SX}>Держатель</Typography>
+					<Typography sx={SECTION_TITLE_SX}>Сотрудник или устройство</Typography>
 					<SelectWithFilter
 						placeholder='Выберите...'
 						values={selectedHolders}

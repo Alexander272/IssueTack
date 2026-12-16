@@ -99,14 +99,25 @@ func (s *LicenseService) ReturnAssignment(ctx context.Context, dto *models.Retur
 	if err != nil {
 		return fmt.Errorf("failed to get license. error: %w", err)
 	}
+	old, err := s.repo.GetAssignmentByID(ctx, dto.RealmID, dto.AssignmentID)
+	if err != nil {
+		return fmt.Errorf("failed to get assignment. error: %w", err)
+	}
 	return s.tm.WithinTransaction(ctx, func(tx repository.Tx) error {
 		if err := s.repo.ReturnAssignment(ctx, tx, dto); err != nil {
 			return err
 		}
-		return s.logActivity(ctx, tx, dto.Actor, license, "returned", nil, map[string]any{
-			"assignmentId": dto.AssignmentID.String(),
-			"comment":      dto.Comment,
-		})
+		// Снапшот возврата — как у выдачи (держатель/места/площадка), а не только
+		// assignmentId: история должна читаться без джойна по строке выдачи.
+		// Кто вернул — актор записи журнала, когда — returnedAt.
+		newSnap := assignmentSnapshot(old)
+		returnedAt := time.Now().UTC()
+		if dto.ReturnedAt != nil {
+			returnedAt = *dto.ReturnedAt
+		}
+		newSnap["returnedAt"] = returnedAt.UTC().Format(time.RFC3339)
+		newSnap["comment"] = dto.Comment
+		return s.logActivity(ctx, tx, dto.Actor, license, "returned", assignmentSnapshot(old), newSnap)
 	})
 }
 
@@ -295,7 +306,11 @@ func (s *LicenseService) LinkHolder(ctx context.Context, dto *models.LinkLicense
 		if err := s.repo.LinkHolder(ctx, tx, dto.RealmID, dto.AssignmentID, dto.HolderUserID, dto.EquipmentID); err != nil {
 			return err
 		}
-		return s.logActivity(ctx, tx, dto.Actor, license, "holder_linked", assignmentSnapshot(previous), map[string]any{"holder": label})
+		kind := "device"
+		if hasUser {
+			kind = "employee"
+		}
+		return s.logActivity(ctx, tx, dto.Actor, license, "holder_linked", assignmentSnapshot(previous), map[string]any{"holder": label, "kind": kind})
 	})
 }
 

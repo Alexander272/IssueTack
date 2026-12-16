@@ -25,6 +25,7 @@ func (f *fakeTxManager) WithinTransaction(_ context.Context, fn func(tx reposito
 
 type fakeLicenseRepo struct {
 	licenses       map[uuid.UUID]*models.License
+	categories     map[uuid.UUID]*models.LicenseCategory
 	assignments    map[uuid.UUID]*models.LicenseAssignment
 	settings       map[uuid.UUID]*models.LicenseTaskSettings
 	renewals       []*models.LicenseRenewalTask
@@ -36,6 +37,7 @@ type fakeLicenseRepo struct {
 func newFakeLicenseRepo() *fakeLicenseRepo {
 	return &fakeLicenseRepo{
 		licenses:       map[uuid.UUID]*models.License{},
+		categories:     map[uuid.UUID]*models.LicenseCategory{},
 		assignments:    map[uuid.UUID]*models.LicenseAssignment{},
 		settings:       map[uuid.UUID]*models.LicenseTaskSettings{},
 		ticketStatuses: map[uuid.UUID]string{},
@@ -72,8 +74,13 @@ func (f *fakeLicenseRepo) snapshot() func() {
 		cp := *v
 		history[i] = &cp
 	}
+	categories := make(map[uuid.UUID]*models.LicenseCategory, len(f.categories))
+	for k, v := range f.categories {
+		cp := *v
+		categories[k] = &cp
+	}
 	return func() {
-		f.licenses, f.assignments, f.settings, f.renewals, f.ticketStatuses, f.keyHistory = licenses, assignments, settings, renewals, statuses, history
+		f.licenses, f.assignments, f.settings, f.renewals, f.ticketStatuses, f.keyHistory, f.categories = licenses, assignments, settings, renewals, statuses, history, categories
 	}
 }
 
@@ -90,7 +97,64 @@ func (f *fakeLicenseRepo) usedSeats(licenseID uuid.UUID) int {
 func (f *fakeLicenseRepo) withUsed(l *models.License) *models.License {
 	cp := *l
 	cp.UsedSeats = f.usedSeats(l.ID)
+	if l.CategoryID != nil {
+		if cat, ok := f.categories[*l.CategoryID]; ok {
+			cp.CategoryName = cat.Name
+		}
+	}
 	return &cp
+}
+
+func (f *fakeLicenseRepo) GetCategories(_ context.Context, realmID uuid.UUID) ([]*models.LicenseCategory, error) {
+	data := []*models.LicenseCategory{}
+	for _, c := range f.categories {
+		if c.RealmID == realmID {
+			cp := *c
+			data = append(data, &cp)
+		}
+	}
+	return data, nil
+}
+
+func (f *fakeLicenseRepo) GetCategoryByID(_ context.Context, realmID, id uuid.UUID) (*models.LicenseCategory, error) {
+	c, ok := f.categories[id]
+	if !ok || c.RealmID != realmID {
+		return nil, models.ErrNotFound
+	}
+	cp := *c
+	return &cp, nil
+}
+
+func (f *fakeLicenseRepo) CreateCategory(_ context.Context, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error) {
+	c := &models.LicenseCategory{ID: uuid.New(), RealmID: dto.RealmID, Name: strings.TrimSpace(dto.Name), CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
+	f.categories[c.ID] = c
+	cp := *c
+	return &cp, nil
+}
+
+func (f *fakeLicenseRepo) UpdateCategory(_ context.Context, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error) {
+	c, ok := f.categories[*dto.ID]
+	if !ok || c.RealmID != dto.RealmID {
+		return nil, models.ErrNotFound
+	}
+	c.Name = strings.TrimSpace(dto.Name)
+	cp := *c
+	return &cp, nil
+}
+
+func (f *fakeLicenseRepo) DeleteCategory(_ context.Context, realmID, id uuid.UUID) error {
+	c, ok := f.categories[id]
+	if !ok || c.RealmID != realmID {
+		return models.ErrNotFound
+	}
+	delete(f.categories, id)
+	for _, l := range f.licenses {
+		if l.CategoryID != nil && *l.CategoryID == id {
+			l.CategoryID = nil
+			l.CategoryName = ""
+		}
+	}
+	return nil
 }
 
 func (f *fakeLicenseRepo) Get(_ context.Context, filter *models.LicenseFilter) ([]*models.License, int, error) {
@@ -123,7 +187,7 @@ func (f *fakeLicenseRepo) Create(_ context.Context, _ repository.Tx, dto *models
 		Login: dto.Login, Password: dto.Password, LicenseKey: dto.LicenseKey,
 		TotalSeats: dto.TotalSeats, PurchaseDate: dto.PurchaseDate, ActivationDate: dto.ActivationDate, TermMonths: dto.TermMonths, ExpiresAt: dto.ExpiresAt,
 		AutoRenew: dto.AutoRenew, Shop: dto.Shop, OrderNumber: dto.OrderNumber,
-		SiteID: dto.SiteID, RenewalTaskEnabled: enabled, Notes: dto.Notes, CreatedBy: dto.CreatedBy,
+		SiteID: dto.SiteID, CategoryID: dto.CategoryID, RenewalTaskEnabled: enabled, Notes: dto.Notes, CreatedBy: dto.CreatedBy,
 	}
 	f.licenses[id] = l
 	return f.withUsed(l), nil
@@ -142,6 +206,7 @@ func (f *fakeLicenseRepo) Update(_ context.Context, _ repository.Tx, dto *models
 	l.ExternalID, l.Version, l.Edition, l.Login, l.Password = dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password
 	l.PurchaseDate, l.ActivationDate, l.TermMonths, l.ExpiresAt, l.AutoRenew = dto.PurchaseDate, dto.ActivationDate, dto.TermMonths, dto.ExpiresAt, dto.AutoRenew
 	l.Shop, l.OrderNumber, l.SiteID, l.RenewalTaskEnabled, l.Notes = dto.Shop, dto.OrderNumber, dto.SiteID, enabled, dto.Notes
+	l.CategoryID = dto.CategoryID
 	return f.withUsed(l), nil
 }
 

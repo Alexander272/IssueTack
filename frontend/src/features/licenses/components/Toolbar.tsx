@@ -43,7 +43,7 @@ export const Toolbar: FC<Props> = ({
 	const [filterAnchorEl, setFilterAnchorEl] = useState<HTMLElement | null>(null)
 
 	const activeCount =
-		(filters.vendors.length > 0 ? 1 : 0) +
+		(filters.categoryIds.length > 0 ? 1 : 0) +
 		(filters.siteIds.length > 0 ? 1 : 0) +
 		(filters.holderIds.length > 0 ? 1 : 0) +
 		(filters.expiresFrom || filters.expiresTo ? 1 : 0)
@@ -67,7 +67,7 @@ export const Toolbar: FC<Props> = ({
 			}}
 		>
 			<TextField
-				placeholder='Поиск: название, вендор, магазин или держатель…'
+				placeholder='Поиск: название, магазин, сотрудник или устройство…'
 				value={search}
 				onChange={e => onSearchChange(e.target.value)}
 				slotProps={{
