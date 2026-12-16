@@ -169,12 +169,21 @@ type GetLicenseByIdDTO struct {
 // LicenseFilter — фильтры и пагинация списка лицензий.
 // Status: active | expiring | expired | perpetual | pending (вычисляется SQL).
 type LicenseFilter struct {
-	RealmID   uuid.UUID  `json:"realmId" db:"realm_id"`
-	Search    *string    `form:"search" json:"search"`
-	Vendor    *string    `form:"vendor" json:"vendor"`
-	SiteID    *uuid.UUID `form:"siteId,parser=encoding.TextUnmarshaler" json:"siteId"`
-	Status    *string    `form:"status" json:"status"`
-	FreeSeats bool       `form:"freeSeats" json:"freeSeats"`
+	RealmID uuid.UUID `json:"realmId" db:"realm_id"`
+	Search  *string   `form:"search" json:"search"`
+	Vendor  *string   `form:"vendor" json:"vendor"`
+	// Vendors — мультиселект вендоров из поповера фильтров (точное совпадение
+	// без учёта регистра); SiteIDs/HolderIDs — мультиселекты площадок/держателей.
+	Vendors   []string    `form:"vendors" collection_format:"csv" json:"vendors"`
+	SiteID    *uuid.UUID  `form:"siteId,parser=encoding.TextUnmarshaler" json:"siteId"`
+	SiteIDs   []uuid.UUID `form:"siteIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"siteIds"`
+	HolderIDs []uuid.UUID `form:"holderIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"holderIds"`
+	// ExpiresFrom/ExpiresTo — диапазон даты окончания (YYYY-MM-DD), как «Срок»
+	// в фильтрах заявок; NULL expires_at в диапазон не попадает.
+	ExpiresFrom *string `form:"expiresFrom" json:"expiresFrom"`
+	ExpiresTo   *string `form:"expiresTo" json:"expiresTo"`
+	Status      *string `form:"status" json:"status"`
+	FreeSeats   bool    `form:"freeSeats" json:"freeSeats"`
 	// NoFreeSeats — только лицензии с лимитом, где все места заняты (used >= total).
 	NoFreeSeats bool    `form:"noFreeSeats" json:"noFreeSeats"`
 	Sort        *string `form:"sort" json:"sort"`

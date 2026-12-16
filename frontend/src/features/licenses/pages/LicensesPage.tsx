@@ -12,7 +12,7 @@ import { LicenseDetailModal } from '../components/LicenseDetailModal'
 import { LicenseDialog } from '../components/LicenseDialog'
 import { LicenseImportDialog } from '../components/LicenseImportDialog'
 import { useLazyGetLicensesExportQuery } from '../licensesApiSlice'
-import { buildLicenseFilter, parseLicenseFocus } from '../utils/licenseFilter'
+import { buildLicenseFilter, parseLicenseFilterParams } from '../utils/licenseFilter'
 
 // Страница лицензий — как EquipmentPage: тонкий контейнер композиции.
 // Состояние открытой карточки и диалогов — здесь, фильтры/запросы/пагинация
@@ -37,11 +37,8 @@ export const LicensesPage: FC = () => {
 	const [searchParams] = useSearchParams()
 	const [exportList] = useLazyGetLicensesExportQuery()
 	const handleExport = useCallback(async () => {
-		const filter = buildLicenseFilter({
-			search: searchParams.get('q'),
-			siteId: searchParams.get('site'),
-			focus: parseLicenseFocus(searchParams.get('focus')),
-		})
+		const parsed = parseLicenseFilterParams(searchParams)
+		const filter = buildLicenseFilter({ search: parsed.search, focus: parsed.focus, values: parsed.values })
 		await exportList({
 			filter,
 			filename: `licenses-${new Date().toISOString().slice(0, 10)}.xlsx`,

@@ -248,16 +248,32 @@ func TestLicenseRepo_GetStatsFacets_IT(t *testing.T) {
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM realms WHERE id = $1`, realmID) })
 
 	actor := (*models.Actor)(nil)
-	mk := func(name, key string, total int) uuid.UUID {
+	expiresSoon := time.Now().UTC().AddDate(0, 0, 10).Format("2006-01-02")
+	mk := func(name, key, vendor string, total int, expiresAt *string) uuid.UUID {
 		created, err := repo.Create(ctx, nil, &models.LicenseDTO{
-			RealmID: realmID, Name: name, LicenseKey: key, TotalSeats: total,
+			RealmID: realmID, Name: name, Vendor: vendor, LicenseKey: key, TotalSeats: total, ExpiresAt: expiresAt,
 		})
 		require.NoError(t, err)
 		return created.ID
 	}
-	fullID := mk("StatsFull", "KEY-STATS-FULL", 1)
-	overID := mk("StatsOver", "KEY-STATS-OVER", 2)
-	_ = mk("StatsFree", "KEY-STATS-FREE", 5)
+	fullID := mk("StatsFull", "KEY-STATS-FULL", "Kaspersky", 1, &expiresSoon)
+	overID := mk("StatsOver", "KEY-STATS-OVER", "MS", 2, &expiresSoon)
+	freeID := mk("StatsFree", "KEY-STATS-FREE", "Kaspersky", 5, nil)
+
+	// Держатель-пользователь перерасходной лицензии и площадка полной — для
+	// проверок мультифильтров поповера (HolderIDs/SiteIDs).
+	userID := uuid.New()
+	_, err = pool.Exec(ctx, `INSERT INTO users (id, username, first_name, last_name) VALUES ($1, $2, 'Иван', 'Иванов')`,
+		userID, "stats-"+realmID.String()[:8])
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID) })
+	siteID := uuid.New()
+	_, err = pool.Exec(ctx, `INSERT INTO sites (id, name) VALUES ($1, $2)`, siteID, "StatsSite")
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM sites WHERE id = $1`, siteID) })
+	_, err = pool.Exec(ctx, fmt.Sprintf(`UPDATE %s SET site_id = $2 WHERE id = $1`, Tables.Licenses), fullID, siteID)
+	require.NoError(t, err)
+	_ = freeID
 
 	assign := func(licenseID uuid.UUID, seats int) {
 		_, err := repo.Assign(ctx, nil, &models.AssignLicenseDTO{
@@ -267,7 +283,11 @@ func TestLicenseRepo_GetStatsFacets_IT(t *testing.T) {
 		require.NoError(t, err)
 	}
 	assign(fullID, 1)
-	assign(overID, 2)
+	// Репозиторный Assign пишет топ-левел поля DTO (Holders[] разворачивает сервис).
+	_, err = repo.Assign(ctx, nil, &models.AssignLicenseDTO{
+		LicenseID: overID, RealmID: realmID, Seats: 2, Actor: actor, HolderUserID: &userID,
+	})
+	require.NoError(t, err)
 	// Перерасход — как легаси после урезания лимита: занято 2 при лимите 1.
 	_, err = pool.Exec(ctx, fmt.Sprintf(`UPDATE %s SET total_seats = 1 WHERE id = $1`, Tables.Licenses), overID)
 	require.NoError(t, err)
@@ -291,6 +311,32 @@ func TestLicenseRepo_GetStatsFacets_IT(t *testing.T) {
 	list, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID, NoFreeSeats: true})
 	require.NoError(t, err)
 	assert.Len(t, list, 2)
+
+	// Мультифильтры поповера: вендор, площадка, держатель, диапазон срока.
+	byVendor, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID, Vendors: []string{"kaspersky"}})
+	require.NoError(t, err)
+	assert.Len(t, byVendor, 2, "вендор — точное совпадение без учёта регистра")
+
+	bySite, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID, SiteIDs: []uuid.UUID{siteID}})
+	require.NoError(t, err)
+	assert.Len(t, bySite, 1)
+
+	byHolder, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID, HolderIDs: []uuid.UUID{userID}})
+	require.NoError(t, err)
+	assert.Len(t, byHolder, 1)
+
+	from := time.Now().UTC().Format("2006-01-02")
+	to := time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02")
+	byExpiry, _, err := repo.Get(ctx, &models.LicenseFilter{RealmID: realmID, ExpiresFrom: &from, ExpiresTo: &to})
+	require.NoError(t, err)
+	assert.Len(t, byExpiry, 2, "бессрочная (NULL expires_at) в диапазон не попадает")
+
+	// Фасетная статистика сужается и этими фильтрами (вендор Kaspersky: полная+свободная).
+	vendorStats, err := repo.GetStats(ctx, &models.LicenseFilter{RealmID: realmID, Vendors: []string{"Kaspersky"}})
+	require.NoError(t, err)
+	assert.Equal(t, 2, vendorStats.Total)
+	assert.Equal(t, 1, vendorStats.NoFreeSeats)
+	assert.Equal(t, 0, vendorStats.OverLimit)
 }
 
 // LinkHolder на живой БД: holder_name NOT NULL — привязка обязана ставить

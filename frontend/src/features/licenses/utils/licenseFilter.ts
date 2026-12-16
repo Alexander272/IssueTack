@@ -1,23 +1,67 @@
-import type { ILicenseFilter, LicenseFocus } from '../types/license'
+import type { ILicenseFilter, LicenseFilterValues, LicenseFocus } from '../types/license'
 
 const FOCUS_VALUES: LicenseFocus[] = ['all', 'soon', 'expired', 'nofree', 'notactivated']
 
 export const parseLicenseFocus = (value: string | null): LicenseFocus =>
 	FOCUS_VALUES.includes(value as LicenseFocus) ? (value as LicenseFocus) : 'all'
 
+const splitCsv = (value: string | null): string[] =>
+	value
+		? value
+				.split(',')
+				.map(v => v.trim())
+				.filter(Boolean)
+		: []
+
+export type ParsedLicenseParams = {
+	focus: LicenseFocus
+	search: string
+	values: LicenseFilterValues
+}
+
 /**
- * Единая сборка фильтра реестра из параметров вида (URL: ?focus=&site=&q=):
- * список, фасетные счётчики и экспорт в шапке должны видеть один и тот же
- * срез, поэтому маппинг фокус→status/noFreeSeats живёт только здесь.
+ * Единая точка чтения URL-параметров реестра (?focus=&q=&sites=&vendors=&holders=&from=&to=;
+ * легаси ?site= — одна площадка). Список, фасетные счётчики и экспорт в шапке
+ * должны видеть один и тот же срез — парсинг и маппинг живут только здесь.
+ */
+export const parseLicenseFilterParams = (params: URLSearchParams): ParsedLicenseParams => {
+	const sites = splitCsv(params.get('sites'))
+	const legacySite = params.get('site')
+	return {
+		focus: parseLicenseFocus(params.get('focus')),
+		search: params.get('q') ?? '',
+		values: {
+			vendors: splitCsv(params.get('vendors')),
+			siteIds: sites.length > 0 ? sites : legacySite ? [legacySite] : [],
+			holderIds: splitCsv(params.get('holders')),
+			expiresFrom: params.get('from') ?? '',
+			expiresTo: params.get('to') ?? '',
+		},
+	}
+}
+
+/** Значения поповера обратно в URL-параметры (csv; пусто — удалить параметр). */
+export const licenseFilterValuesToParams = (values: LicenseFilterValues): Record<string, string | null> => ({
+	vendors: values.vendors.length > 0 ? values.vendors.join(',') : null,
+	sites: values.siteIds.length > 0 ? values.siteIds.join(',') : null,
+	site: null,
+	holders: values.holderIds.length > 0 ? values.holderIds.join(',') : null,
+	from: values.expiresFrom || null,
+	to: values.expiresTo || null,
+})
+
+/**
+ * Сборка серверного фильтра: фасет-чип маппится в status/noFreeSeats,
+ * измерения поповера — в vendors/siteIds/holderIds/диапазон срока.
  */
 export const buildLicenseFilter = (args: {
 	search?: string | null
-	siteId?: string | null
 	focus: LicenseFocus
+	values?: LicenseFilterValues
 	limit?: number
 	offset?: number
 }): ILicenseFilter => {
-	const { search, siteId, focus, limit, offset } = args
+	const { search, focus, values, limit, offset } = args
 	return {
 		search: search?.trim() || undefined,
 		status:
@@ -28,8 +72,12 @@ export const buildLicenseFilter = (args: {
 					: focus === 'notactivated'
 						? 'pending'
 						: undefined,
-		siteId: siteId ?? undefined,
 		noFreeSeats: focus === 'nofree' || undefined,
+		vendors: values && values.vendors.length > 0 ? values.vendors : undefined,
+		siteIds: values && values.siteIds.length > 0 ? values.siteIds : undefined,
+		holderIds: values && values.holderIds.length > 0 ? values.holderIds : undefined,
+		expiresFrom: values?.expiresFrom || undefined,
+		expiresTo: values?.expiresTo || undefined,
 		sort: 'expiresAt_asc',
 		limit,
 		offset,

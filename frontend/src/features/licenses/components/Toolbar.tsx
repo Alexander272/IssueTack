@@ -1,28 +1,55 @@
-import type { FC } from 'react'
-import { Autocomplete, Box, Button, TextField } from '@mui/material'
-import { SearchIcon, XIcon } from 'lucide-mui'
+import { useState, type FC, type MouseEvent } from 'react'
+import { Box, Button, TextField } from '@mui/material'
+import { FilterIcon, SearchIcon, XIcon } from 'lucide-mui'
 
 import { SearchPaletteButton } from '@/features/search/SearchPaletteButton'
-import { useGetAllSitesQuery } from '@/features/sites/sitesApiSlice'
+import type { LicenseFilterValues } from '../types/license'
+import { FilterPopover } from './FilterPopover'
 
 type Props = {
 	search: string
 	onSearchChange: (value: string) => void
-	// Статус-фильтр распущен в фасеты-чипы сводки (SummaryChips) — дубль здесь
-	// давал бы пересечение И с пустым результатом; экспорт живёт в шапке страницы.
-	// Тулбар: поиск · площадка · сброс.
-	siteId: string | null
-	onSiteChange: (value: string | null) => void
-	// «Сбросить фильтры» — видна только при активном отборе (showReset).
+	// Измерения поповера (вендор/площадка/держатель/срок) — как EquipmentFilters
+	// у оборудования. Статус/места здесь нет: это фасет-чипы сводки.
+	filters: LicenseFilterValues
+	onFiltersChange: (patch: Partial<LicenseFilterValues>) => void
+	// Сброс только измерений поповера (кнопка внутри поповера).
+	onResetSectionFilters: () => void
+	// «Сбросить фильтры» целиком — видна только при активном отборе (showReset).
 	onResetFilters?: () => void
 	showReset?: boolean
 }
 
-// Тулбар-плашка списка лицензий: поиск и фильтры в одной карточке, как у
-// оборудования. Сброс страницы при смене фильтров — на контейнере списка.
-export const Toolbar: FC<Props> = ({ search, onSearchChange, siteId, onSiteChange, onResetFilters, showReset }) => {
-	const { data: sitesData } = useGetAllSitesQuery()
-	const sites = sitesData?.data ?? []
+const COMMON_BUTTON_SX = {
+	flexShrink: 0,
+	height: 40,
+	borderColor: '#c4c4c4',
+	textTransform: 'none' as const,
+	whiteSpace: 'nowrap' as const,
+	width: { xs: '100%', sm: 'auto' },
+}
+
+// Тулбар-плашка списка лицензий — как у оборудования/заявок: поиск и кнопка
+// «Фильтры» с поповером; сброс страницы при смене фильтров — на контейнере списка.
+export const Toolbar: FC<Props> = ({
+	search,
+	onSearchChange,
+	filters,
+	onFiltersChange,
+	onResetSectionFilters,
+	onResetFilters,
+	showReset,
+}) => {
+	const [filterAnchorEl, setFilterAnchorEl] = useState<HTMLElement | null>(null)
+
+	const activeCount =
+		(filters.vendors.length > 0 ? 1 : 0) +
+		(filters.siteIds.length > 0 ? 1 : 0) +
+		(filters.holderIds.length > 0 ? 1 : 0) +
+		(filters.expiresFrom || filters.expiresTo ? 1 : 0)
+
+	const handleOpenFilters = (e: MouseEvent<HTMLElement>) => setFilterAnchorEl(e.currentTarget)
+	const handleCloseFilters = () => setFilterAnchorEl(null)
 
 	return (
 		<Box
@@ -51,16 +78,36 @@ export const Toolbar: FC<Props> = ({ search, onSearchChange, siteId, onSiteChang
 				}}
 				sx={{ flex: 1, minWidth: { xs: 0, sm: 250 } }}
 			/>
-			<Autocomplete
-				options={sites}
-				getOptionLabel={s => s.name}
-				getOptionKey={option => option.id}
-				isOptionEqualToValue={(o, v) => o.id === v.id}
-				value={sites.find(s => s.id === siteId) ?? null}
-				onChange={(_e, value) => onSiteChange(value?.id ?? null)}
-				sx={{ minWidth: { xs: 0, sm: 220 }, flexShrink: 0 }}
-				renderInput={params => <TextField {...params} label='Площадка' placeholder='Все площадки' />}
-			/>
+			<Button
+				variant='outlined'
+				color='inherit'
+				onClick={handleOpenFilters}
+				sx={{
+					...COMMON_BUTTON_SX,
+					color: activeCount > 0 ? 'primary.main' : '#9ca3af',
+				}}
+			>
+				<FilterIcon sx={{ fontSize: 18, mr: 1 }} />
+				Фильтры
+				{activeCount > 0 && (
+					<Box
+						component='span'
+						sx={{
+							ml: 0.75,
+							bgcolor: 'primary.main',
+							color: '#fff',
+							borderRadius: '10px',
+							px: 0.75,
+							py: 0.125,
+							fontSize: '0.75rem',
+							fontWeight: 600,
+							lineHeight: 1.4,
+						}}
+					>
+						{activeCount}
+					</Box>
+				)}
+			</Button>
 			{showReset && onResetFilters && (
 				<Button
 					size='small'
@@ -78,6 +125,16 @@ export const Toolbar: FC<Props> = ({ search, onSearchChange, siteId, onSiteChang
 				>
 					Сбросить фильтры
 				</Button>
+			)}
+
+			{filterAnchorEl && (
+				<FilterPopover
+					anchorEl={filterAnchorEl}
+					filters={filters}
+					onChange={onFiltersChange}
+					onReset={onResetSectionFilters}
+					onClose={handleCloseFilters}
+				/>
 			)}
 		</Box>
 	)

@@ -23,19 +23,21 @@ const STATUS_COLORS: Record<LicenseStatus, string> = {
 
 export const LicenseStatusBadge: FC<{
 	license: Pick<ILicense, 'expiresAt' | 'termMonths'>
-	// Полная фраза с отсчётом («Истекает через 4 дня») вместо голого состояния:
-	// только для широких мест (карточка диалога выдачи). В таблице бейдж —
-	// однострочное состояние, а отсчёт живёт под датой в колонке «Действует до».
+	// Полная фраза с отсчётом («Истекает через 4 дня») — исключение только для
+	// мест без даты рядом (карточка диалога выдачи): там фраза — единственный
+	// носитель отсчёта, срочность не дублируется.
 	singleLine?: boolean
 }> = ({ license, singleLine }) => {
 	const status = licenseStatusOf(license)
 	const days = licenseDaysLeft(license)
-	const color = STATUS_COLORS[status]
-	let label = LICENSE_STATUS_LABELS[status]
+	// Бейдж отвечает только «каково состояние»: истекающая лицензия — всё ещё
+	// «Активна» (зелёный). Срочность живёт один раз под датой с собственным
+	// градиентом — два тона про один факт рядом не спорят.
+	const displayStatus = status === 'expiring' && !singleLine ? 'active' : status
+	let label = LICENSE_STATUS_LABELS[displayStatus]
 	if (status === 'expiring' && days !== null && singleLine) label = expiringSoonLabel(days)
-	// Градиент срочности — только у полной фразы; у голого состояния цвет ровный,
-	// чтобы бейдж и отсчёт под датой не кричали о срочности по-разному.
-	const badgeColor = status === 'expiring' && days !== null && singleLine ? expiringSoonColor(days) : color
+	const badgeColor =
+		status === 'expiring' && days !== null && singleLine ? expiringSoonColor(days) : STATUS_COLORS[displayStatus]
 
 	return (
 		<Box

@@ -55,9 +55,11 @@ export const Header: FC<Props> = ({ onCreate, onImport, onExport }) => {
 	// Одна и та же кнопка настроек в двух местах: на мобильном — в углу рядом с
 	// заголовком, на десктопе — в ряду действий с кнопками создания.
 	const settingsButton = (
-		<Button variant='text' onClick={openSetting} aria-label='Настройки оборудования' sx={{ minWidth: 46 }}>
-			<SettingsIcon sx={{ fontSize: 22, color: '#000', strokeWidth: 1.5 }} />
-		</Button>
+		<Tooltip title='Настройки оборудования' placement='top'>
+			<Button variant='text' onClick={openSetting} aria-label='Настройки оборудования' sx={{ minWidth: 46 }}>
+				<SettingsIcon sx={{ fontSize: 22, color: '#000', strokeWidth: 1.5 }} />
+			</Button>
+		</Tooltip>
 	)
 
 	// Экспорт — такой же текстовой иконкой, как шестерёнка настроек рядом:

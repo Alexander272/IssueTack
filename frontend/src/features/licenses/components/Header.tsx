@@ -46,14 +46,16 @@ export const Header: FC<Props> = ({ onCreate, onImport, onExport }) => {
 	const menuOpen = Boolean(anchor)
 
 	const settingsButton = (
-		<Button
-			variant='text'
-			onClick={() => navigate(AppRoutes.LicensesSettings)}
-			aria-label='Настройки лицензий'
-			sx={{ minWidth: 46 }}
-		>
-			<SettingsIcon sx={{ fontSize: 22, color: '#000', strokeWidth: 1.5 }} />
-		</Button>
+		<Tooltip title='Настройки лицензий' placement='top'>
+			<Button
+				variant='text'
+				onClick={() => navigate(AppRoutes.LicensesSettings)}
+				aria-label='Настройки лицензий'
+				sx={{ minWidth: 46 }}
+			>
+				<SettingsIcon sx={{ fontSize: 22, color: '#000', strokeWidth: 1.5 }} />
+			</Button>
+		</Tooltip>
 	)
 
 	// Экспорт — такой же текстовой иконкой, как шестерёнка настроек рядом:

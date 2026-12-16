@@ -30,14 +30,7 @@ import {
 	useGetLicenseRenewalTasksQuery,
 	useLogLicenseKeyRevealMutation,
 } from '../licensesApiSlice'
-import {
-	LICENSE_STATUS_LABELS,
-	expiringSoonColor,
-	expiringSoonLabel,
-	hasFreeSeats,
-	licenseDaysLeft,
-	licenseStatusOf,
-} from '../utils/licenseStatus'
+import { LICENSE_STATUS_LABELS, hasFreeSeats, licenseDaysLeft, licenseStatusOf } from '../utils/licenseStatus'
 import { AssignLicenseDialog } from './AssignLicenseDialog'
 import { LICENSE_ACCENT } from './detailConsts'
 import { DetailCard } from './DetailCard'
@@ -61,11 +54,11 @@ const HEADER_STATUS_COLORS: Record<string, string> = {
 
 const HeaderStatusChip: FC<{ license: ILicense }> = ({ license }) => {
 	const status = licenseStatusOf(license)
-	const days = licenseDaysLeft(license)
-	const color = status === 'expiring' && days !== null ? expiringSoonColor(days) : HEADER_STATUS_COLORS[status]
-	let label = LICENSE_STATUS_LABELS[status]
-	if (status === 'expiring' && days !== null) label = expiringSoonLabel(days)
-	if (status === 'expired' && days !== null) label += ` · ${-days} дн. назад`
+	// Только состояние: истекающая — «Активна». Срочность — один раз в спеках
+	// под датой («осталось N дней» с градиентом), здесь дубля нет.
+	const displayStatus = status === 'expiring' ? 'active' : status
+	const color = HEADER_STATUS_COLORS[displayStatus]
+	const label = LICENSE_STATUS_LABELS[displayStatus]
 	return (
 		<Box
 			component='span'

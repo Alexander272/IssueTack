@@ -181,6 +181,32 @@ func licenseWhere(w *whereBuilder, filter *models.LicenseFilter) {
 		w.add(fmt.Sprintf("l.vendor ILIKE $%d", w.idx))
 		w.args = append(w.args, "%"+*filter.Vendor+"%")
 	}
+	if len(filter.Vendors) > 0 {
+		w.idx++
+		w.add(fmt.Sprintf("EXISTS (SELECT 1 FROM unnest($%d::text[]) AS v(x) WHERE l.vendor ILIKE v.x)", w.idx))
+		w.args = append(w.args, filter.Vendors)
+	}
+	if len(filter.SiteIDs) > 0 {
+		w.idx++
+		w.add(fmt.Sprintf("l.site_id = ANY($%d::uuid[])", w.idx))
+		w.args = append(w.args, filter.SiteIDs)
+	}
+	if len(filter.HolderIDs) > 0 {
+		w.idx++
+		w.add(fmt.Sprintf(`EXISTS (SELECT 1 FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL AND a.holder_user_id = ANY($%d::uuid[]))`,
+			Tables.LicenseAssignments, w.idx))
+		w.args = append(w.args, filter.HolderIDs)
+	}
+	if filter.ExpiresFrom != nil && *filter.ExpiresFrom != "" {
+		w.idx++
+		w.add(fmt.Sprintf("l.expires_at >= $%d::date", w.idx))
+		w.args = append(w.args, *filter.ExpiresFrom)
+	}
+	if filter.ExpiresTo != nil && *filter.ExpiresTo != "" {
+		w.idx++
+		w.add(fmt.Sprintf("l.expires_at <= $%d::date", w.idx))
+		w.args = append(w.args, *filter.ExpiresTo)
+	}
 
 	if filter.Status != nil {
 		switch *filter.Status {

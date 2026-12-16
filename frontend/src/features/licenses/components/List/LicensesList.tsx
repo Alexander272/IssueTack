@@ -8,13 +8,19 @@ import { PermRules } from '@/features/access/constants/permissions'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useRowExpansion } from '@/hooks/useRowExpansion'
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
-import type { ILicense, ILicenseHolderRef, ILicenseFilter, LicenseFocus } from '../../types/license'
+import type {
+	ILicense,
+	ILicenseHolderRef,
+	ILicenseFilter,
+	LicenseFilterValues,
+	LicenseFocus,
+} from '../../types/license'
 import {
 	useGetLicensesQuery,
 	useGetLicenseStatsQuery,
 	useReturnLicenseAssignmentMutation,
 } from '../../licensesApiSlice'
-import { buildLicenseFilter, parseLicenseFocus } from '../../utils/licenseFilter'
+import { buildLicenseFilter, licenseFilterValuesToParams, parseLicenseFilterParams } from '../../utils/licenseFilter'
 import { LicenseCard } from '../LicenseCard'
 import { SummaryChips } from '../SummaryChips'
 import { Toolbar } from '../Toolbar'
@@ -31,8 +37,8 @@ type Props = {
 	onEdit?: (license: ILicense) => void
 }
 
-// Фасет, площадка и поиск персистятся в URL (?focus=soon&site=…&q=…): ссылка
-// коллеге показывает тот же срез, обновление страницы вид не сбрасывает.
+// Фасет, поиск и измерения поповера персистятся в URL (?focus=soon&q=…&sites=…&vendors=…):
+// ссылка коллеге показывает тот же срез, обновление страницы вид не сбрасывает.
 
 // Контейнер списка лицензий — как EquipmentList: состояние фильтров и
 // страницы, запросы, сборка строк/карточек; шапка, чипы сводки, тулбар,
@@ -41,31 +47,40 @@ type Props = {
 export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 	const canWrite = useCheckPermissions({ anyOf: [PermRules.Licenses.Write] })
 	const [searchParams, setSearchParams] = useSearchParams()
-	const focus = parseLicenseFocus(searchParams.get('focus'))
-	const siteId = searchParams.get('site')
-	const searchText = searchParams.get('q') ?? ''
+	const queryString = searchParams.toString()
+	const { focus, search: searchText, values: filterValues } = useMemo(
+		() => parseLicenseFilterParams(new URLSearchParams(queryString)),
+		[queryString],
+	)
 	const debouncedSearch = useDebounce(searchText, 300)
 	const [page, setPage] = useState(0)
 
-	// Фасет/площадка меняются снаружи (чипы, ссылка) — страницу сбрасываем
-	// паттерном «adjust state during render» (без эффекта и лишнего запроса).
-	const [prevFilters, setPrevFilters] = useState({ focus, siteId })
-	if (prevFilters.focus !== focus || prevFilters.siteId !== siteId) {
-		setPrevFilters({ focus, siteId })
+	// Любой URL-фильтр меняется снаружи (чипы/поповер/ссылка) — страницу
+	// сбрасываем паттерном «adjust state during render» (без эффекта и лишнего запроса).
+	const [prevQueryString, setPrevQueryString] = useState(queryString)
+	if (prevQueryString !== queryString) {
+		setPrevQueryString(queryString)
 		setPage(0)
 	}
 
 	const filter: ILicenseFilter = useMemo(
-		() => buildLicenseFilter({ search: debouncedSearch, siteId, focus, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
-		[debouncedSearch, focus, siteId, page],
+		() =>
+			buildLicenseFilter({
+				search: debouncedSearch,
+				focus,
+				values: filterValues,
+				limit: PAGE_SIZE,
+				offset: page * PAGE_SIZE,
+			}),
+		[debouncedSearch, focus, filterValues, page],
 	)
 
 	const { data, isLoading } = useGetLicensesQuery(filter)
-	// Фасетные счётчики: множество без самого фасета (только поиск+площадка) —
-	// чип показывает результат клика по нему при текущем виде.
+	// Фасетные счётчики: множество без самого фасета (поиск и измерения
+	// поповера те же) — чип показывает результат клика при текущем виде.
 	const facetedFilter: ILicenseFilter = useMemo(
-		() => ({ search: debouncedSearch.trim() || undefined, siteId: siteId ?? undefined }),
-		[debouncedSearch, siteId],
+		() => buildLicenseFilter({ search: debouncedSearch, focus: 'all', values: filterValues }),
+		[debouncedSearch, filterValues],
 	)
 	const { data: statsData } = useGetLicenseStatsQuery(facetedFilter)
 	const stats = statsData?.data
@@ -84,13 +99,17 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 	const totalPages = Math.ceil(total / PAGE_SIZE) || 1
 	const displayPage = Math.min(page, totalPages - 1)
 
-	const handleSearchChange = useCallback(
-		(value: string) => {
+	// Все фильтры живут в URL одним источником правды: обработчики только
+	// патчат параметры (пустое значение — удалить параметр), страница сбрасывается общим паттерном выше.
+	const updateParams = useCallback(
+		(patch: Record<string, string | null>) => {
 			setSearchParams(
 				prev => {
 					const params = new URLSearchParams(prev)
-					if (value) params.set('q', value)
-					else params.delete('q')
+					Object.entries(patch).forEach(([key, value]) => {
+						if (value) params.set(key, value)
+						else params.delete(key)
+					})
 					return params
 				},
 				{ replace: true },
@@ -98,36 +117,27 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 			setPage(0)
 		},
 		[setSearchParams],
+	)
+
+	const handleSearchChange = useCallback(
+		(value: string) => updateParams({ q: value || null }),
+		[updateParams],
 	)
 	const handleFocusChange = useCallback(
-		(next: LicenseFocus) => {
-			setSearchParams(
-				prev => {
-					const params = new URLSearchParams(prev)
-					if (next === 'all') params.delete('focus')
-					else params.set('focus', next)
-					return params
-				},
-				{ replace: true },
-			)
-			setPage(0)
-		},
-		[setSearchParams],
+		(next: LicenseFocus) => updateParams({ focus: next === 'all' ? null : next }),
+		[updateParams],
 	)
-	const handleSiteChange = useCallback(
-		(value: string | null) => {
-			setSearchParams(
-				prev => {
-					const params = new URLSearchParams(prev)
-					if (value) params.set('site', value)
-					else params.delete('site')
-					return params
-				},
-				{ replace: true },
-			)
-			setPage(0)
-		},
-		[setSearchParams],
+	const handleFiltersChange = useCallback(
+		(patch: Partial<LicenseFilterValues>) =>
+			updateParams(licenseFilterValuesToParams({ ...filterValues, ...patch })),
+		[updateParams, filterValues],
+	)
+	const handleResetSectionFilters = useCallback(
+		() =>
+			updateParams(
+				licenseFilterValuesToParams({ vendors: [], siteIds: [], holderIds: [], expiresFrom: '', expiresTo: '' }),
+			),
+		[updateParams],
 	)
 
 	// Действия из раскрытой строки реестра: назначение на свободное место
@@ -153,20 +163,20 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 		setDetachTarget(null)
 	}
 
-	const filtersActive = searchText.trim() !== '' || siteId !== null || focus !== 'all'
+	const sectionsActive =
+		filterValues.vendors.length > 0 ||
+		filterValues.siteIds.length > 0 ||
+		filterValues.holderIds.length > 0 ||
+		filterValues.expiresFrom !== '' ||
+		filterValues.expiresTo !== ''
+	const filtersActive = searchText.trim() !== '' || focus !== 'all' || sectionsActive
 	const handleResetFilters = useCallback(() => {
-		setSearchParams(
-			prev => {
-				const params = new URLSearchParams(prev)
-				params.delete('focus')
-				params.delete('site')
-				params.delete('q')
-				return params
-			},
-			{ replace: true },
-		)
-		setPage(0)
-	}, [setSearchParams])
+		updateParams({
+			q: null,
+			focus: null,
+			...licenseFilterValuesToParams({ vendors: [], siteIds: [], holderIds: [], expiresFrom: '', expiresTo: '' }),
+		})
+	}, [updateParams])
 
 	return (
 		<>
@@ -178,8 +188,9 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 			<Toolbar
 				search={searchText}
 				onSearchChange={handleSearchChange}
-				siteId={siteId}
-				onSiteChange={handleSiteChange}
+				filters={filterValues}
+				onFiltersChange={handleFiltersChange}
+				onResetSectionFilters={handleResetSectionFilters}
 				onResetFilters={handleResetFilters}
 				showReset={filtersActive}
 			/>

@@ -91,7 +91,12 @@ export interface ILicenseList {
 export interface ILicenseFilter {
 	search?: string
 	vendor?: string
+	vendors?: string[]
 	siteId?: string
+	siteIds?: string[]
+	holderIds?: string[]
+	expiresFrom?: string
+	expiresTo?: string
 	status?: LicenseStatus | ''
 	freeSeats?: boolean
 	/** Только лицензии с лимитом, где все места заняты (фасет «Без свободных мест»). */
@@ -99,6 +104,16 @@ export interface ILicenseFilter {
 	sort?: string
 	limit?: number
 	offset?: number
+}
+
+/** Измерения поповера фильтров (как EquipmentFilters у оборудования). */
+export interface LicenseFilterValues {
+	vendors: string[]
+	siteIds: string[]
+	holderIds: string[]
+	/** Диапазон даты окончания (YYYY-MM-DD); пустая строка — не задан. */
+	expiresFrom: string
+	expiresTo: string
 }
 
 /** Подсказки freeSolo-полей формы: уже встречавшиеся вендоры/версии реалма. */
