@@ -96,6 +96,10 @@ func (h *Handler) getStats(c *gin.Context) {
 	if !ok {
 		return
 	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
 	// Фасетные счётчики: фильтр из query (search/siteId/vendor), сам фасет
 	// (status/свободные места) здесь игнорируется — его сбрасывает репозиторий.
 	filter := &models.LicenseFilter{}
@@ -104,7 +108,7 @@ func (h *Handler) getStats(c *gin.Context) {
 		return
 	}
 	filter.RealmID = realmID
-	data, err := h.service.GetStats(c, filter)
+	data, err := h.service.GetStats(c, actor.ID, filter)
 	if err != nil {
 		response.SendError(c, err)
 		return

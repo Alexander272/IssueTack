@@ -3,6 +3,8 @@ import type {
 	ILicense,
 	ILicenseAssignment,
 	ILicenseCategory,
+	ILicenseCategoryAccess,
+	ILicenseCategoryAccessDTO,
 	ILicenseDTO,
 	ILicenseFilter,
 	ILicenseHints,
@@ -96,6 +98,40 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 			}),
 			invalidatesTags: [
 				{ type: 'Licenses', id: 'categories' },
+				{ type: 'Licenses', id: 'ALL' },
+			],
+		}),
+
+		// Гранты доступа к категориям: список грантов реалма (справочник для
+		// настроек секции). Категория без грантов видна всем с license:read.
+		getLicenseCategoryAccess: builder.query<{ data: ILicenseCategoryAccess[] }, void>({
+			query: () => ({
+				url: API.licenses.categoryAccess,
+				method: 'GET',
+			}),
+			providesTags: [{ type: 'Licenses', id: 'categoryAccess' }],
+		}),
+
+		// Upsert гранта по (категория, subjectType, subjectId).
+		setLicenseCategoryAccess: builder.mutation<{ data: ILicenseCategoryAccess }, ILicenseCategoryAccessDTO>({
+			query: body => ({
+				url: API.licenses.categoryAccess,
+				method: 'POST',
+				body,
+			}),
+			invalidatesTags: [
+				{ type: 'Licenses', id: 'categoryAccess' },
+				{ type: 'Licenses', id: 'ALL' },
+			],
+		}),
+
+		deleteLicenseCategoryAccess: builder.mutation<void, string>({
+			query: id => ({
+				url: API.licenses.categoryAccessById(id),
+				method: 'DELETE',
+			}),
+			invalidatesTags: [
+				{ type: 'Licenses', id: 'categoryAccess' },
 				{ type: 'Licenses', id: 'ALL' },
 			],
 		}),
@@ -416,6 +452,9 @@ export const {
 	useCreateLicenseCategoryMutation,
 	useUpdateLicenseCategoryMutation,
 	useDeleteLicenseCategoryMutation,
+	useGetLicenseCategoryAccessQuery,
+	useSetLicenseCategoryAccessMutation,
+	useDeleteLicenseCategoryAccessMutation,
 	useGetLicenseStatsQuery,
 	useCreateLicenseMutation,
 	useUpdateLicenseMutation,

@@ -88,6 +88,38 @@ type LicenseCategoryDTO struct {
 	Actor   *Actor     `json:"-"`
 }
 
+// LicenseCategoryAccess — грант доступа к категории: субъект (группа или
+// пользователь реалма) может читать и/или писать лицензии этой категории.
+// Категория без грантов доступна всем с license:read/write в реалме;
+// начальник реалма (supervisor) обходит гранты всегда.
+type LicenseCategoryAccess struct {
+	ID          uuid.UUID `json:"id" db:"id"`
+	RealmID     uuid.UUID `json:"realmId" db:"realm_id"`
+	CategoryID  uuid.UUID `json:"categoryId" db:"category_id"`
+	SubjectType string    `json:"subjectType" db:"subject_type"`
+	SubjectID   uuid.UUID `json:"subjectId" db:"subject_id"`
+	CanRead     bool      `json:"canRead" db:"can_read"`
+	CanWrite    bool      `json:"canWrite" db:"can_write"`
+	CreatedAt   time.Time `json:"createdAt" db:"created_at"`
+	UpdatedAt   time.Time `json:"updatedAt" db:"updated_at"`
+}
+
+const (
+	LicenseAccessSubjectGroup = "group"
+	LicenseAccessSubjectUser  = "user"
+)
+
+// LicenseCategoryAccessDTO — установка гранта (upsert по категории+субъекту).
+type LicenseCategoryAccessDTO struct {
+	RealmID     uuid.UUID `json:"-" db:"realm_id"`
+	CategoryID  uuid.UUID `json:"categoryId" db:"category_id" binding:"required"`
+	SubjectType string    `json:"subjectType" db:"subject_type" binding:"required"`
+	SubjectID   uuid.UUID `json:"subjectId" db:"subject_id" binding:"required"`
+	CanRead     bool      `json:"canRead" db:"can_read"`
+	CanWrite    bool      `json:"canWrite" db:"can_write"`
+	Actor       *Actor    `json:"-"`
+}
+
 // LicenseHints — подсказки freeSolo-полей формы: уже встречавшиеся вендоры
 // и версии продуктов реалма (новое значение свободно вводится с клавиатуры).
 type LicenseHints struct {
@@ -214,6 +246,11 @@ type LicenseFilter struct {
 	Sort        *string `form:"sort" json:"sort"`
 	Limit       int     `form:"limit" json:"limit"`
 	Offset      int     `form:"offset" json:"offset"`
+	// CategoryScopeIDs — внутренний скоуп доступа по категориям (ставит сервис
+	// по правам актора, из query не биндится): nil — без ограничений (supervisor
+	// или доступ не настроен), иначе видны только лицензии без категории и из
+	// перечисленных категорий (неограниченные + выданные актору).
+	CategoryScopeIDs []uuid.UUID `json:"-"`
 }
 
 // LicenseStats — фасетные счётчики реестра: считаются по множеству,

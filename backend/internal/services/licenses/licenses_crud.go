@@ -12,6 +12,9 @@ import (
 )
 
 func (s *LicenseService) Get(ctx context.Context, actorID uuid.UUID, filter *models.LicenseFilter) ([]*models.License, int, error) {
+	if err := s.applyCategoryScope(ctx, actorID, filter); err != nil {
+		return nil, 0, err
+	}
 	data, total, err := s.repo.Get(ctx, filter)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to get licenses. error: %w", err)
@@ -29,6 +32,12 @@ func (s *LicenseService) GetByID(ctx context.Context, actorID uuid.UUID, req *mo
 	data, err := s.repo.GetByID(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get license by id. error: %w", err)
+	}
+	if data.CategoryID != nil {
+		ok, err := s.categoryAccessAllowed(ctx, actorID, data.RealmID, *data.CategoryID, false)
+		if err != nil || !ok {
+			return nil, models.ErrPermissionDenied
+		}
 	}
 	attachHolderRefs(data)
 	if !s.canSeeKey(ctx, actorID, req.RealmID) {
@@ -53,7 +62,10 @@ func (s *LicenseService) GetHints(ctx context.Context, realmID uuid.UUID) (*mode
 	return &models.LicenseHints{Vendors: vendors, Versions: versions, Shops: shops}, nil
 }
 
-func (s *LicenseService) GetStats(ctx context.Context, filter *models.LicenseFilter) (*models.LicenseStats, error) {
+func (s *LicenseService) GetStats(ctx context.Context, actorID uuid.UUID, filter *models.LicenseFilter) (*models.LicenseStats, error) {
+	if err := s.applyCategoryScope(ctx, actorID, filter); err != nil {
+		return nil, err
+	}
 	data, err := s.repo.GetStats(ctx, filter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get license stats. error: %w", err)
@@ -243,6 +255,12 @@ func (s *LicenseService) Create(ctx context.Context, dto *models.LicenseDTO) (*m
 	if err := s.validateLicenseCategory(ctx, dto); err != nil {
 		return nil, err
 	}
+	if dto.CategoryID != nil {
+		ok, err := s.categoryAccessAllowed(ctx, actorID(dto.Actor), dto.RealmID, *dto.CategoryID, true)
+		if err != nil || !ok {
+			return nil, models.ErrPermissionDenied
+		}
+	}
 	if err := applyTermMonths(dto, nil); err != nil {
 		return nil, err
 	}
@@ -291,6 +309,12 @@ func (s *LicenseService) Update(ctx context.Context, dto *models.LicenseDTO) (*m
 	}
 	if err := s.validateLicenseCategory(ctx, dto); err != nil {
 		return nil, err
+	}
+	if dto.CategoryID != nil {
+		ok, err := s.categoryAccessAllowed(ctx, actorID(dto.Actor), dto.RealmID, *dto.CategoryID, true)
+		if err != nil || !ok {
+			return nil, models.ErrPermissionDenied
+		}
 	}
 	// Срок/дату окончания разрешаем от прежней карточки до валидации дат:
 	// сдвиг активации должен пересчитать ExpiresAt ещё до проверки порядка дат.

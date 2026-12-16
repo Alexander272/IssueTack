@@ -17,6 +17,9 @@ func (s *LicenseService) Assign(ctx context.Context, dto *models.AssignLicenseDT
 	if err != nil {
 		return nil, fmt.Errorf("failed to get license. error: %w", err)
 	}
+	if err := s.checkLicenseCategoryAccessForLicense(ctx, actorID(dto.Actor), license); err != nil {
+		return nil, err
+	}
 
 	// Держатели: пакетный список (все, кто пользуется лицензией) либо
 	// одиночная форма. Валидация — до транзакции, у каждого держателя.
@@ -99,6 +102,9 @@ func (s *LicenseService) ReturnAssignment(ctx context.Context, dto *models.Retur
 	if err != nil {
 		return fmt.Errorf("failed to get license. error: %w", err)
 	}
+	if err := s.checkLicenseCategoryAccessForLicense(ctx, actorID(dto.Actor), license); err != nil {
+		return err
+	}
 	old, err := s.repo.GetAssignmentByID(ctx, dto.RealmID, dto.AssignmentID)
 	if err != nil {
 		return fmt.Errorf("failed to get assignment. error: %w", err)
@@ -164,6 +170,9 @@ func (s *LicenseService) TransferAssignment(ctx context.Context, dto *models.Tra
 	license, err := s.repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: old.LicenseID, RealmID: dto.RealmID})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get license. error: %w", err)
+	}
+	if err := s.checkLicenseCategoryAccessForLicense(ctx, actorID(dto.Actor), license); err != nil {
+		return nil, err
 	}
 
 	var created *models.LicenseAssignment
@@ -295,6 +304,9 @@ func (s *LicenseService) LinkHolder(ctx context.Context, dto *models.LinkLicense
 	if err != nil {
 		return err
 	}
+	if err := s.checkLicenseCategoryAccessForLicense(ctx, actorID(dto.Actor), license); err != nil {
+		return err
+	}
 	label, err := s.resolveHolderPart(ctx, dto.RealmID, models.LicenseHolderInput{
 		HolderUserID: dto.HolderUserID,
 		EquipmentID:  dto.EquipmentID,
@@ -326,6 +338,9 @@ func (s *LicenseService) SplitAssignment(ctx context.Context, dto *models.SplitL
 	}
 	previous, license, err := s.loadFreeAssignment(ctx, dto.RealmID, dto.LicenseID, dto.AssignmentID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkLicenseCategoryAccessForLicense(ctx, actorID(dto.Actor), license); err != nil {
 		return nil, err
 	}
 	labels := make([]string, len(dto.Parts))

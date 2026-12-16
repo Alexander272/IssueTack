@@ -198,13 +198,14 @@ func NewServices(deps *Deps) *Services {
 		},
 	})
 	attachments := tickets.NewAttachmentService(&tickets.AttachmentDeps{
-		Repo:         deps.Repo.Attachments,
-		Conf:         &deps.Conf.FileServer,
-		TicketAccess: access,
-		Subtasks:     subtasks,
-		Equipment:    deps.Repo.Equipment,
-		Licenses:     deps.Repo.Licenses,
-		Policies:     policies,
+		Repo:                  deps.Repo.Attachments,
+		Conf:                  &deps.Conf.FileServer,
+		TicketAccess:          access,
+		Subtasks:              subtasks,
+		Equipment:             deps.Repo.Equipment,
+		Licenses:              deps.Repo.Licenses,
+		LicenseCategoryAccess: deps.Repo.Licenses,
+		Policies:              policies,
 	})
 	checklists := tickets.NewChecklistService(deps.Repo.Checklists, subtasks, policies)
 

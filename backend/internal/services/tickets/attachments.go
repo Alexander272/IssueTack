@@ -30,6 +30,12 @@ type licenseGetter interface {
 	GetByID(ctx context.Context, req *models.GetLicenseByIdDTO) (*models.License, error)
 }
 
+// LicenseCategoryAccessChecker — узкий интерфейс доступа к категориям
+// лицензий (гранты): публичная категория или грант актёра с нужным флагом.
+type LicenseCategoryAccessChecker interface {
+	CanAccessLicenseCategory(ctx context.Context, realmID, userID uuid.UUID, categoryID uuid.UUID, canWrite bool) (bool, error)
+}
+
 // AttachmentService — сервис управления вложениями (загрузка, чтение, удаление) с проверкой доступа к сущности.
 // Уведомление о новом вложении рассылает TicketService.UploadAttachment — сервис-владелец агрегата,
 // чтобы вложения не зависели от тикетов (цикл tickets → attachments).
@@ -45,6 +51,9 @@ type AttachmentService struct {
 	// licenses/policies — аналогично для entityType=license.
 	licenses licenseGetter
 	policies authz.AccessPolicies
+	// LicenseCategoryAccess — доступ к категориям лицензий (гранты)
+	// для entityType=license с категорией.
+	LicenseCategoryAccess LicenseCategoryAccessChecker
 }
 
 // AttachmentDeps — зависимости AttachmentService (конструктор из шести
@@ -57,18 +66,21 @@ type AttachmentDeps struct {
 	Equipment    repository.Equipment
 	Licenses     licenseGetter
 	Policies     authz.AccessPolicies
+	// LicenseCategoryAccess — реализация доступа к категориям лицензий.
+	LicenseCategoryAccess LicenseCategoryAccessChecker
 }
 
 // NewAttachmentService создаёт AttachmentService.
 func NewAttachmentService(deps *AttachmentDeps) *AttachmentService {
 	return &AttachmentService{
-		repo:         deps.Repo,
-		conf:         deps.Conf,
-		ticketAccess: deps.TicketAccess,
-		subtasks:     deps.Subtasks,
-		equipment:    deps.Equipment,
-		licenses:     deps.Licenses,
-		policies:     deps.Policies,
+		repo:                  deps.Repo,
+		conf:                  deps.Conf,
+		ticketAccess:          deps.TicketAccess,
+		subtasks:              deps.Subtasks,
+		equipment:             deps.Equipment,
+		licenses:              deps.Licenses,
+		policies:              deps.Policies,
+		LicenseCategoryAccess: deps.LicenseCategoryAccess,
 	}
 }
 
@@ -151,6 +163,18 @@ func (s *AttachmentService) checkLicenseAccess(ctx context.Context, dto *models.
 	license, err := s.licenses.GetByID(ctx, &models.GetLicenseByIdDTO{ID: dto.EntityID, RealmID: realmID})
 	if err != nil {
 		return fmt.Errorf("failed to load license for access check: %w", err)
+	}
+	if license != nil && license.CategoryID != nil {
+		if s.LicenseCategoryAccess == nil {
+			return models.ErrPermissionDenied
+		}
+		ok, err := s.LicenseCategoryAccess.CanAccessLicenseCategory(ctx, license.RealmID, dto.ActorID, *license.CategoryID, action != string(access.Read))
+		if err != nil {
+			return fmt.Errorf("failed to check license category access: %w", err)
+		}
+		if !ok {
+			return models.ErrPermissionDenied
+		}
 	}
 	ok, err := s.policies.Enforce(dto.ActorID.String(), license.RealmID.String(), string(access.ResourceLicense), action)
 	if err != nil {

@@ -105,8 +105,8 @@ type Licenses interface {
 	Create(ctx context.Context, dto *models.LicenseDTO) (*models.License, error)
 	Update(ctx context.Context, dto *models.LicenseDTO) (*models.License, error)
 	Delete(ctx context.Context, dto *models.DelLicenseDTO) error
-	// GetStats — фасетные счётчики реестра по фильтру без самого фасета.
-	GetStats(ctx context.Context, filter *models.LicenseFilter) (*models.LicenseStats, error)
+	// GetStats — фасетные счётчики реестра по фильтру без самого фасета (с учётом скоупа актора).
+	GetStats(ctx context.Context, actorID uuid.UUID, filter *models.LicenseFilter) (*models.LicenseStats, error)
 	// GetHints — distinct вендоры/версии реалма для freeSolo-подсказок формы.
 	GetHints(ctx context.Context, realmID uuid.UUID) (*models.LicenseHints, error)
 
@@ -116,6 +116,12 @@ type Licenses interface {
 	CreateCategory(ctx context.Context, actorID uuid.UUID, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error)
 	UpdateCategory(ctx context.Context, actorID uuid.UUID, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error)
 	DeleteCategory(ctx context.Context, actorID, realmID, id uuid.UUID) error
+
+	// Доступ по категориям лицензий: список грантов и мутации грантов —
+	// мутации только начальник реалма (supervisor, как категории).
+	ListCategoryAccess(ctx context.Context, actorID uuid.UUID, realmID uuid.UUID) ([]*models.LicenseCategoryAccess, error)
+	SetCategoryAccess(ctx context.Context, actorID uuid.UUID, dto *models.LicenseCategoryAccessDTO) (*models.LicenseCategoryAccess, error)
+	DeleteCategoryAccess(ctx context.Context, actorID uuid.UUID, realmID uuid.UUID, id uuid.UUID) error
 
 	Assign(ctx context.Context, dto *models.AssignLicenseDTO) ([]*models.LicenseAssignment, error)
 	ReturnAssignment(ctx context.Context, dto *models.ReturnLicenseDTO) error

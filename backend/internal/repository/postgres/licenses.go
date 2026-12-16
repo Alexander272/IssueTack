@@ -39,6 +39,15 @@ type Licenses interface {
 	UpdateCategory(ctx context.Context, dto *models.LicenseCategoryDTO) (*models.LicenseCategory, error)
 	DeleteCategory(ctx context.Context, realmID, id uuid.UUID) error
 
+	// Доступ по категориям лицензий: скоуп категорий актора (публичные +
+	// категории с can_read), проверка доступа к категории, гранты
+	// (список/upsert/delete; мутации гейтит сервис по supervisor).
+	GetCategoryAccessScope(ctx context.Context, realmID, userID uuid.UUID) ([]uuid.UUID, error)
+	CanAccessLicenseCategory(ctx context.Context, realmID, userID, categoryID uuid.UUID, canWrite bool) (bool, error)
+	ListCategoryAccess(ctx context.Context, realmID uuid.UUID) ([]*models.LicenseCategoryAccess, error)
+	UpsertCategoryAccess(ctx context.Context, dto *models.LicenseCategoryAccessDTO) (*models.LicenseCategoryAccess, error)
+	DeleteCategoryAccess(ctx context.Context, id uuid.UUID) error
+
 	Assign(ctx context.Context, tx Tx, dto *models.AssignLicenseDTO) (*models.LicenseAssignment, error)
 	ReturnAssignment(ctx context.Context, tx Tx, dto *models.ReturnLicenseDTO) error
 	GetAssignments(ctx context.Context, realmID, licenseID uuid.UUID) ([]*models.LicenseAssignment, error)
@@ -211,6 +220,18 @@ func licenseWhere(w *whereBuilder, filter *models.LicenseFilter) {
 		w.idx++
 		w.add(fmt.Sprintf("l.category_id = ANY($%d::uuid[])", w.idx))
 		w.args = append(w.args, filter.CategoryIDs)
+	}
+
+	// Скоуп доступа по категориям (ставит сервис): лицензии без категории видны
+	// всегда, с категорией — только из разрешённого набора. nil — без ограничений.
+	if filter.CategoryScopeIDs != nil {
+		if len(filter.CategoryScopeIDs) == 0 {
+			w.add("l.category_id IS NULL")
+		} else {
+			w.idx++
+			w.add(fmt.Sprintf("(l.category_id IS NULL OR l.category_id = ANY($%d::uuid[]))", w.idx))
+			w.args = append(w.args, filter.CategoryScopeIDs)
+		}
 	}
 	if filter.ExpiresFrom != nil && *filter.ExpiresFrom != "" {
 		w.idx++

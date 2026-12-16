@@ -96,6 +96,32 @@ export interface ILicenseCategory {
 	updatedAt: string
 }
 
+/** Тип субъекта гранта доступа по категории. */
+export type LicenseAccessSubjectType = 'group' | 'user'
+
+/** Грант доступа к категории лицензий: субъект (группа или пользователь
+ * реалма) может читать и/или писать лицензии этой категории. */
+export interface ILicenseCategoryAccess {
+	id: string
+	realmId: string
+	categoryId: string
+	subjectType: LicenseAccessSubjectType
+	subjectId: string
+	canRead: boolean
+	canWrite: boolean
+	createdAt?: string
+	updatedAt?: string
+}
+
+/** DTO установки гранта (upsert по категории+субъекту). */
+export interface ILicenseCategoryAccessDTO {
+	categoryId: string
+	subjectType: LicenseAccessSubjectType
+	subjectId: string
+	canRead: boolean
+	canWrite: boolean
+}
+
 export interface ILicenseList {
 	data: ILicense[]
 	total: number

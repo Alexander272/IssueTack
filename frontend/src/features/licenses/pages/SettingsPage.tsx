@@ -1,7 +1,7 @@
 import type { FC } from 'react'
 import { Box, Stack } from '@mui/material'
 
-import { Header, LicenseCategoriesSection, LicenseExpirySettingsSection } from '../components/Settings'
+import { Header, LicenseCategoriesSection, LicenseCategoryAccessSection, LicenseExpirySettingsSection } from '../components/Settings'
 
 // Страница настроек лицензий — как SettingsPage оборудования: белая карточка
 // шапки (назад + заголовок) и секции ниже. Пока одна секция; вкладки
@@ -24,7 +24,7 @@ export const SettingsPage: FC = () => (
 
 			<Stack spacing={2}>
 				<LicenseCategoriesSection />
-
+				<LicenseCategoryAccessSection />
 				<LicenseExpirySettingsSection />
 			</Stack>
 		</Box>

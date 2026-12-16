@@ -170,6 +170,8 @@ export const API = {
 		hints: '/licenses/hints' as const,
 		categories: '/licenses/categories' as const,
 		categoryById: (id: string) => `/licenses/categories/${id}` as const,
+		categoryAccess: '/licenses/categories/access' as const,
+		categoryAccessById: (id: string) => `/licenses/categories/access/${id}` as const,
 		assignments: (id: string) => `/licenses/${id}/assignments` as const,
 		assign: (id: string) => `/licenses/${id}/assign` as const,
 		returnAssignment: (id: string, assignmentId: string) =>
