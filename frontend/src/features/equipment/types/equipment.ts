@@ -258,6 +258,9 @@ export interface IEquipmentFilter {
 	// excludeKits — исключить комплекты из выборки. Заявки заводятся на
 	// конкретную единицу оборудования, а не на логический комплект.
 	excludeKits?: boolean
+	// licenseList — срез для селектов выдачи лицензий: только типы с флагом
+	// showInLicenseList плюс единицы без типа (комплекты), фильтрует сервер.
+	licenseList?: boolean
 	limit?: number
 	offset?: number
 }

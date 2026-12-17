@@ -20,6 +20,12 @@ describe('parseLicenseFilterParams: сортировка и группировк
 		expect(parsed.sort).toBe('expiresAt_asc')
 		expect(parsed.groupBy).toBe('')
 	})
+
+	it('читает equipment из URL отдельным измерением от holders', () => {
+		const parsed = parseLicenseFilterParams(new URLSearchParams('holders=u1&equipment=e1,e2'))
+		expect(parsed.values.holderIds).toEqual(['u1'])
+		expect(parsed.values.equipmentIds).toEqual(['e1', 'e2'])
+	})
 })
 
 describe('buildLicenseFilter: сортировка и группировка', () => {
@@ -33,5 +39,13 @@ describe('buildLicenseFilter: сортировка и группировка', (
 		const filter = buildLicenseFilter({ focus: 'all' })
 		expect(filter.sort).toBe('expiresAt_asc')
 		expect(filter.groupBy).toBeUndefined()
+	})
+
+	it('пробрасывает equipmentIds в серверный фильтр', () => {
+		const filter = buildLicenseFilter({
+			focus: 'all',
+			values: { siteIds: [], holderIds: [], equipmentIds: ['e1'], categoryIds: [], expiresFrom: '', expiresTo: '' },
+		})
+		expect(filter.equipmentIds).toEqual(['e1'])
 	})
 })

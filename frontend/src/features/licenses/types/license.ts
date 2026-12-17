@@ -143,6 +143,7 @@ export interface ILicenseFilter {
 	siteId?: string
 	siteIds?: string[]
 	holderIds?: string[]
+	equipmentIds?: string[]
 	categoryIds?: string[]
 	expiresFrom?: string
 	expiresTo?: string
@@ -162,10 +163,36 @@ export interface ILicenseFilter {
 export interface LicenseFilterValues {
 	siteIds: string[]
 	holderIds: string[]
+	equipmentIds: string[]
 	categoryIds: string[]
 	/** Диапазон даты окончания (YYYY-MM-DD); пустая строка — не задан. */
 	expiresFrom: string
 	expiresTo: string
+}
+
+/** Сотрудник с открытыми выдачами лицензий — опция фильтра «Сотрудник». */
+export interface ILicenseHolderUser {
+	id: string
+	lastName: string
+	firstName: string
+	username: string
+}
+
+/** Держатели с открытыми выдачами лицензий (сотрудники и устройства) для фильтров реестра. */
+export interface ILicenseHolders {
+	users: ILicenseHolderUser[]
+	equipments: ILicenseHolderEquipment[]
+}
+
+/** Устройство с открытыми выдачами лицензий — опция фильтра «Устройство». */
+export interface ILicenseHolderEquipment {
+	id: string
+	name: string
+	typeName: string
+	serialNumber: string | null
+	inventoryNumber: string | null
+	siteName: string
+	locationName: string
 }
 
 /** Подсказки freeSolo-полей формы: уже встречавшиеся вендоры/версии реалма. */

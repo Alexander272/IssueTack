@@ -7,9 +7,8 @@ import dayjs from 'dayjs'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { SelectWithFilter, type Option } from '@/components/SelectWithFilter/SelectWithFilter'
 import { useGetAllSitesQuery } from '@/features/sites/sitesApiSlice'
-import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
 import type { LicenseFilterValues } from '../types/license'
-import { useGetLicenseCategoriesQuery } from '../licensesApiSlice'
+import { useGetLicenseCategoriesQuery, useGetLicenseHoldersQuery } from '../licensesApiSlice'
 
 type Props = {
 	anchorEl: HTMLElement
@@ -42,21 +41,33 @@ const SECTION_BOX_SX = {
 export const FilterPopover: FC<Props> = ({ anchorEl, filters, onChange, onReset, onClose }) => {
 	const { data: categoriesData, isLoading: categoriesLoading } = useGetLicenseCategoriesQuery()
 	const { data: sitesData, isLoading: sitesLoading } = useGetAllSitesQuery()
-	const { data: usersData, isLoading: usersLoading } = useGetRealmUsersQuery()
+	const { data: holdersData, isLoading: holdersLoading } = useGetLicenseHoldersQuery()
 
 	const categoryOptions: Option[] = (categoriesData?.data ?? []).map(category => ({
 		id: category.id,
 		label: category.name,
 	}))
 	const siteOptions: Option[] = (sitesData?.data ?? []).map(site => ({ id: site.id, label: site.name }))
-	const holderOptions: Option[] = (usersData?.data ?? []).map(user => ({
+	const holderOptions: Option[] = (holdersData?.data?.users ?? []).map(user => ({
 		id: user.id,
 		label: `${user.lastName} ${user.firstName} (${user.username})`.trim(),
 	}))
+	// Устройства-держатели: только с открытыми выдачами лицензий (бэкенд distinct
+	// со скоупом категорий актора). Подпись — имя + серийник/инвентарный/место,
+	// чтобы одноимённые единицы различались и искались по номерам.
+	const equipmentOptions: Option[] = (holdersData?.data?.equipments ?? []).map(unit => {
+		const details = [
+			unit.serialNumber ? `S/N ${unit.serialNumber}` : '',
+			unit.inventoryNumber ? `Инв. №${unit.inventoryNumber}` : '',
+			[unit.siteName, unit.locationName].filter(Boolean).join(' · '),
+		].filter(Boolean)
+		return { id: unit.id, label: [unit.name, ...details].join(' · ') }
+	})
 
 	const selectedCategories = categoryOptions.filter(option => filters.categoryIds.includes(option.id))
 	const selectedSites = siteOptions.filter(option => filters.siteIds.includes(option.id))
 	const selectedHolders = holderOptions.filter(option => filters.holderIds.includes(option.id))
+	const selectedEquipment = equipmentOptions.filter(option => filters.equipmentIds.includes(option.id))
 
 	const handleDateChange =
 		(key: 'expiresFrom' | 'expiresTo') =>
@@ -119,13 +130,24 @@ export const FilterPopover: FC<Props> = ({ anchorEl, filters, onChange, onReset,
 				</Box>
 
 				<Box sx={SECTION_BOX_SX}>
-					<Typography sx={SECTION_TITLE_SX}>Сотрудник или устройство</Typography>
+					<Typography sx={SECTION_TITLE_SX}>Сотрудник</Typography>
 					<SelectWithFilter
 						placeholder='Выберите...'
 						values={selectedHolders}
 						options={holderOptions}
-						isLoading={usersLoading}
+						isLoading={holdersLoading}
 						onChange={values => onChange({ holderIds: values.map(value => value.id) })}
+					/>
+				</Box>
+
+				<Box sx={SECTION_BOX_SX}>
+					<Typography sx={SECTION_TITLE_SX}>Устройство</Typography>
+					<SelectWithFilter
+						placeholder='Выберите...'
+						values={selectedEquipment}
+						options={equipmentOptions}
+						isLoading={holdersLoading}
+						onChange={values => onChange({ equipmentIds: values.map(value => value.id) })}
 					/>
 				</Box>
 

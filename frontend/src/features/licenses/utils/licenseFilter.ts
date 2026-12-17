@@ -34,7 +34,7 @@ export type ParsedLicenseParams = {
 }
 
 /**
- * Единая точка чтения URL-параметров реестра (?focus=&q=&sites=&holders=&categories=&from=&to=&sort=&group=;
+ * Единая точка чтения URL-параметров реестра (?focus=&q=&sites=&holders=&equipment=&categories=&from=&to=&sort=&group=;
  * легаси ?site= — одна площадка). Список, фасетные счётчики и экспорт в шапке
  * должны видеть один и тот же срез — парсинг и маппинг живут только здесь.
  */
@@ -47,6 +47,7 @@ export const parseLicenseFilterParams = (params: URLSearchParams): ParsedLicense
 		values: {
 			siteIds: sites.length > 0 ? sites : legacySite ? [legacySite] : [],
 			holderIds: splitCsv(params.get('holders')),
+			equipmentIds: splitCsv(params.get('equipment')),
 			categoryIds: splitCsv(params.get('categories')),
 			expiresFrom: params.get('from') ?? '',
 			expiresTo: params.get('to') ?? '',
@@ -61,6 +62,7 @@ export const licenseFilterValuesToParams = (values: LicenseFilterValues): Record
 	sites: values.siteIds.length > 0 ? values.siteIds.join(',') : null,
 	site: null,
 	holders: values.holderIds.length > 0 ? values.holderIds.join(',') : null,
+	equipment: values.equipmentIds.length > 0 ? values.equipmentIds.join(',') : null,
 	categories: values.categoryIds.length > 0 ? values.categoryIds.join(',') : null,
 	from: values.expiresFrom || null,
 	to: values.expiresTo || null,
@@ -68,7 +70,7 @@ export const licenseFilterValuesToParams = (values: LicenseFilterValues): Record
 
 /**
  * Сборка серверного фильтра: фасет-чип маппится в status/noFreeSeats,
- * измерения поповера — в siteIds/holderIds/categoryIds/диапазон срока,
+ * измерения поповера — в siteIds/holderIds/equipmentIds/categoryIds/диапазон срока,
  * сортировка/группировка — как выбрал пользователь (дефолт — по сроку).
  */
 export const buildLicenseFilter = (args: {
@@ -94,6 +96,7 @@ export const buildLicenseFilter = (args: {
 		noFreeSeats: focus === 'nofree' || undefined,
 		siteIds: values && values.siteIds.length > 0 ? values.siteIds : undefined,
 		holderIds: values && values.holderIds.length > 0 ? values.holderIds : undefined,
+		equipmentIds: values && values.equipmentIds.length > 0 ? values.equipmentIds : undefined,
 		categoryIds: values && values.categoryIds.length > 0 ? values.categoryIds : undefined,
 		expiresFrom: values?.expiresFrom || undefined,
 		expiresTo: values?.expiresTo || undefined,

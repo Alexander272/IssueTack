@@ -236,6 +236,27 @@ func (f *fakeLicenseRepo) GetStats(context.Context, *models.LicenseFilter) (*mod
 	return &models.LicenseStats{Total: len(f.licenses)}, nil
 }
 
+func (f *fakeLicenseRepo) GetHolders(_ context.Context, _ *models.LicenseFilter) (*models.LicenseHolders, error) {
+	users := []*models.LicenseHolderUser{}
+	equipments := []*models.LicenseHolderEquipment{}
+	seenUsers := map[uuid.UUID]bool{}
+	seenEquipments := map[uuid.UUID]bool{}
+	for _, a := range f.assignments {
+		if a.ReturnedAt != nil {
+			continue
+		}
+		if a.HolderUserID != nil && !seenUsers[*a.HolderUserID] {
+			seenUsers[*a.HolderUserID] = true
+			users = append(users, &models.LicenseHolderUser{ID: *a.HolderUserID})
+		}
+		if a.EquipmentID != nil && !seenEquipments[*a.EquipmentID] {
+			seenEquipments[*a.EquipmentID] = true
+			equipments = append(equipments, &models.LicenseHolderEquipment{ID: *a.EquipmentID})
+		}
+	}
+	return &models.LicenseHolders{Users: users, Equipments: equipments}, nil
+}
+
 func (f *fakeLicenseRepo) Assign(_ context.Context, _ repository.Tx, dto *models.AssignLicenseDTO) (*models.LicenseAssignment, error) {
 	l, ok := f.licenses[dto.LicenseID]
 	if !ok {

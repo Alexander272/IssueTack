@@ -54,6 +54,7 @@ export const Toolbar: FC<Props> = ({
 		(filters.categoryIds.length > 0 ? 1 : 0) +
 		(filters.siteIds.length > 0 ? 1 : 0) +
 		(filters.holderIds.length > 0 ? 1 : 0) +
+		(filters.equipmentIds.length > 0 ? 1 : 0) +
 		(filters.expiresFrom || filters.expiresTo ? 1 : 0)
 
 	const handleOpenFilters = (e: MouseEvent<HTMLElement>) => setFilterAnchorEl(e.currentTarget)
@@ -104,6 +105,7 @@ export const Toolbar: FC<Props> = ({
 						{ value: 'none', label: 'Список' },
 						{ value: 'category', label: 'По категориям' },
 					]}
+					sx={{ height: 40 }}
 				/>
 			</Box>
 			<Button

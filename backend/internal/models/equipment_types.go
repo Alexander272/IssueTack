@@ -195,6 +195,10 @@ type EquipmentFilter struct {
 	// конкретную единицу оборудования, а не на логический комплект, поэтому
 	// при подборе оборудования для заявки комплекты не нужны.
 	ExcludeKits bool `form:"excludeKits" json:"excludeKits"`
+	// LicenseList — только единицы для лицензионных селектов (выдача/перенос):
+	// типы с show_in_license_list=true плюс единицы без типа (комплекты).
+	// Раньше этот срез делал клиент по первым 200 единицам общего списка.
+	LicenseList bool `form:"licenseList" json:"licenseList"`
 	Limit       int  `form:"limit" json:"limit"`
 	Offset      int  `form:"offset" json:"offset"`
 }

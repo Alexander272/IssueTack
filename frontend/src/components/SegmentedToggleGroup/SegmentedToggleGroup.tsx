@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ToggleButton, ToggleButtonGroup } from '@mui/material'
+import { ToggleButton, ToggleButtonGroup, type SxProps } from '@mui/material'
 
 export interface SegmentedOption<T extends string> {
 	value: T
@@ -12,6 +12,7 @@ interface Props<T extends string> {
 	options: SegmentedOption<T>[]
 	ariaLabel?: string
 	size?: 'small' | 'medium' | 'large'
+	sx?: SxProps
 }
 
 /**
@@ -24,6 +25,7 @@ export function SegmentedToggleGroup<T extends string>({
 	options,
 	ariaLabel,
 	size = 'small',
+	sx,
 }: Props<T>) {
 	return (
 		<ToggleButtonGroup
@@ -56,6 +58,7 @@ export function SegmentedToggleGroup<T extends string>({
 						'&:hover': { bgcolor: '#fff' },
 					},
 				},
+				...sx,
 			}}
 		>
 			{options.map(o => (

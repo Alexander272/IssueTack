@@ -22,7 +22,7 @@ import dayjs from 'dayjs'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { SiteField } from '@/components/FormFields/SiteField'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
-import { useGetAllEquipmentQuery, useGetAllEquipmentTypesQuery } from '@/features/equipment/equipmentApiSlice'
+import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
 import type { IEquipment } from '@/features/equipment/types/equipment'
 import { equipmentOptionMeta, filterEquipmentUnits } from '@/features/equipment/utils/equipmentOption'
 import { EquipmentOptionRow } from '@/features/equipment/components/EquipmentOptionRow'
@@ -30,7 +30,6 @@ import { NotifierSelector } from '@/features/tasks/components/TaskCreateForm/Not
 import { pluralize } from '@/utils/plural'
 import type { ILicense, ILicenseHolderInput } from '../types/license'
 import { useAssignLicenseMutation } from '../licensesApiSlice'
-import { filterUnitsForLicenseList } from '../utils/licenseEquipment'
 import { LICENSE_ACCENT } from './detailConsts'
 import { LicenseStatusBadge } from './LicenseStatusBadge'
 import { Field } from './Field'
@@ -46,10 +45,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const [assign, { isLoading }] = useAssignLicenseMutation()
 	const { data: usersData } = useGetRealmUsersQuery('all')
-	const { data: equipmentData } = useGetAllEquipmentQuery({ limit: 200 })
-	// Типы со скрытым флагом в лицензионный список не выводятся (только здесь,
-	// реестр оборудования флаг не смотрит).
-	const { data: equipmentTypesData } = useGetAllEquipmentTypesQuery()
+	const { data: equipmentData } = useGetAllEquipmentQuery({ licenseList: true })
 	// Свободное ФИО — отдельным полем вне RHF-выбора пользователей: оно
 	// добавляет ещё одного держателя к выбранным пользователям. Нужно далеко
 	// не всегда, поэтому поле раскрывается по кнопке, а не висит постоянно.
@@ -80,7 +76,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 	})
 
 	const users = usersData?.data ?? []
-	const equipment = filterUnitsForLicenseList(equipmentData?.data ?? [], equipmentTypesData?.data)
+	const equipment = equipmentData?.data ?? []
 
 	// Автоподстановка площадки (как в мокапе): от первого выбранного
 	// пользователя или оборудования — пока площадку не тронули вручную

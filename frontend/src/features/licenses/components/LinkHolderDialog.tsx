@@ -17,14 +17,13 @@ import { MonitorIcon, UserPlusIcon, XIcon } from 'lucide-mui'
 import { toast } from 'react-toastify'
 
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
-import { useGetAllEquipmentQuery, useGetAllEquipmentTypesQuery } from '@/features/equipment/equipmentApiSlice'
+import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
 import type { IEquipment } from '@/features/equipment/types/equipment'
 import { equipmentOptionMeta, filterEquipmentUnits } from '@/features/equipment/utils/equipmentOption'
 import { EquipmentOptionRow } from '@/features/equipment/components/EquipmentOptionRow'
 import type { ILicenseAssignment } from '../types/license'
 import { useLinkLicenseHolderMutation } from '../licensesApiSlice'
 import { licenseHolderLabel } from '../utils/licenseStatus'
-import { filterUnitsForLicenseList } from '../utils/licenseEquipment'
 import { Field } from './Field'
 
 type RealmUser = { id: string; lastName: string; firstName: string; username: string }
@@ -49,15 +48,14 @@ export const LinkHolderDialog: FC<Props> = ({ licenseId, assignment, mode, onClo
 	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const [linkHolder, { isLoading }] = useLinkLicenseHolderMutation()
 	const { data: usersData } = useGetRealmUsersQuery('all', { skip: mode !== 'user' })
-	const { data: equipmentData } = useGetAllEquipmentQuery({ limit: 200 }, { skip: mode !== 'equipment' })
-	const { data: equipmentTypesData } = useGetAllEquipmentTypesQuery(undefined, { skip: mode !== 'equipment' })
+	const { data: equipmentData } = useGetAllEquipmentQuery({ licenseList: true }, { skip: mode !== 'equipment' })
 
 	const [selectedUser, setSelectedUser] = useState<RealmUser | null>(null)
 	const [selectedEquipment, setSelectedEquipment] = useState<IEquipment | null>(null)
 	const selected = mode === 'user' ? selectedUser : selectedEquipment
 
 	const users = (usersData?.data ?? []) as RealmUser[]
-	const equipment = filterUnitsForLicenseList(equipmentData?.data ?? [], equipmentTypesData?.data)
+	const equipment = equipmentData?.data ?? []
 
 	const handleSubmit = async () => {
 		if (!selected) return

@@ -227,6 +227,14 @@ func (r *EquipmentRepo) Get(ctx context.Context, filter *models.EquipmentFilter)
 		w.args = append(w.args, false)
 	}
 
+	// LicenseList — срез для лицензионных селектов выдачи/переноса: типы
+	// с show_in_license_list плюс единицы без типа (комплекты). Серверный
+	// фильтр вместо клиентского по первым N единицам общего списка:
+	// раньше нужные единицы могли не попасть в окно limit вообще.
+	if filter.LicenseList {
+		w.add("(e.type_id IS NULL OR et.show_in_license_list)")
+	}
+
 	// Списанное — «архив»: в общем списке его нет. Явный выбор статусов (в т.ч.
 	// written_off в мультиселекте) или флаг includeWrittenOff возвращают записи.
 	// Условие добавляем, только когда статус не задан: при явном фильтре IN/=

@@ -21,13 +21,12 @@ import dayjs from 'dayjs'
 
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
-import { useGetAllEquipmentQuery, useGetAllEquipmentTypesQuery } from '@/features/equipment/equipmentApiSlice'
+import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
 import type { IEquipment } from '@/features/equipment/types/equipment'
 import { equipmentOptionMeta, filterEquipmentUnits } from '@/features/equipment/utils/equipmentOption'
 import { EquipmentOptionRow } from '@/features/equipment/components/EquipmentOptionRow'
 import type { ILicense, ILicenseAssignment } from '../types/license'
 import { useTransferLicenseAssignmentMutation } from '../licensesApiSlice'
-import { filterUnitsForLicenseList } from '../utils/licenseEquipment'
 import { licenseHolderLabel } from '../utils/licenseStatus'
 import { Field } from './Field'
 
@@ -50,10 +49,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const [transfer, { isLoading }] = useTransferLicenseAssignmentMutation()
 	const { data: usersData } = useGetRealmUsersQuery('all')
-	const { data: equipmentData } = useGetAllEquipmentQuery({ limit: 200 })
-	// Типы со скрытым флагом в лицензионный список не выводятся (только здесь,
-	// реестр оборудования флаг не смотрит).
-	const { data: equipmentTypesData } = useGetAllEquipmentTypesQuery()
+	const { data: equipmentData } = useGetAllEquipmentQuery({ licenseList: true })
 	// Свободное ФИО нужно далеко не всегда (как в выдаче) — поле раскрывается
 	// по кнопке, а не висит постоянно между пользователем и оборудованием.
 	const [showFreeName, setShowFreeName] = useState(false)
@@ -103,7 +99,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 	})
 
 	const users = (usersData?.data ?? []) as RealmUser[]
-	const equipment = filterUnitsForLicenseList(equipmentData?.data ?? [], equipmentTypesData?.data)
+	const equipment = equipmentData?.data ?? []
 
 	return (
 		<Dialog

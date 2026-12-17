@@ -133,6 +133,34 @@ type LicenseHints struct {
 	Shops    []string `json:"shops"`
 }
 
+// LicenseHolderUser — сотрудник с открытыми выдачами лицензий (фильтр реестра).
+type LicenseHolderUser struct {
+	ID        uuid.UUID `json:"id" db:"id"`
+	LastName  string    `json:"lastName" db:"last_name"`
+	FirstName string    `json:"firstName" db:"first_name"`
+	Username  string    `json:"username" db:"username"`
+}
+
+// LicenseHolders — distinct держатели лицензий реалма (сотрудники и устройства
+// с открытыми выдачами) для мультиселектов фильтров реестра.
+type LicenseHolders struct {
+	Users      []*LicenseHolderUser      `json:"users"`
+	Equipments []*LicenseHolderEquipment `json:"equipments"`
+}
+
+// LicenseHolderEquipment — устройство с открытыми выдачами лицензий:
+// список для мультиселекта «Устройство» в фильтрах реестра (только реально
+// держащие лицензии единицы, со скоупом категорий актора).
+type LicenseHolderEquipment struct {
+	ID              uuid.UUID `json:"id" db:"id"`
+	Name            string    `json:"name" db:"name"`
+	TypeName        string    `json:"typeName" db:"type_name"`
+	SerialNumber    *string   `json:"serialNumber" db:"serial_number"`
+	InventoryNumber *string   `json:"inventoryNumber" db:"inventory_number"`
+	SiteName        string    `json:"siteName" db:"site_name"`
+	LocationName    string    `json:"locationName" db:"location_name"`
+}
+
 // LicenseShort — сокращённое представление лицензии для заявки.
 type LicenseShort struct {
 	ID   uuid.UUID `json:"id" db:"id"`
@@ -239,6 +267,10 @@ type LicenseFilter struct {
 	SiteID    *uuid.UUID  `form:"siteId,parser=encoding.TextUnmarshaler" json:"siteId"`
 	SiteIDs   []uuid.UUID `form:"siteIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"siteIds"`
 	HolderIDs []uuid.UUID `form:"holderIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"holderIds"`
+	// EquipmentIDs — мультиселект устройств-держателей из поповера фильтров
+	// (открытые выдачи на оборудование, отдельное измерение от HolderIDs:
+	// поля поповера комбинируются по И).
+	EquipmentIDs []uuid.UUID `form:"equipmentIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"equipmentIds"`
 	// CategoryIDs — мультиселект категорий из поповера фильтров.
 	CategoryIDs []uuid.UUID `form:"categoryIds,parser=encoding.TextUnmarshaler" collection_format:"csv" json:"categoryIds"`
 	// ExpiresFrom/ExpiresTo — диапазон даты окончания (YYYY-MM-DD), как «Срок»

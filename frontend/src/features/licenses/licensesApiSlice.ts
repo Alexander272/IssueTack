@@ -8,6 +8,7 @@ import type {
 	ILicenseDTO,
 	ILicenseFilter,
 	ILicenseHints,
+	ILicenseHolders,
 	ILicenseImportResult,
 	ILicenseKeyHistory,
 	ILinkLicenseHolderDTO,
@@ -52,6 +53,17 @@ const licensesApiSlice = apiSlice.injectEndpoints({
 		getLicenseHints: builder.query<{ data: ILicenseHints }, void>({
 			query: () => ({
 				url: API.licenses.hints,
+				method: 'GET',
+			}),
+			providesTags: [{ type: 'Licenses', id: 'ALL' }],
+		}),
+
+		// Держатели с открытыми выдачами лицензий — опции фильтров «Сотрудник» и
+		// «Устройство» (distinct на бэкенде со скоупом категорий актора, не все
+		// пользователи/единицы подряд).
+		getLicenseHolders: builder.query<{ data: ILicenseHolders }, void>({
+			query: () => ({
+				url: API.licenses.holders,
 				method: 'GET',
 			}),
 			providesTags: [{ type: 'Licenses', id: 'ALL' }],
@@ -448,6 +460,7 @@ export const {
 	useGetLicensesQuery,
 	useGetLicenseQuery,
 	useGetLicenseHintsQuery,
+	useGetLicenseHoldersQuery,
 	useGetLicenseCategoriesQuery,
 	useCreateLicenseCategoryMutation,
 	useUpdateLicenseCategoryMutation,

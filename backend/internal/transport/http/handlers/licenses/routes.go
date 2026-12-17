@@ -30,6 +30,7 @@ func Register(api *gin.RouterGroup, deps Deps) {
 	read.GET("", h.getAll)
 	read.GET("/stats", h.getStats)
 	read.GET("/hints", h.getHints)
+	read.GET("/holders", h.getHolders)
 	read.GET("/categories", h.getCategories)
 	registerImport(read, write, h)
 	registerAttachments(read, write, del, h)

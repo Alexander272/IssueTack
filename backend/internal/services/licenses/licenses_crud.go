@@ -62,6 +62,20 @@ func (s *LicenseService) GetHints(ctx context.Context, realmID uuid.UUID) (*mode
 	return &models.LicenseHints{Vendors: vendors, Versions: versions, Shops: shops}, nil
 }
 
+// GetHolders — держатели с открытыми выдачами лицензий (сотрудники и
+// устройства) для мультиселектов фильтров реестра, со скоупом категорий актора.
+func (s *LicenseService) GetHolders(ctx context.Context, actorID uuid.UUID, realmID uuid.UUID) (*models.LicenseHolders, error) {
+	filter := &models.LicenseFilter{RealmID: realmID}
+	if err := s.applyCategoryScope(ctx, actorID, filter); err != nil {
+		return nil, err
+	}
+	data, err := s.repo.GetHolders(ctx, filter)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get license holders. error: %w", err)
+	}
+	return data, nil
+}
+
 func (s *LicenseService) GetStats(ctx context.Context, actorID uuid.UUID, filter *models.LicenseFilter) (*models.LicenseStats, error) {
 	if err := s.applyCategoryScope(ctx, actorID, filter); err != nil {
 		return nil, err

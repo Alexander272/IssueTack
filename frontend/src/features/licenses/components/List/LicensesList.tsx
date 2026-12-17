@@ -169,7 +169,14 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 	const handleResetSectionFilters = useCallback(
 		() =>
 			updateParams(
-				licenseFilterValuesToParams({ siteIds: [], holderIds: [], categoryIds: [], expiresFrom: '', expiresTo: '' }),
+				licenseFilterValuesToParams({
+					siteIds: [],
+					holderIds: [],
+					equipmentIds: [],
+					categoryIds: [],
+					expiresFrom: '',
+					expiresTo: '',
+				}),
 			),
 		[updateParams],
 	)
@@ -201,6 +208,7 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 		filterValues.categoryIds.length > 0 ||
 		filterValues.siteIds.length > 0 ||
 		filterValues.holderIds.length > 0 ||
+		filterValues.equipmentIds.length > 0 ||
 		filterValues.expiresFrom !== '' ||
 		filterValues.expiresTo !== ''
 	const viewActive = sort !== DEFAULT_SORT || grouped
@@ -214,6 +222,7 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 			...licenseFilterValuesToParams({
 				siteIds: [],
 				holderIds: [],
+				equipmentIds: [],
 				categoryIds: [],
 				expiresFrom: '',
 				expiresTo: '',

@@ -109,6 +109,8 @@ type Licenses interface {
 	GetStats(ctx context.Context, actorID uuid.UUID, filter *models.LicenseFilter) (*models.LicenseStats, error)
 	// GetHints — distinct вендоры/версии реалма для freeSolo-подсказок формы.
 	GetHints(ctx context.Context, realmID uuid.UUID) (*models.LicenseHints, error)
+	// GetHolders — держатели с открытыми выдачами лицензий (сотрудники и устройства) для фильтров реестра, со скоупом актора.
+	GetHolders(ctx context.Context, actorID uuid.UUID, realmID uuid.UUID) (*models.LicenseHolders, error)
 
 	// Категории лицензий: список — всем с license:read, мутации — только
 	// начальнику реалма (supervisor, как настройки авто-задачи).

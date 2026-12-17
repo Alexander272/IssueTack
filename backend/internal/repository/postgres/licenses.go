@@ -31,6 +31,8 @@ type Licenses interface {
 	Delete(ctx context.Context, dto *models.DelLicenseDTO) error
 	// GetStats — фасетные счётчики по фильтру без самого фасета (search/site/vendor).
 	GetStats(ctx context.Context, filter *models.LicenseFilter) (*models.LicenseStats, error)
+	// GetHolders — distinct держатели с открытыми выдачами лицензий: сотрудники и устройства (фильтр реестра).
+	GetHolders(ctx context.Context, filter *models.LicenseFilter) (*models.LicenseHolders, error)
 
 	// Категории лицензий (справочник реалма; мутации гейтит сервис по supervisor).
 	GetCategories(ctx context.Context, realmID uuid.UUID) ([]*models.LicenseCategory, error)
@@ -220,6 +222,12 @@ func licenseWhere(w *whereBuilder, filter *models.LicenseFilter) {
 		w.add(fmt.Sprintf(`EXISTS (SELECT 1 FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL AND a.holder_user_id = ANY($%d::uuid[]))`,
 			Tables.LicenseAssignments, w.idx))
 		w.args = append(w.args, filter.HolderIDs)
+	}
+	if len(filter.EquipmentIDs) > 0 {
+		w.idx++
+		w.add(fmt.Sprintf(`EXISTS (SELECT 1 FROM %s a WHERE a.license_id = l.id AND a.returned_at IS NULL AND a.equipment_id = ANY($%d::uuid[]))`,
+			Tables.LicenseAssignments, w.idx))
+		w.args = append(w.args, filter.EquipmentIDs)
 	}
 	if len(filter.CategoryIDs) > 0 {
 		w.idx++

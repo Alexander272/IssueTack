@@ -168,6 +168,7 @@ export const API = {
 		byId: (id: string) => `/licenses/${id}` as const,
 		stats: '/licenses/stats' as const,
 		hints: '/licenses/hints' as const,
+		holders: '/licenses/holders' as const,
 		categories: '/licenses/categories' as const,
 		categoryById: (id: string) => `/licenses/categories/${id}` as const,
 		categoryAccess: '/licenses/categories/access' as const,
