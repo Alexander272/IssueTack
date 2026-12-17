@@ -21,9 +21,18 @@ export const ListboxComponent = forwardRef<HTMLDivElement, React.HTMLAttributes<
 
 		const itemCount = itemData.length
 		const maxVisibleItems = 8
-		const itemSize = 39
+		// Шаг строки с учётом её фактической высоты: padding опции сверху 8 +
+		// содержимое (строка 20 + разделитель с margin-top 8+1) + margin 6+6 из
+		// StyledAutocompletePopper. Прежние 39px недооценивали ряд на ~10px —
+		// на 8 строках недобор контейнера ~80px, и последние 1–2 строки обрезались.
+		const itemSize = 49
 
-		const height = itemCount > maxVisibleItems ? maxVisibleItems * itemSize : itemCount * itemSize + 24
+		// Кап по вьюпорту считаем в высоту (а не maxHeight в style): Virtuoso
+		// внутри ещё и MUI-класс listbox с max-height: 40vh на внутреннем списке —
+		// сочетание height+maxHeight на разных элементах давало обрезанные строки без скролла.
+		const viewportCap =
+			typeof window !== 'undefined' ? Math.floor(window.innerHeight * 0.6) : maxVisibleItems * itemSize
+		const height = Math.min(itemCount * itemSize, maxVisibleItems * itemSize, viewportCap)
 
 		return (
 			<div ref={ref}>
@@ -105,6 +114,9 @@ const OuterElementType = forwardRef<HTMLDivElement>((props, ref) => {
 				// eslint-disable-next-line @typescript-eslint/no-explicit-any
 				...(props as any).style,
 				overflow: 'hidden', // 🔥 ключевое
+				// MUI-класс listbox (прилетает через outerProps) задаёт max-height: 40vh —
+				// на внутреннем списке Virtuoso он обрезал строки и убивал скролл скроллера.
+				maxHeight: 'none',
 			}}
 		/>
 	)

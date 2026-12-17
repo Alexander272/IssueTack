@@ -304,6 +304,9 @@ const StyledAutocompletePopper = styled('div')(({ theme }) => ({
 	},
 	[`& .${autocompleteClasses.listbox}`]: {
 		padding: 0,
+		// Базовый max-height: 40vh у MUI-listbox не должен капать внутренний
+		// список Virtuoso (иначе строки обрезаются, а скроллить нечего).
+		maxHeight: 'none',
 		backgroundColor: '#fff',
 
 		[`& .${autocompleteClasses.option}`]: {
