@@ -68,7 +68,7 @@ func (h *Handler) exportLicenses(c *gin.Context) {
 	sheet = "Лицензии"
 
 	headers := []string{
-		"Название", "Категория", "Версия", "Редакция", "Идентификатор", "Ключ", "Логин",
+		"Название", "Категория", "Версия", "Редакция", "Идентификатор", "Ключ", "Ключ на карточке", "Логин",
 		"Всего мест", "Занято", "Свободно", "Площадка", "Действует до", "Статус",
 		"Автопродление", "Задача на продление", "Магазин", "Номер заказа", "Примечание",
 	}
@@ -104,7 +104,7 @@ func (h *Handler) exportLicenses(c *gin.Context) {
 		}
 		values := []any{
 			license.Name, license.CategoryName, license.Version, license.Edition, license.ExternalID,
-			license.LicenseKey, license.Login,
+			license.LicenseKey, license.CardKey, license.Login,
 			license.TotalSeats, license.UsedSeats, freeSeats, license.SiteName, expiresAt, status,
 			boolLabel(license.AutoRenew), boolLabel(license.RenewalTaskEnabled), license.Shop, license.OrderNumber, license.Notes,
 		}

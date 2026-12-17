@@ -38,6 +38,9 @@ export interface ILicense {
 	/** Ключ продукта. Пуст и keyMasked=true, если нет license:write. */
 	licenseKey: string
 	keyMasked: boolean
+	/** Ключ на карточке от поставщика (активация на сайте). Секрет, как licenseKey. */
+	cardKey: string
+	cardKeyMasked: boolean
 	totalSeats: number
 	usedSeats: number
 	purchaseDate: string | null
@@ -74,6 +77,8 @@ export interface ILicenseDTO {
 	login: string
 	password: string
 	licenseKey: string
+	/** Ключ на карточке; пустой при правке — «не менять» (как licenseKey). */
+	cardKey?: string
 	// Причина смены ключа из формы — пишется в историю только при реальной
 	// смене ключа при правке.
 	keyChangeReason?: string

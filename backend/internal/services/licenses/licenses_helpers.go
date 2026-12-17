@@ -40,6 +40,11 @@ func maskLicenseKey(l *models.License) {
 		l.Password = ""
 		l.PasswordMasked = true
 	}
+	// Ключ на карточке от поставщика — тоже секрет (по нему активируют продукт).
+	if l.CardKey != "" {
+		l.CardKey = ""
+		l.CardKeyMasked = true
+	}
 }
 
 func maskLicenses(list []*models.License) {

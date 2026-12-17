@@ -1,5 +1,6 @@
 import type { FC, ReactNode } from 'react'
-import { Box, Typography } from '@mui/material'
+import { Box, Tooltip, Typography } from '@mui/material'
+import { InfoIcon } from 'lucide-mui'
 
 // Заголовок секции формы — как SectionLabel у оборудования: капс, приглушённо.
 export const SectionLabel: FC<{ children: ReactNode }> = ({ children }) => (
@@ -18,10 +19,13 @@ export const SectionLabel: FC<{ children: ReactNode }> = ({ children }) => (
 	</Typography>
 )
 
-// Подпись поля формы лицензии — как в формах оборудования.
-export const Field: FC<{ label: string; required?: boolean; children: ReactNode }> = ({
+// Подпись поля формы лицензии — как в формах оборудования. hint — необязательная
+// подсказка у подписи («?» с тултипом): не занимает строку под полем, поэтому
+// соседние поля в одной строке сетки остаются равной высоты.
+export const Field: FC<{ label: string; required?: boolean; hint?: string; children: ReactNode }> = ({
 	label,
 	required,
+	hint,
 	children,
 }) => (
 	<Box sx={{ width: '100%' }}>
@@ -32,6 +36,22 @@ export const Field: FC<{ label: string; required?: boolean; children: ReactNode 
 					{' '}
 					*
 				</Typography>
+			)}
+			{hint && (
+				<Tooltip title={hint} placement='top'>
+					<Box
+						component='span'
+						sx={{
+							display: 'inline-flex',
+							ml: 0.5,
+							verticalAlign: '-2px',
+							color: 'text.secondary',
+							cursor: 'help',
+						}}
+					>
+						<InfoIcon sx={{ fontSize: 13 }} />
+					</Box>
+				</Tooltip>
 			)}
 		</Typography>
 		{children}

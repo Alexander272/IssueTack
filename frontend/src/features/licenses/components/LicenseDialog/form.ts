@@ -11,6 +11,7 @@ export type LicenseFormValues = {
 	login: string
 	password: string
 	licenseKey: string
+	cardKey: string
 	// Причина смены ключа — поле показывается только при реальной смене.
 	keyChangeReason: string
 	// Срок в месяцах с даты активации; 0 — срока нет (дата окончания ручная).
@@ -41,6 +42,7 @@ export const toFormValues = (license: ILicense | null): LicenseFormValues =>
 				login: license.login,
 				password: license.password,
 				licenseKey: license.licenseKey,
+				cardKey: license.cardKey ?? '',
 				keyChangeReason: '',
 				termMonths: license.termMonths ?? 0,
 				unlimited: license.totalSeats === 0,
@@ -67,6 +69,7 @@ export const toFormValues = (license: ILicense | null): LicenseFormValues =>
 				login: '',
 				password: '',
 				licenseKey: '',
+				cardKey: '',
 				keyChangeReason: '',
 				termMonths: 0,
 				unlimited: false,
@@ -110,6 +113,7 @@ export const buildLicenseDTO = (form: LicenseFormValues, license: ILicense | nul
 	login: form.login.trim(),
 	password: form.password,
 	licenseKey: form.licenseKey.trim(),
+	cardKey: form.cardKey.trim(),
 	keyChangeReason: form.keyChangeReason.trim(),
 	termMonths: form.termMonths > 0 ? form.termMonths : 0,
 	totalSeats: form.unlimited ? 0 : Math.max(0, Number(form.totalSeats) || 0),

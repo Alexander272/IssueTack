@@ -128,7 +128,7 @@ func licenseSelectBase() string {
 		holdersSubquery, holdersSubquery, holdersSubquery, holdersSubquery)
 	return fmt.Sprintf(`SELECT
 			l.id, l.realm_id, l.name, l.vendor, l.external_id, l.version, l.edition,
-			l.login, l.password, l.license_key,
+			l.login, l.password, l.license_key, l.card_key,
 			l.total_seats,
 			COALESCE((SELECT SUM(a.seats) FROM %s a
 				WHERE a.license_id = l.id AND a.returned_at IS NULL), 0) AS used_seats,
@@ -381,14 +381,14 @@ func (r *LicenseRepo) Create(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 
 	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, name, vendor, external_id, version, edition, login, password, license_key, total_seats,
 			purchase_date, activation_date, expires_at, auto_renew, shop, order_number, site_id,
-			renewal_task_enabled, notes, created_by, term_months, category_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::date, NULLIF($13, '')::date, NULLIF($14, '')::date, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
+			renewal_task_enabled, notes, created_by, term_months, category_id, card_key)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')::date, NULLIF($13, '')::date, NULLIF($14, '')::date, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
 		Tables.Licenses)
 
 	_, err := r.getExec(tx).Exec(ctx, query,
 		id, dto.RealmID, dto.Name, dto.Vendor, dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password, dto.LicenseKey, dto.TotalSeats,
 		dto.PurchaseDate, dto.ActivationDate, dto.ExpiresAt, dto.AutoRenew, dto.Shop, dto.OrderNumber, dto.SiteID,
-		enabled, dto.Notes, dto.CreatedBy, dto.TermMonths, dto.CategoryID)
+		enabled, dto.Notes, dto.CreatedBy, dto.TermMonths, dto.CategoryID, dto.CardKey)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -409,13 +409,13 @@ func (r *LicenseRepo) Update(ctx context.Context, tx Tx, dto *models.LicenseDTO)
 			purchase_date=NULLIF($11, '')::date, activation_date=NULLIF($12, '')::date,
 			expires_at=NULLIF($13, '')::date, auto_renew=$14,
 			shop=$15, order_number=$16, site_id=$17,
-			renewal_task_enabled=$18, notes=$19, term_months=$21, category_id=$22, updated_at=NOW()
+			renewal_task_enabled=$18, notes=$19, term_months=$21, category_id=$22, card_key=$23, updated_at=NOW()
 		WHERE id=$1 AND realm_id=$20`, Tables.Licenses)
 
 	res, err := r.getExec(tx).Exec(ctx, query,
 		dto.ID, dto.Name, dto.Vendor, dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password, dto.LicenseKey, dto.TotalSeats,
 		dto.PurchaseDate, dto.ActivationDate, dto.ExpiresAt, dto.AutoRenew, dto.Shop, dto.OrderNumber, dto.SiteID,
-		enabled, dto.Notes, dto.RealmID, dto.TermMonths, dto.CategoryID)
+		enabled, dto.Notes, dto.RealmID, dto.TermMonths, dto.CategoryID, dto.CardKey)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to execute query: %w", err))
 	}

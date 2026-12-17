@@ -137,84 +137,118 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 					/>
 				</Field>
 				{freeSoloField('version', 'Версия продукта', hints?.versions ?? [], 'Office 2021, Windows 11…')}
-				<Field label='Редакция / вид лицензии'>
-					<TextField fullWidth {...register('edition')} placeholder='Home & Business, Professional, OEM…' />
-				</Field>
-				<Field label='Площадка'>
-					<SiteField name='siteId' />
-				</Field>
+				<Box sx={span2Sx}>
+					<Field label='Редакция / вид лицензии'>
+						<TextField fullWidth {...register('edition')} placeholder='Home & Business, Professional, OEM…' />
+					</Field>
+				</Box>
 			</Box>
 
 			<Divider />
 
 			<Box>
-				<SectionLabel>Места и ключ</SectionLabel>
-				<Box sx={gridSx}>
-					{/* «Без лимита» — инлайн в подписи поля мест (как в мокапе v3),
-					    а не отдельной строкой над сеткой. */}
-					<Box>
-						<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
-							<Typography variant='caption' sx={{ fontWeight: 600 }}>
-								Всего мест
-							</Typography>
-							<Controller
-								name='unlimited'
-								control={control}
-								render={({ field }) => (
-									<FormControlLabel
-										sx={{ m: 0, my: -0.25, gap: 0.25 }}
-										control={
-											<Checkbox
-												size='small'
-												color='primary'
-												sx={{ p: 0.25 }}
-												checked={field.value}
-												onChange={e => {
-													field.onChange(e.target.checked)
-													if (e.target.checked) {
-														prevSeatsRef.current = Number(getValues('totalSeats')) || null
-														setValue('totalSeats', 0)
-													} else {
-														const prev = prevSeatsRef.current
-														setValue('totalSeats', prev && prev > 0 ? prev : 1)
-													}
-												}}
-											/>
-										}
-										label={
-											<Typography sx={{ fontSize: 12, fontWeight: 500, color: '#475569' }}>
-												Без лимита
-											</Typography>
-										}
-									/>
-								)}
+				<SectionLabel>Места и ключи</SectionLabel>
+				<Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+					<Box sx={gridSx}>
+						{/* «Без лимита» — инлайн в подписи поля мест (как в мокапе v3),
+						    а не отдельной строкой над сеткой. */}
+						<Box>
+							<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+								<Typography variant='caption' sx={{ fontWeight: 600 }}>
+									Всего мест
+								</Typography>
+								<Controller
+									name='unlimited'
+									control={control}
+									render={({ field }) => (
+										<FormControlLabel
+											sx={{ m: 0, my: -0.25, gap: 0.25 }}
+											control={
+												<Checkbox
+													size='small'
+													color='primary'
+													sx={{ p: 0.25 }}
+													checked={field.value}
+													onChange={e => {
+														field.onChange(e.target.checked)
+														if (e.target.checked) {
+															prevSeatsRef.current = Number(getValues('totalSeats')) || null
+															setValue('totalSeats', 0)
+														} else {
+															const prev = prevSeatsRef.current
+															setValue('totalSeats', prev && prev > 0 ? prev : 1)
+														}
+													}}
+												/>
+											}
+											label={
+												<Typography sx={{ fontSize: 12, fontWeight: 500, color: '#475569' }}>
+													Без лимита
+												</Typography>
+											}
+										/>
+									)}
+								/>
+							</Box>
+							<TextField
+								fullWidth
+								type='number'
+								disabled={unlimited}
+								{...register('totalSeats')}
+								placeholder='25'
 							/>
 						</Box>
-						<TextField
-							fullWidth
-							type='number'
-							disabled={unlimited}
-							{...register('totalSeats')}
-							placeholder='25'
-						/>
+						<Box>
+							<Field label='Площадка'>
+								<SiteField name='siteId' />
+							</Field>
+						</Box>
 					</Box>
-					<Box>
-						<Field label='Ключ лицензии'>
-							<Controller
-								name='licenseKey'
-								control={control}
-								render={({ field }) => (
-									<SecretField
-										{...field}
-										fullWidth
-										placeholder={license?.keyMasked ? 'Ключ скрыт' : 'XXXXX-XXXXX-XXXXX'}
-										helperText={
-											license?.keyMasked ? 'Оставьте пустым, чтобы не менять.' : undefined
-										}
-									/>
-								)}
-							/>
-						</Field>
+					<Box sx={gridSx}>
+						<Box>
+							<Field
+								label='Ключ лицензии'
+								hint={
+									license?.keyMasked
+										? 'Код, который вводят на компьютере при установке. Оставьте пустым, чтобы не менять.'
+										: 'Код, который вводят на компьютере при установке'
+								}
+							>
+								<Controller
+									name='licenseKey'
+									control={control}
+									render={({ field }) => (
+										<SecretField
+											{...field}
+											fullWidth
+											placeholder={license?.keyMasked ? 'Ключ скрыт' : 'XXXXX-XXXXX-XXXXX'}
+										/>
+									)}
+								/>
+							</Field>
+						</Box>
+						<Box>
+							<Field
+								label='Ключ на карточке'
+								hint={
+									license?.cardKeyMasked
+										? 'Активация на сайте поставщика; для переустановки и переноса. Оставьте пустым, чтобы не менять.'
+										: 'Активация на сайте поставщика; для переустановки и переноса'
+								}
+							>
+								<Controller
+									name='cardKey'
+									control={control}
+									render={({ field }) => (
+										<SecretField
+											{...field}
+											fullWidth
+											placeholder={license?.cardKeyMasked ? 'Ключ скрыт' : 'Код с карточки поставщика'}
+										/>
+									)}
+								/>
+							</Field>
+						</Box>
 					</Box>
 				</Box>
 			</Box>

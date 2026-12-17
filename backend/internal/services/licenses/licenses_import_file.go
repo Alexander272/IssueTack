@@ -178,6 +178,7 @@ const (
 	licColEdition    = "edition"
 	licColExternal   = "external"
 	licColKey        = "key"
+	licColCardKey    = "card_key"
 	licColLogin      = "login"
 	licColPassword   = "password"
 	licColTotal      = "total"
@@ -220,6 +221,15 @@ var licHeaderAliases = map[string]string{
 
 	"ключ": licColKey, "ключ лицензии": licColKey, "ключ активации": licColKey,
 	"лицензионный ключ": licColKey, "key": licColKey, "license key": licColKey, "activation key": licColKey,
+	// Продуктовый ключ, который вводят на компьютере (прежняя Excel-выгрузка).
+	"microsoft office ввести на компьютер": licColKey, "ключ продукта": licColKey,
+	"продуктовый ключ": licColKey, "ключ для ввода на компьютере": licColKey,
+
+	// Ключ на карточке от поставщика — отдельный секрет (активация на сайте).
+	"ключ на карточке который нужно активировать на сайте от поставщика": licColCardKey,
+	"ключ на карточке": licColCardKey, "ключ с карточки": licColCardKey, "ключ карточки": licColCardKey,
+	"ключ на сайте": licColCardKey, "активация на сайте": licColCardKey,
+	"redeem key": licColCardKey, "card key": licColCardKey,
 
 	"логин": licColLogin, "login": licColLogin, "учетная запись": licColLogin, "аккаунт": licColLogin,
 	"email": licColLogin, "почта": licColLogin,

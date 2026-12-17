@@ -28,12 +28,13 @@ func TestLicenseRepo_IT(t *testing.T) {
 	expires := time.Now().UTC().AddDate(0, 0, 10).Format("2006-01-02")
 	activation := time.Now().UTC().AddDate(0, 0, -5).Format("2006-01-02")
 	created, err := repo.Create(ctx, nil, &models.LicenseDTO{
-		RealmID: realmID, Name: "Office", Vendor: "MS", LicenseKey: "KEY-1",
+		RealmID: realmID, Name: "Office", Vendor: "MS", LicenseKey: "KEY-1", CardKey: "CARD-1",
 		TotalSeats: 2, ExpiresAt: &expires, ActivationDate: &activation,
 		Shop: "Softline", OrderNumber: "№42",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "KEY-1", created.LicenseKey)
+	assert.Equal(t, "CARD-1", created.CardKey)
 	assert.Equal(t, "Softline", created.Shop)
 	assert.Equal(t, "№42", created.OrderNumber)
 	require.NotNil(t, created.ActivationDate)
@@ -109,11 +110,14 @@ func TestLicenseRepo_IT(t *testing.T) {
 
 	// skip_auto_renew: лицензия с автопродлением вендора выпадает из кандидатов.
 	_, err = repo.Update(ctx, nil, &models.LicenseDTO{
-		ID: &created.ID, RealmID: realmID, Name: "Office", Vendor: "MS", LicenseKey: "KEY-1",
+		ID: &created.ID, RealmID: realmID, Name: "Office", Vendor: "MS", LicenseKey: "KEY-1", CardKey: "CARD-1",
 		TotalSeats: 2, ExpiresAt: &expires, ActivationDate: &activation,
 		Shop: "Softline", OrderNumber: "№42", AutoRenew: true,
 	})
 	require.NoError(t, err)
+	afterUpdate, err := repo.GetByID(ctx, &models.GetLicenseByIdDTO{ID: created.ID, RealmID: realmID})
+	require.NoError(t, err)
+	assert.Equal(t, "CARD-1", afterUpdate.CardKey)
 	settings.SkipAutoRenew = true
 	require.NoError(t, repo.UpsertTaskSettings(ctx, nil, settings))
 	expiring, err = repo.GetExpiringLicenses(ctx)

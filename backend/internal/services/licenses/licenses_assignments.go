@@ -393,7 +393,7 @@ func (s *LicenseService) LogKeyReveal(ctx context.Context, dto *models.LogKeyRev
 	if dto.Actor == nil {
 		return models.ErrPermissionDenied
 	}
-	if dto.Field != "licenseKey" && dto.Field != "password" {
+	if dto.Field != "licenseKey" && dto.Field != "password" && dto.Field != "cardKey" {
 		return models.ErrInvalidInput
 	}
 	logAction := "key_revealed"

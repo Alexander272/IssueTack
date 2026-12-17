@@ -137,6 +137,7 @@ func (s *LicenseImportService) importRow(
 		Login:              columns.cell(row, licColLogin),
 		Password:           columns.cell(row, licColPassword),
 		LicenseKey:         columns.cell(row, licColKey),
+		CardKey:            columns.cell(row, licColCardKey),
 		TotalSeats:         totalSeats,
 		PurchaseDate:       purchaseDate,
 		ActivationDate:     activationDate,

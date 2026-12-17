@@ -92,6 +92,10 @@ const fmtDate = (d: string | null) => (d ? getDate(d) : '—')
 
 type SpecRow = { label: string; value: string; mono?: boolean; secret?: boolean; masked?: boolean; badge?: boolean }
 
+// Имя поля секрета для аудита раскрытия — как его ждёт бэкенд (LogKeyReveal).
+const secretFieldOf = (label: string): string =>
+	label === 'Пароль' ? 'password' : label === 'Ключ на карточке' ? 'cardKey' : 'licenseKey'
+
 // Характеристики лицензии — плоский список пар для сетки, как specsOf у оборудования.
 // Секретные строки (ключ/пароль) рендерятся SecretValue: маска по умолчанию,
 // раскрытие и копирование — по кнопкам; замаскированные сервером — без кнопок.
@@ -112,6 +116,12 @@ const specsOf = (license: ILicense): SpecRow[] => [
 		value: license.licenseKey || 'не указан',
 		secret: Boolean(license.licenseKey),
 		masked: license.keyMasked,
+	},
+	{
+		label: 'Ключ на карточке',
+		value: license.cardKey || 'не указан',
+		secret: Boolean(license.cardKey),
+		masked: license.cardKeyMasked,
 	},
 	{
 		label: 'Действует до',
@@ -433,12 +443,12 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 													<SecretValue
 														value={spec.value}
 														masked={spec.masked}
-														maskTail={spec.label === 'Ключ лицензии'}
+														maskTail={spec.label.includes('Ключ')}
 														onReveal={() =>
 															logKeyReveal({
 																id: license.id,
 																field:
-																	spec.label === 'Пароль' ? 'password' : 'licenseKey',
+																	secretFieldOf(spec.label),
 																action: 'revealed',
 															})
 														}
@@ -446,7 +456,7 @@ export const LicenseDetailModal: FC<Props> = ({ open, licenseId, onClose }) => {
 															logKeyReveal({
 																id: license.id,
 																field:
-																	spec.label === 'Пароль' ? 'password' : 'licenseKey',
+																	secretFieldOf(spec.label),
 																action: 'copied',
 															})
 														}

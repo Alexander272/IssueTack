@@ -54,7 +54,7 @@ func (d *testDeps) actor() *models.Actor { return &models.Actor{ID: d.actorID, N
 func (d *testDeps) createLicense(t *testing.T, totalSeats int, expires *string) *models.License {
 	t.Helper()
 	created, err := d.svc.Create(context.Background(), &models.LicenseDTO{
-		RealmID: d.realmID, Name: "Office", Vendor: "MS", LicenseKey: "SECRET-KEY",
+		RealmID: d.realmID, Name: "Office", Vendor: "MS", LicenseKey: "SECRET-KEY", CardKey: "CARD-SECRET",
 		TotalSeats: totalSeats, ExpiresAt: expires, Actor: d.actor(),
 	})
 	require.NoError(t, err)
@@ -71,12 +71,16 @@ func TestLicenseService_KeyMasking(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, byID.LicenseKey)
 	assert.True(t, byID.KeyMasked)
+	assert.Empty(t, byID.CardKey)
+	assert.True(t, byID.CardKeyMasked)
 
 	list, _, err := d.svc.Get(context.Background(), d.actorID, &models.LicenseFilter{RealmID: d.realmID})
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Empty(t, list[0].LicenseKey)
 	assert.True(t, list[0].KeyMasked)
+	assert.Empty(t, list[0].CardKey)
+	assert.True(t, list[0].CardKeyMasked)
 
 	// С license:write ключ виден.
 	d.policies.write = true
@@ -84,6 +88,8 @@ func TestLicenseService_KeyMasking(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "SECRET-KEY", byID.LicenseKey)
 	assert.False(t, byID.KeyMasked)
+	assert.Equal(t, "CARD-SECRET", byID.CardKey)
+	assert.False(t, byID.CardKeyMasked)
 }
 
 func TestLicenseService_UpdatePreservesKeyWhenEmpty(t *testing.T) {
@@ -99,6 +105,7 @@ func TestLicenseService_UpdatePreservesKeyWhenEmpty(t *testing.T) {
 	byID, err := d.svc.GetByID(context.Background(), d.actorID, &models.GetLicenseByIdDTO{ID: created.ID, RealmID: d.realmID})
 	require.NoError(t, err)
 	assert.Equal(t, "SECRET-KEY", byID.LicenseKey, "пустой ключ в форме — «не менять»")
+	assert.Equal(t, "CARD-SECRET", byID.CardKey, "пустой ключ на карточке в форме — «не менять»")
 }
 
 func TestLicenseService_AssignMultiHoldersAndSeatLimit(t *testing.T) {

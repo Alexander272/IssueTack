@@ -31,6 +31,11 @@ type License struct {
 	// пользователям с license:write, остальным — пустую строку и KeyMasked.
 	LicenseKey string `json:"licenseKey" db:"license_key"`
 	KeyMasked  bool   `json:"keyMasked" db:"-"`
+	// CardKey — ключ на карточке от поставщика (активировать на сайте
+	// поставщика; нужен для переустановки/переноса). Тоже секрет: отдаётся
+	// только с license:write, остальным — пусто и CardKeyMasked.
+	CardKey       string `json:"cardKey" db:"card_key"`
+	CardKeyMasked bool   `json:"cardKeyMasked" db:"-"`
 	// TotalSeats — всего мест (0 — учёт мест не ведётся, выдача не ограничена).
 	TotalSeats int `json:"totalSeats" db:"total_seats"`
 	// UsedSeats — сумма мест по открытым выдачам (вычисляется SQL).
@@ -176,8 +181,8 @@ func LicenseStatusOf(expiresAt *string, termMonths *int, today time.Time) string
 
 // LicenseDTO — создание/обновление лицензии. Даты — строки «2006-01-02».
 // RenewalTaskEnabled — указатель: nil при создании означает true, при
-// обновлении — «не менять». LicenseKey при обновлении: пустая строка или
-// маска означает «не менять» (сервис подставляет прежний ключ).
+// обновлении — «не менять». LicenseKey/CardKey при обновлении: пустая строка
+// или маска означает «не менять» (сервис подставляет прежний ключ).
 type LicenseDTO struct {
 	ID         *uuid.UUID `json:"id" db:"id"`
 	RealmID    uuid.UUID  `json:"realmId" db:"realm_id"`
@@ -189,6 +194,7 @@ type LicenseDTO struct {
 	Login      string     `json:"login" db:"login"`
 	Password   string     `json:"password" db:"password"`
 	LicenseKey string     `json:"licenseKey" db:"license_key"`
+	CardKey    string     `json:"cardKey" db:"card_key"`
 	// KeyChangeReason — причина смены ключа из формы (пишется в историю только
 	// если ключ реально сменился при правке); на создании игнорируется.
 	KeyChangeReason string  `json:"keyChangeReason" db:"-"`

@@ -129,7 +129,9 @@ func (f *fakeLicenseRepo) UpsertCategoryAccess(_ context.Context, dto *models.Li
 	return &models.LicenseCategoryAccess{ID: uuid.New(), RealmID: dto.RealmID, CategoryID: dto.CategoryID, SubjectType: dto.SubjectType, SubjectID: dto.SubjectID, CanRead: dto.CanRead, CanWrite: dto.CanWrite}, nil
 }
 func (f *fakeLicenseRepo) DeleteCategoryAccess(_ context.Context, _ uuid.UUID) error { return nil }
-func (f *fakeLicenseRepo) DeleteCategoryAccessBySubject(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ uuid.UUID, _ string) error { return nil }
+func (f *fakeLicenseRepo) DeleteCategoryAccessBySubject(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ uuid.UUID, _ string) error {
+	return nil
+}
 
 func (f *fakeLicenseRepo) GetCategoryByID(_ context.Context, realmID, id uuid.UUID) (*models.LicenseCategory, error) {
 	c, ok := f.categories[id]
@@ -199,7 +201,7 @@ func (f *fakeLicenseRepo) Create(_ context.Context, _ repository.Tx, dto *models
 	l := &models.License{
 		ID: id, RealmID: dto.RealmID, Name: dto.Name, Vendor: dto.Vendor,
 		ExternalID: dto.ExternalID, Version: dto.Version, Edition: dto.Edition,
-		Login: dto.Login, Password: dto.Password, LicenseKey: dto.LicenseKey,
+		Login: dto.Login, Password: dto.Password, LicenseKey: dto.LicenseKey, CardKey: dto.CardKey,
 		TotalSeats: dto.TotalSeats, PurchaseDate: dto.PurchaseDate, ActivationDate: dto.ActivationDate, TermMonths: dto.TermMonths, ExpiresAt: dto.ExpiresAt,
 		AutoRenew: dto.AutoRenew, Shop: dto.Shop, OrderNumber: dto.OrderNumber,
 		SiteID: dto.SiteID, CategoryID: dto.CategoryID, RenewalTaskEnabled: enabled, Notes: dto.Notes, CreatedBy: dto.CreatedBy,
@@ -217,7 +219,7 @@ func (f *fakeLicenseRepo) Update(_ context.Context, _ repository.Tx, dto *models
 	if dto.RenewalTaskEnabled != nil {
 		enabled = *dto.RenewalTaskEnabled
 	}
-	l.Name, l.Vendor, l.LicenseKey, l.TotalSeats = dto.Name, dto.Vendor, dto.LicenseKey, dto.TotalSeats
+	l.Name, l.Vendor, l.LicenseKey, l.CardKey, l.TotalSeats = dto.Name, dto.Vendor, dto.LicenseKey, dto.CardKey, dto.TotalSeats
 	l.ExternalID, l.Version, l.Edition, l.Login, l.Password = dto.ExternalID, dto.Version, dto.Edition, dto.Login, dto.Password
 	l.PurchaseDate, l.ActivationDate, l.TermMonths, l.ExpiresAt, l.AutoRenew = dto.PurchaseDate, dto.ActivationDate, dto.TermMonths, dto.ExpiresAt, dto.AutoRenew
 	l.Shop, l.OrderNumber, l.SiteID, l.RenewalTaskEnabled, l.Notes = dto.Shop, dto.OrderNumber, dto.SiteID, enabled, dto.Notes

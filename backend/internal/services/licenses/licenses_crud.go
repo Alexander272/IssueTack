@@ -333,6 +333,9 @@ func (s *LicenseService) Update(ctx context.Context, dto *models.LicenseDTO) (*m
 	if dto.Password == "" || dto.Password == maskedKeyPlaceholder {
 		dto.Password = previous.Password
 	}
+	if dto.CardKey == "" || dto.CardKey == maskedKeyPlaceholder {
+		dto.CardKey = previous.CardKey
+	}
 	if dto.RenewalTaskEnabled == nil {
 		dto.RenewalTaskEnabled = &previous.RenewalTaskEnabled
 	}

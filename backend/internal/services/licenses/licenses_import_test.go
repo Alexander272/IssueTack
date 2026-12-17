@@ -314,6 +314,25 @@ func TestLicenseEquipmentIndex_FindCompositeSegment(t *testing.T) {
 	assert.Equal(t, asusID, unit.ID)
 }
 
+// Две разные колонки ключей прежней Excel-выгрузки: продуктовый ключ
+// («ввести на компьютер») и ключ на карточке от поставщика не должны
+// схлопываться в одно поле и теряться.
+func TestMapLicenseImportColumns_TwoKeyColumns(t *testing.T) {
+	columns, err := mapLicenseImportColumns([]string{
+		"Название",
+		"Microsoft OFFICE (ввести на компьютер)",
+		"Ключ на карточке (который нужно активировать на сайте) от поставщика",
+		"Всего мест",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, columns.byKey[licColKey])
+	assert.Equal(t, 2, columns.byKey[licColCardKey])
+
+	row := []string{"Microsoft Office 2021", "PRODUCT-KEY", "CARD-KEY", "5"}
+	assert.Equal(t, "PRODUCT-KEY", columns.cell(row, licColKey))
+	assert.Equal(t, "CARD-KEY", columns.cell(row, licColCardKey))
+}
+
 func TestLicenseImportService_MissingNameColumn(t *testing.T) {
 	d := newTestService()
 	svc := newImportService(d, uuid.New(), uuid.New())
