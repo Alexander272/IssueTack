@@ -18,7 +18,12 @@ import dayjs from 'dayjs'
 
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 import type { ILicense } from '../types/license'
-import { useCreateLicenseMutation, useDeleteLicenseMutation, useUpdateLicenseMutation } from '../licensesApiSlice'
+import {
+	useCreateLicenseMutation,
+	useDeleteLicenseMutation,
+	useUpdateLicenseMutation,
+	useUploadLicenseAttachmentMutation,
+} from '../licensesApiSlice'
 import { LicenseForm } from './LicenseDialog/LicenseForm'
 import { buildLicenseDTO, toFormValues, validateLicenseForm, type LicenseFormValues } from './LicenseDialog/form'
 
@@ -39,8 +44,12 @@ export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, on
 	const [createLicense, { isLoading: creating }] = useCreateLicenseMutation()
 	const [updateLicense, { isLoading: updating }] = useUpdateLicenseMutation()
 	const [deleteLicense, { isLoading: deleting }] = useDeleteLicenseMutation()
+	const [uploadAttachment] = useUploadLicenseAttachmentMutation()
 	const [deleteOpen, setDeleteOpen] = useState(false)
-	const isLoading = creating || updating
+	// Файлы из секции «Дополнительно»: очередь в форме, загрузка — после сохранения.
+	const [pendingFiles, setPendingFiles] = useState<File[]>([])
+	const [uploadingFiles, setUploadingFiles] = useState(false)
+	const isLoading = creating || updating || uploadingFiles
 
 	const methods = useForm<LicenseFormValues>({
 		defaultValues: toFormValues(license),
@@ -69,13 +78,33 @@ export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, on
 		}
 		const dto = buildLicenseDTO(form, license)
 		try {
+			let licenseId: string
 			if (isEdit) {
 				await updateLicense(dto).unwrap()
+				licenseId = license!.id
 				toast.success('Лицензия обновлена')
 			} else {
-				await createLicense(dto).unwrap()
+				const created = await createLicense(dto).unwrap()
+				licenseId = created.id
 				toast.success('Лицензия создана')
 			}
+			if (pendingFiles.length > 0) {
+				setUploadingFiles(true)
+				try {
+					const results = await Promise.allSettled(
+						pendingFiles.map(file => uploadAttachment({ id: licenseId, file }).unwrap()),
+					)
+					const failed = results.filter(result => result.status === 'rejected').length
+					if (failed > 0) {
+						toast.error(
+							`Лицензия сохранена, но не удалось загрузить вложения: ${failed} из ${pendingFiles.length}. Их можно добавить во вкладке «Вложения» карточки.`,
+						)
+					}
+				} finally {
+					setUploadingFiles(false)
+				}
+			}
+			setPendingFiles([])
 			onClose()
 		} catch {
 			// Ошибку уже показал apiSlice.
@@ -138,7 +167,11 @@ export const LicenseDialog: FC<Props> = ({ open, onClose, license, canDelete, on
 					</DialogTitle>
 
 					<DialogContent dividers sx={{ px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 3, md: 1.5 } }}>
-						<LicenseForm license={license} />
+						<LicenseForm
+							license={license}
+							pendingFiles={pendingFiles}
+							onPendingFilesChange={setPendingFiles}
+						/>
 					</DialogContent>
 
 					<DialogActions

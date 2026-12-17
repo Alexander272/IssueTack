@@ -11,6 +11,7 @@ import { useGetLicenseCategoriesQuery, useGetLicenseHintsQuery } from '../../lic
 import { useGetAllEquipmentShopsQuery } from '@/features/equipment/equipmentApiSlice'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { SiteField } from '@/components/FormFields/SiteField'
+import { FileDropZone } from '@/features/tasks/modules/attachments/FileDropZone'
 import { CollapsibleSection } from '../CollapsibleSection'
 import { SecretField } from '../SecretField'
 import { Field, SectionLabel } from '../Field'
@@ -23,9 +24,17 @@ const dateValue = (value: string | null) => (value ? dayjs(value) : null)
 const dateString = (value: dayjs.Dayjs | null): string | null =>
 	value && value.isValid() ? value.format('YYYY-MM-DD') : null
 
+type Props = {
+	license: ILicense | null
+	// Очередь файлов секции «Дополнительно»: живут в оболочке диалога и
+	// загружаются уже после сохранения лицензии (отмена ничего не применяет).
+	pendingFiles?: File[]
+	onPendingFilesChange?: (files: File[]) => void
+}
+
 // Секции формы лицензии (презентационная часть диалога — как EquipmentForm у
 // оборудования): оболочка держит заголовок/футер и отправку, здесь только поля.
-export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
+export const LicenseForm: FC<Props> = ({ license, pendingFiles = [], onPendingFilesChange }) => {
 	const { control, register, setValue, getValues } = useFormContext<LicenseFormValues>()
 	// Прежнее число мест до включения «Без лимита»: при снятии чекбокса поле
 	// восстанавливается, а не остаётся с нулём из периода без лимита.
@@ -317,7 +326,10 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 				</Box>
 			</CollapsibleSection>
 
-			<CollapsibleSection title='Дополнительно' defaultOpen={Boolean(license?.notes)}>
+			<CollapsibleSection
+				title='Дополнительно'
+				defaultOpen={Boolean(license?.notes) || pendingFiles.length > 0}
+			>
 				<Field label='Примечание'>
 					<TextField
 						fullWidth
@@ -327,6 +339,13 @@ export const LicenseForm: FC<{ license: ILicense | null }> = ({ license }) => {
 						placeholder='Например: используется только в бухгалтерии'
 					/>
 				</Field>
+				{/* Файлы — только при создании: при редактировании существующие
+				    вложения живут во вкладке карточки, а очередь без них путает. */}
+				{!license && (
+					<Field label='Файлы'>
+						<FileDropZone files={pendingFiles} onChange={onPendingFilesChange} />
+					</Field>
+				)}
 			</CollapsibleSection>
 		</Box>
 	)
