@@ -18,6 +18,7 @@ import {
 	useGetAllEquipmentShopsQuery,
 	useGetAllEquipmentTypesQuery,
 	useUpdateEquipmentMutation,
+	useUploadEquipmentAttachmentMutation,
 } from '../../../equipmentApiSlice'
 import { specsToPairs, type ISpecPair } from '../UnitForm/specs'
 import { buildEquipmentPayload, toEquipmentFormDefaults } from './form'
@@ -42,6 +43,11 @@ export const useEquipmentDialog = ({ unit, onClose, onDeleted }: Args) => {
 	const [createQuantity, { isLoading: isCreatingQuantity }] = useCreateQuantityEquipmentMutation()
 	const [update, { isLoading: isUpdating }] = useUpdateEquipmentMutation()
 	const [remove, { isLoading: isDeleting }] = useDeleteEquipmentMutation()
+	const [uploadAttachment] = useUploadEquipmentAttachmentMutation()
+	// Очередь файлов из формы создания: грузятся после сохранения на созданную
+	// единицу; отмена форму ничего не применяет.
+	const [pendingFiles, setPendingFiles] = useState<File[]>([])
+	const [uploadingFiles, setUploadingFiles] = useState(false)
 
 	const [deleteOpen, setDeleteOpen] = useState(false)
 	const [specsPairs, setSpecsPairs] = useState<ISpecPair[]>(() => specsToPairs(unit?.specs))
@@ -69,6 +75,27 @@ export const useEquipmentDialog = ({ unit, onClose, onDeleted }: Args) => {
 		defaultValues: toEquipmentFormDefaults(unit),
 		mode: 'onTouched',
 	})
+
+	// Загрузка очереди файлов после успешного создания: единица уже сохранена,
+	// частичный отказ честно сообщаем счётчиком (дозагрузить — во вкладке карточки).
+	const uploadPendingFiles = async (unitId: string) => {
+		if (pendingFiles.length === 0) return
+		setUploadingFiles(true)
+		try {
+			const results = await Promise.allSettled(
+				pendingFiles.map(file => uploadAttachment({ id: unitId, file }).unwrap()),
+			)
+			const failed = results.filter(result => result.status === 'rejected').length
+			if (failed > 0) {
+				toast.error(
+					`Оборудование сохранено, но не удалось загрузить вложения: ${failed} из ${pendingFiles.length}. Их можно добавить во вкладке «Вложения» карточки.`,
+				)
+			}
+		} finally {
+			setUploadingFiles(false)
+			setPendingFiles([])
+		}
+	}
 
 	const saveHandler = form.handleSubmit(async (values: IEquipmentDTO) => {
 		const payload = buildEquipmentPayload(values, specsPairs)
@@ -130,9 +157,11 @@ export const useEquipmentDialog = ({ unit, onClose, onDeleted }: Args) => {
 							? 'Количество добавлено к существующей позиции. Остальные поля новой формы проигнорированы.'
 							: 'Позиция создана',
 					)
+					await uploadPendingFiles(result.data.equipment.id)
 				} else {
-					await create(payload).unwrap()
+					const created = await create(payload).unwrap()
 					toast.success('Оборудование создано')
+					await uploadPendingFiles(created.id)
 				}
 			}
 			onClose()
@@ -164,13 +193,20 @@ export const useEquipmentDialog = ({ unit, onClose, onDeleted }: Args) => {
 		setSpecsPairs,
 		deleteOpen,
 		setDeleteOpen,
-		isLoading: isCreating || isCreatingBatch || isCreatingQuantity || isUpdating || isDeleting,
+		isLoading: isCreating || isCreatingBatch || isCreatingQuantity || isUpdating || isDeleting || uploadingFiles,
 		isDeleting,
 		saveHandler,
 		handleDelete,
+		pendingFiles,
+		setPendingFiles,
 		batch: {
 			enabled: batchEnabled,
-			setEnabled: setBatchEnabled,
+			// Включённое пакетное создание прячет поле файлов — очередь чистим,
+			// чтобы молча не загрузить её потом на «неправильные» единицы.
+			setEnabled: (enabled: boolean) => {
+				setBatchEnabled(enabled)
+				if (enabled) setPendingFiles([])
+			},
 			serials: batchSerials,
 			serialInput: batchSerialInput,
 			setSerialInput: setBatchSerialInput,

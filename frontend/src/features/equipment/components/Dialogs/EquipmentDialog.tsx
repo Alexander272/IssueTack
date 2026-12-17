@@ -45,6 +45,8 @@ export const EquipmentDialog: FC<Props> = ({ open, onClose, unit, onDeleted }) =
 		saveHandler,
 		handleDelete,
 		batch,
+		pendingFiles,
+		setPendingFiles,
 	} = useEquipmentDialog({ unit, onClose, onDeleted })
 	const [commissionedAt, siteId, locationId] = useWatch({
 		control: form.control,
@@ -106,6 +108,8 @@ export const EquipmentDialog: FC<Props> = ({ open, onClose, unit, onDeleted }) =
 							specsPairs={specsPairs}
 							onSpecsChange={setSpecsPairs}
 							batch={batch}
+							pendingFiles={pendingFiles}
+							onPendingFilesChange={setPendingFiles}
 						/>
 					</DialogContent>
 

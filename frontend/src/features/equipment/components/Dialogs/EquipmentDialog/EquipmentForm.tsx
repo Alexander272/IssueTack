@@ -24,6 +24,7 @@ import {
 	type IEquipmentType,
 } from '../../../types/equipment'
 import { Switch } from '@/components/Switch/Switch'
+import { FileDropZone } from '@/features/tasks/modules/attachments/FileDropZone'
 import type { ISpecPair } from '../UnitForm/specs'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { Field } from '../UnitForm/Field'
@@ -56,11 +57,25 @@ type Props = {
 	onSpecsChange: (pairs: ISpecPair[]) => void
 	// Пакетное создание одинаковых единиц (только при создании обычной единицы).
 	batch?: BatchControls
+	// Очередь файлов при создании (живёт в оболочке диалога, загрузка — после
+	// сохранения). При редактировании поля нет: существующие вложения — во
+	// вкладке карточки.
+	pendingFiles?: File[]
+	onPendingFilesChange?: (files: File[]) => void
 }
 
 const gridSx = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }
 
-export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onSpecsChange, batch }) => {
+export const EquipmentForm: FC<Props> = ({
+	types,
+	shops,
+	isEdit,
+	specsPairs,
+	onSpecsChange,
+	batch,
+	pendingFiles = [],
+	onPendingFilesChange,
+}) => {
 	const { control } = useFormContext<IEquipmentDTO>()
 	const typeId = useWatch({ control, name: 'typeId' })
 	const selectedType = types.find(type => type.id === typeId)
@@ -433,6 +448,15 @@ export const EquipmentForm: FC<Props> = ({ types, shops, isEdit, specsPairs, onS
 							)}
 						/>
 					</Field>
+
+					{/* Файлы — только при обычном создании одной единицы: в пакетном
+					    режиме прикладывать их не к чему, при редактировании вложения
+					    живут во вкладке карточки. */}
+					{!isEdit && !batch?.enabled && (
+						<Field label='Файлы'>
+							<FileDropZone files={pendingFiles} onChange={onPendingFilesChange} />
+						</Field>
+					)}
 				</Box>
 			</Box>
 		</Box>

@@ -1,6 +1,9 @@
-import { useCallback, useRef, useState, type ChangeEvent, type FC } from 'react'
+import { useCallback, useState, type FC } from 'react'
 import { Box, Button, IconButton, Stack, Typography } from '@mui/material'
-import { Paperclip, Trash2, Upload } from 'lucide-mui'
+import { Paperclip, Trash2 } from 'lucide-mui'
+import { toast } from 'react-toastify'
+
+import { FileDropZone } from '@/features/tasks/modules/attachments/FileDropZone'
 
 import type { IEquipment } from '../../types/equipment'
 import type { IAttachment } from '@/features/tasks/types/task'
@@ -10,7 +13,6 @@ import {
 	useLazyGetEquipmentAttachmentContentQuery,
 	useUploadEquipmentAttachmentMutation,
 } from '../../equipmentApiSlice'
-import { softButtonSx } from './consts'
 
 const formatSize = (bytes: number): string => {
 	if (!bytes) return '0 Б'
@@ -32,16 +34,21 @@ export const EquipmentAttachments: FC<Props> = ({ unit }) => {
 	const [remove] = useDeleteEquipmentAttachmentMutation()
 	const [fetchContent] = useLazyGetEquipmentAttachmentContentQuery()
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
-	const inputRef = useRef<HTMLInputElement>(null)
 
 	const files = data?.data ?? []
 
-	const handleFiles = useCallback(
-		async (e: ChangeEvent<HTMLInputElement>) => {
-			const selected = Array.from(e.target.files ?? [])
-			e.target.value = ''
+	// Мгновенная загрузка (как во вложениях заявок и лицензий): FileDropZone сам
+	// фильтрует размер и зовёт onUpload с drop/paste/клик-выбора; ошибки — счётчиком.
+	const handleUpload = useCallback(
+		async (selected: File[]) => {
 			if (!selected.length) return
-			await Promise.all(selected.map(file => upload({ id: unit.id, file }).unwrap()))
+			const results = await Promise.allSettled(
+				selected.map(file => upload({ id: unit.id, file }).unwrap()),
+			)
+			const failed = results.filter(result => result.status === 'rejected').length
+			if (failed > 0) {
+				toast.error(`Не удалось загрузить вложения: ${failed} из ${selected.length}`)
+			}
 		},
 		[upload, unit.id],
 	)
@@ -61,7 +68,7 @@ export const EquipmentAttachments: FC<Props> = ({ unit }) => {
 
 	return (
 		<Stack spacing={2}>
-			<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+			<Box sx={{ display: 'flex', alignItems: 'center' }}>
 				<Typography sx={{ fontWeight: 700, fontSize: '0.9375rem', display: 'flex', alignItems: 'center', gap: 1 }}>
 					<Paperclip sx={{ fontSize: 16 }} />
 					Вложения
@@ -74,16 +81,9 @@ export const EquipmentAttachments: FC<Props> = ({ unit }) => {
 						</Typography>
 					)}
 				</Typography>
-				<Button
-					size='small'
-					startIcon={<Upload sx={{ fontSize: 14 }} />}
-					sx={softButtonSx}
-					onClick={() => inputRef.current?.click()}
-				>
-					Загрузить
-				</Button>
-				<input ref={inputRef} type='file' multiple hidden onChange={handleFiles} />
 			</Box>
+
+			<FileDropZone onUpload={handleUpload} />
 
 			{files.length === 0 ? (
 				<Typography sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>
