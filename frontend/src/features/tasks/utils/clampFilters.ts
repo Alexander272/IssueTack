@@ -11,8 +11,9 @@ import { groupByFieldHidden } from '../constants/taskMaps'
  *
  * - mode='all' (список заявок): безгрупповому скрыты и группировка, и фильтры
  *   целиком, поэтому набор сбрасывается к defaults с выключенной группировкой;
- *   equipmentId сохраняется — он приходит deep-link'ом и не является «фильтром
- *   из UI», который пользователь не видит.
+ *   equipmentId и assigneeId сохраняются — они приходят deep-link'ом
+ *   (?equipmentId=…, ?assigneeId=…) и не являются «фильтром из UI»,
+ *   который пользователь не видит.
  * - mode='filters' (избранное): скрываются только срок, приоритет и группировка
  *   по ним; поиск/заказчик/площадка/статус остаются рабочими.
  */
@@ -36,7 +37,7 @@ export const clampHiddenFields = (
 			(f.statuses?.length ?? 0) > 0 ||
 			f.duplicates !== undefined
 		if (!hasVisible) return f
-		return { ...defaults, groupEnabled: false, equipmentId: f.equipmentId }
+		return { ...defaults, groupEnabled: false, equipmentId: f.equipmentId, assigneeId: f.assigneeId }
 	}
 
 	const hiddenGroup = groupByFieldHidden(f.groupBy, hasNoGroups)

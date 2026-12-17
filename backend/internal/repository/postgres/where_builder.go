@@ -130,15 +130,35 @@ func (w *whereBuilder) groups(ids []uuid.UUID, ungrouped *uuid.UUID) {
 	w.add("(" + strings.Join(clauses, " OR ") + ")")
 }
 
+// search добавляет подстрочный поиск по реквизитам заявки: название,
+// номер и имена связанных сущностей (исполнитель, автор, группа).
+// Одна формула на все запросы с поиском (Get тикетов); пустая строка —
+// условие не добавляется.
 func (w *whereBuilder) search(s *string) {
 	if s == nil || *s == "" {
 		return
 	}
-	w.idx++
-	w.add(fmt.Sprintf("(LOWER(t.title) LIKE $%d OR t.ticket_number::text LIKE $%d)", w.idx, w.idx+1))
 	pattern := "%" + strings.ToLower(*s) + "%"
-	w.args = append(w.args, pattern, pattern)
-	w.idx++
+	terms := []string{
+		"t.title ILIKE $%d",
+		"t.ticket_number::text ILIKE $%d",
+		fullNameSQL("u_creator") + " ILIKE $%d",
+		"u_creator.last_name ILIKE $%d",
+		"u_creator.first_name ILIKE $%d",
+		"u_creator.username ILIKE $%d",
+		fullNameSQL("u_assignee") + " ILIKE $%d",
+		"u_assignee.last_name ILIKE $%d",
+		"u_assignee.first_name ILIKE $%d",
+		"u_assignee.username ILIKE $%d",
+		"g.name ILIKE $%d",
+	}
+	parts := make([]string, len(terms))
+	for i, term := range terms {
+		w.idx++
+		parts[i] = fmt.Sprintf(term, w.idx)
+		w.args = append(w.args, pattern)
+	}
+	w.add("(" + strings.Join(parts, " OR ") + ")")
 }
 
 func (w *whereBuilder) dueDate(from, to *time.Time) {

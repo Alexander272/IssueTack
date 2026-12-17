@@ -85,6 +85,15 @@ export const EquipmentList: FC<Props> = ({ onOpen, onCreate, filters, onFiltersC
 	const flatItems = useMemo(() => sortNodes(itemsData ?? []), [itemsData])
 	const empty = treeMode ? bundles.length === 0 : flatItems.length === 0
 
+	// Раскрываемые узлы текущей страницы (корни с детьми + группы-«партии»):
+	// по ним кнопка в шапке таблицы понимает, всё ли уже раскрыто.
+	const expandableIds = useMemo(() => {
+		const ids = (rootsData ?? []).filter(n => n.hasChildren).map(n => n.id)
+		const keys = bundles.filter(b => b.type === 'group').map(b => b.key)
+		return [...ids, ...keys]
+	}, [rootsData, bundles])
+	const allExpanded = expandableIds.length > 0 && expandableIds.every(id => expanded.has(id))
+
 	// Сброс страницы и раскрытых узлов при смене фильтров (состояние — на странице).
 	const handleFiltersChange = useCallback(
 		(updates: Partial<EquipmentFilters>) => {
@@ -117,11 +126,9 @@ export const EquipmentList: FC<Props> = ({ onOpen, onCreate, filters, onFiltersC
 				setExpanded(new Set())
 				return
 			}
-			const ids = (rootsData ?? []).filter(n => n.hasChildren).map(n => n.id)
-			const keys = bundles.filter(b => b.type === 'group').map(b => b.key)
-			setExpanded(prev => new Set([...prev, ...ids, ...keys]))
+			setExpanded(prev => new Set([...prev, ...expandableIds]))
 		},
-		[rootsData, bundles],
+		[expandableIds],
 	)
 
 	// Строки дерева читают раскрытие/открытие из контекста: протаскивать их через
@@ -133,17 +140,21 @@ export const EquipmentList: FC<Props> = ({ onOpen, onCreate, filters, onFiltersC
 
 	return (
 		<Box>
-			<EquipmentToolbar
-				filters={filters}
-				onFiltersChange={handleFiltersChange}
-				onReset={handleResetFilters}
-				onToggleAll={toggleAll}
-			/>
+			<EquipmentToolbar filters={filters} onFiltersChange={handleFiltersChange} onReset={handleResetFilters} />
 
 			<EquipmentTreeContext.Provider value={treeState}>
 				{/* Пагинация — в одной строке со счётчиком (как в архиве заявок):
 				    таблицу рисует EquipmentTable, поэтому кнопки уезжают туда пропом. */}
 				<EquipmentTable
+					treeExpansion={
+						treeMode
+							? {
+									allExpanded,
+									expandable: expandableIds.length > 0,
+									onToggle: () => toggleAll(!allExpanded),
+								}
+							: undefined
+					}
 					isLoading={isLoading}
 					shown={treeMode ? (rootsData?.length ?? 0) : flatItems.length}
 					total={total}

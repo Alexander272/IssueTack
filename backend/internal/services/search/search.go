@@ -95,8 +95,10 @@ func (s *Service) Search(ctx context.Context, actorID, realmID uuid.UUID, rawQue
 	realmStr := realmID.String()
 	results := emptyResults()
 
-	// Заявки: mode=readable — тот же скоуп, что поиск заявки по номеру в боте
+	// Заявки: mode=readable — тот же скоуп, что поиск заявки в списке
 	// (автор/заказчик/исполнитель/группа; начальнику области — весь реалм).
+	// Сам поиск по названию, номеру и именам связанных сущностей — в
+	// repository (whereBuilder.search).
 	// AllStatuses + Archived=false: без последнего Get не применяет LIMIT.
 	if ok, err := s.enforce(ctx, actorID, realmStr, access.ResourceTicket); err != nil {
 		return nil, err

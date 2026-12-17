@@ -53,7 +53,20 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 	const headRow = (
 		<TableRow sx={{ borderBottom: '1px solid #f3f4f6' }}>
 			{showDescription && (
-				<TableCell sx={{ width: expandColumnWidth, minWidth: expandColumnWidth, p: 0, textAlign: 'center' }}>
+				<TableCell
+					sx={{
+						width: expandColumnWidth,
+						minWidth: expandColumnWidth,
+						p: 0,
+						textAlign: 'center',
+						cursor: descriptionExpansion.hasDescriptions ? 'pointer' : undefined,
+					}}
+					onClick={() => {
+						if (!descriptionExpansion.hasDescriptions) return
+						if (descriptionExpansion.allExpanded) descriptionExpansion.collapseAll()
+						else descriptionExpansion.expandAll()
+					}}
+				>
 					<Tooltip
 						title={
 							descriptionExpansion.hasDescriptions
@@ -70,7 +83,11 @@ export const TaskTable = ({ tasks, view, onTaskClick }: Props) => {
 								aria-label={
 									descriptionExpansion.allExpanded ? 'Свернуть все описания' : 'Развернуть все описания'
 								}
-								onClick={descriptionExpansion.allExpanded ? descriptionExpansion.collapseAll : descriptionExpansion.expandAll}
+								onClick={e => {
+									e.stopPropagation()
+									if (descriptionExpansion.allExpanded) descriptionExpansion.collapseAll()
+									else descriptionExpansion.expandAll()
+								}}
 								sx={{ color: '#6b7280' }}
 							>
 								{descriptionExpansion.allExpanded ? (

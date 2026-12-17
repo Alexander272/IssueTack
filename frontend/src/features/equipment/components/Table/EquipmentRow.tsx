@@ -49,6 +49,26 @@ export const EquipmentRow: FC<Props> = ({ node, depth = 0 }) => {
 	const rowBg = ROW_BG[kind]
 	const hoverBg = ROW_HOVER_BG[kind]
 
+	const toggleButton = hasToggle ? (
+		<IconButton
+			size='small'
+			aria-label={isExpanded ? 'Свернуть' : 'Развернуть'}
+			onClick={e => {
+				e.stopPropagation()
+				toggle(node.id)
+			}}
+			sx={{ color: '#9ca3af', p: 0.25, flexShrink: 0 }}
+		>
+			<ChevronDownIcon
+				sx={{
+					fontSize: 18,
+					transform: isExpanded ? 'rotate(0deg)' : 'rotate(-90deg)',
+					transition: 'transform 0.15s ease',
+				}}
+			/>
+		</IconButton>
+	) : null
+
 	return (
 		<TableRow
 			hover
@@ -61,6 +81,25 @@ export const EquipmentRow: FC<Props> = ({ node, depth = 0 }) => {
 				'&:last-child td': { border: 0 },
 			}}
 		>
+			<TableCell
+				sx={{
+					width: 44,
+					p: 0,
+					textAlign: 'center',
+					cursor: depth === 0 && hasToggle ? 'pointer' : undefined,
+				}}
+				onClick={
+					depth === 0 && hasToggle
+						? e => {
+								e.stopPropagation()
+								toggle(node.id)
+							}
+						: undefined
+				}
+			>
+				{depth === 0 ? toggleButton : null}
+			</TableCell>
+
 			<TableCell>
 				<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, pl: depth * 2.5 }}>
 					{depth > 0 && (
@@ -77,27 +116,7 @@ export const EquipmentRow: FC<Props> = ({ node, depth = 0 }) => {
 							└
 						</Box>
 					)}
-					{hasToggle ? (
-						<IconButton
-							size='small'
-							aria-label={isExpanded ? 'Свернуть' : 'Развернуть'}
-							onClick={e => {
-								e.stopPropagation()
-								toggle(node.id)
-							}}
-							sx={{ color: '#9ca3af', p: 0.25, flexShrink: 0 }}
-						>
-							<ChevronDownIcon
-								sx={{
-									fontSize: 16,
-									transform: isExpanded ? 'rotate(0deg)' : 'rotate(-90deg)',
-									transition: 'transform 0.15s ease',
-								}}
-							/>
-						</IconButton>
-					) : (
-						<Box sx={{ width: 24, flexShrink: 0 }} />
-					)}
+					{depth > 0 && (toggleButton ?? <Box sx={{ width: 24, flexShrink: 0 }} />)}
 
 					<Box sx={{ position: 'relative', flexShrink: 0 }}>
 						<Box

@@ -1,8 +1,8 @@
 import { useState, type ChangeEvent, type FC, type MouseEvent } from 'react'
-import { Box, Button, TextField, useMediaQuery, useTheme } from '@mui/material'
-import { ChevronsDownIcon, ChevronsUpIcon, FilterIcon, SearchIcon } from 'lucide-mui'
+import { Box, Button, TextField } from '@mui/material'
+import { FilterIcon, SearchIcon } from 'lucide-mui'
 
-import { isTreeMode, type EquipmentFilters } from './types'
+import type { EquipmentFilters } from './types'
 import { SearchPaletteButton } from '@/features/search/SearchPaletteButton'
 import { FilterPopover } from './FilterPopover'
 
@@ -11,8 +11,6 @@ type Props = {
 	// Передаем partial-объект для обновления только нужных полей
 	onFiltersChange: (filters: Partial<EquipmentFilters>) => void
 	onReset: () => void
-	// Развернуть/свернуть всё: true — раскрыть, false — свернуть.
-	onToggleAll: (expand: boolean) => void
 	// Экспорт живёт в шапке страницы (иконкой рядом с настройками).
 }
 
@@ -39,26 +37,12 @@ const COMMON_BUTTON_SX = {
 	width: { xs: '100%', sm: 'auto' },
 }
 
-const buttonStyles = (treeMode: boolean) =>
-	({
-		flexShrink: 0,
-		height: 40,
-		borderColor: 'action.disabledBackground',
-		textTransform: 'none',
-		color: treeMode ? 'text.primary' : 'text.disabled',
-		whiteSpace: 'nowrap',
-	}) as const
-
-// Тулбар списка оборудования: поиск и управление деревом остаются на странице,
-// все фильтры (включая место) — в поповере по кнопке «Фильтры», как на заявках.
-export const EquipmentToolbar: FC<Props> = ({ filters, onFiltersChange, onReset, onToggleAll }) => {
-	const theme = useTheme()
-	const isMobile = useMediaQuery(theme.breakpoints.down('md'))
+// Тулбар списка оборудования: поиск остаётся на странице, все фильтры
+// (включая место) — в поповере по кнопке «Фильтры», как на заявках.
+// Развернуть/свернуть всё живёт в шапке таблицы (EquipmentTable), как в лицензиях.
+export const EquipmentToolbar: FC<Props> = ({ filters, onFiltersChange, onReset }) => {
 	const [filterAnchorEl, setFilterAnchorEl] = useState<HTMLElement | null>(null)
 	const { search } = filters
-
-	// Дерево умеет только status/isKit/поиск; остальные фильтры уводят в плоский список.
-	const treeMode = isTreeMode(filters)
 
 	const activeCount =
 		(filters.typeFilter !== 'all' ? 1 : 0) +
@@ -80,7 +64,7 @@ export const EquipmentToolbar: FC<Props> = ({ filters, onFiltersChange, onReset,
 			<Box sx={boxStyles}>
 				<TextField
 					size='small'
-					placeholder='Поиск: название, инв. № или серийник…'
+					placeholder='Поиск: название, инв. №, серийник или держатель…'
 					value={search}
 					onChange={handleSearchChange}
 					slotProps={{
@@ -123,33 +107,6 @@ export const EquipmentToolbar: FC<Props> = ({ filters, onFiltersChange, onReset,
 					)}
 				</Button>
 
-				{!isMobile && (
-					<>
-						<Button
-							variant='outlined'
-							color='inherit'
-							disabled={!treeMode}
-							aria-label='Развернуть всё'
-							onClick={() => onToggleAll(true)}
-							sx={buttonStyles(treeMode)}
-						>
-							<ChevronsDownIcon sx={{ fontSize: 16, mr: 1 }} />
-							Развернуть всё
-						</Button>
-
-						<Button
-							variant='outlined'
-							color='inherit'
-							disabled={!treeMode}
-							aria-label='Свернуть всё'
-							onClick={() => onToggleAll(false)}
-							sx={buttonStyles(treeMode)}
-						>
-							<ChevronsUpIcon sx={{ fontSize: 16, mr: 1 }} />
-							Свернуть всё
-						</Button>
-					</>
-				)}
 			</Box>
 
 			{filterAnchorEl && (

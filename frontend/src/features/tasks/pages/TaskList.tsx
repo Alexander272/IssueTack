@@ -81,6 +81,10 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 	const rawEquipmentId = searchParams.get('equipmentId')
 	const urlEquipmentId = rawEquipmentId && UUID_RE.test(rawEquipmentId) ? rawEquipmentId : undefined
 	const urlEquipmentName = searchParams.get('equipmentName') ?? undefined
+	// Фильтр по исполнителю приходит ссылкой (из палитры глобального поиска:
+	// «Люди» ведёт на список задач человека). UUID-валидация — как у equipmentId.
+	const rawAssigneeId = searchParams.get('assigneeId')
+	const urlAssigneeId = rawAssigneeId && UUID_RE.test(rawAssigneeId) ? rawAssigneeId : undefined
 
 	// Режим списка: «Показать все» из карточки оборудования ведёт сюда за всеми
 	// заявками единицы, а страница по умолчанию ограничивает выборку своим режимом
@@ -140,7 +144,9 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 
 	const [filters, setFilters] = useState<FilterValues>(() => {
 		const base = loadFilters()
-		return urlEquipmentId ? { ...base, equipmentId: urlEquipmentId } : base
+		if (urlEquipmentId) return { ...base, equipmentId: urlEquipmentId }
+		if (urlAssigneeId) return { ...base, assigneeId: urlAssigneeId }
+		return base
 	})
 	const [createOpen, setCreateOpen] = useState(false)
 	const [page, setPage] = useState(0)
@@ -179,11 +185,20 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 		setPage(0)
 	}
 
-	// В localStorage едет всё, кроме фильтра по оборудованию: он приходит ссылкой
-	// и не должен «прилипать» к списку после ухода со страницы.
+	const [syncedAssigneeId, setSyncedAssigneeId] = useState(urlAssigneeId)
+	if (syncedAssigneeId !== urlAssigneeId) {
+		setSyncedAssigneeId(urlAssigneeId)
+		setFilters(prev => (prev.assigneeId === urlAssigneeId ? prev : { ...prev, assigneeId: urlAssigneeId }))
+		setPage(0)
+	}
+
+	// В localStorage едет всё, кроме фильтров по ссылке (?equipmentId=…,
+	// ?assigneeId=…): они приходят ссылкой и не должны «прилипать» к списку
+	// после ухода со страницы.
 	useEffect(() => {
 		const saved: Partial<FilterValues> = { ...filters }
 		delete saved.equipmentId
+		delete saved.assigneeId
 		localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
 	}, [filters, STORAGE_KEY])
 
@@ -228,14 +243,15 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 	// Название единицы для чипа фильтра: едет в ссылке, чтобы не тянуть запрос.
 	const equipmentLabel = urlEquipmentId ? urlEquipmentName : undefined
 
-	// Фильтр по оборудованию — единственный, что пришёл ссылкой: снятие чипа должно
-	// убрать и параметр адреса, иначе возврат к ссылке/перезагрузка снова его включит.
+	// Фильтры по ссылке (?equipmentId=…, ?assigneeId=…): снятие чипа должно
+	// убрать и параметры адреса, иначе возврат к ссылке/перезагрузка снова их включит.
 	// Проверяем наличие в адресе (а не принятый фильтр): так же чистится и битый параметр.
-	const dropEquipmentParam = useCallback(() => {
-		if (!searchParams.has('equipmentId') && !searchParams.has('equipmentName')) return
+	const dropUrlParams = useCallback(() => {
+		if (!searchParams.has('equipmentId') && !searchParams.has('equipmentName') && !searchParams.has('assigneeId')) return
 		const next = new URLSearchParams(searchParams)
 		next.delete('equipmentId')
 		next.delete('equipmentName')
+		next.delete('assigneeId')
 		navigate({ search: next.toString() }, { replace: true })
 	}, [navigate, searchParams])
 
@@ -243,9 +259,14 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 		(patch: Partial<FilterValues>) => {
 			setFilters(prev => ({ ...prev, ...patch }))
 			setPage(0)
-			if ('equipmentId' in patch && !patch.equipmentId) dropEquipmentParam()
+			if (
+				('equipmentId' in patch && !patch.equipmentId) ||
+				('assigneeId' in patch && !patch.assigneeId)
+			) {
+				dropUrlParams()
+			}
 		},
-		[dropEquipmentParam],
+		[dropUrlParams],
 	)
 
 	const handleReset = useCallback(() => {
@@ -253,8 +274,8 @@ export const TaskList = ({ mode = 'created' }: Props) => {
 		setPage(0)
 		resetSort()
 		localStorage.removeItem(STORAGE_KEY)
-		dropEquipmentParam()
-	}, [STORAGE_KEY, dropEquipmentParam, resetSort])
+		dropUrlParams()
+	}, [STORAGE_KEY, dropUrlParams, resetSort])
 
 	// Смена сортировки меняет порядок строк, поэтому архивную пагинацию
 	// возвращаем на первую страницу — иначе пользователь остаётся на «странице 3»

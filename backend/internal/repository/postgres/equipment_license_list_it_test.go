@@ -58,3 +58,53 @@ func TestEquipmentRepo_LicenseListFilter_IT(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, all, 3)
 }
+
+// Поиск по держателю: ФИО (отдельными полями и целиком), username и свободное
+// имя находят единицу так же, как её реквизиты (общий addEquipmentSearch).
+func TestEquipmentRepo_SearchByHolder_IT(t *testing.T) {
+	pool := itPool(t)
+	ctx := context.Background()
+	repo := NewEquipmentRepo(pool, NewTransactionRepo(pool))
+
+	realmID := uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO realms (id, code, name) VALUES ($1, $2, $3)`,
+		realmID, "eqsrch-"+realmID.String()[:8], "Equipment Search Test Realm")
+	require.NoError(t, err)
+	siteID := uuid.New()
+	_, err = pool.Exec(ctx, `INSERT INTO sites (id, name) VALUES ($1, 'Поиск-Склад')`, siteID)
+	require.NoError(t, err)
+	userID := uuid.New()
+	_, err = pool.Exec(ctx, `INSERT INTO users (id, username, first_name, last_name, email) VALUES ($1, $2, 'Фильтр', 'Тестовый', 'filtr@corp.local')`,
+		userID, "filtruser-"+userID.String()[:8])
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM realms WHERE id = $1`, realmID)
+		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
+		_, _ = pool.Exec(ctx, `DELETE FROM sites WHERE id = $1`, siteID)
+	})
+
+	insertUnit := func(name string, holderUserID *uuid.UUID, holderName string) {
+		_, err := pool.Exec(ctx, `INSERT INTO equipment (id, realm_id, name, site_id, holder_user_id, holder_name) VALUES ($1, $2, $3, $4, $5, $6)`,
+			uuid.New(), realmID, name, siteID, holderUserID, holderName)
+		require.NoError(t, err)
+	}
+	insertUnit("Laptop A", &userID, "")
+	insertUnit("Laptop B", nil, "Свободный Держатель")
+	insertUnit("Printer X", nil, "")
+
+	names := func(search string) []string {
+		list, _, err := repo.Get(ctx, &models.EquipmentFilter{RealmID: realmID, Search: &search})
+		require.NoError(t, err)
+		got := make([]string, len(list))
+		for i, unit := range list {
+			got[i] = unit.Name
+		}
+		return got
+	}
+
+	assert.Equal(t, []string{"Laptop A"}, names("Тестовый"))
+	assert.Equal(t, []string{"Laptop A"}, names("Тестовый Фильтр"))
+	assert.NotEmpty(t, names("filtruser"))
+	assert.Equal(t, []string{"Laptop B"}, names("Свободный"))
+	assert.Equal(t, []string{"Printer X"}, names("Printer"))
+}

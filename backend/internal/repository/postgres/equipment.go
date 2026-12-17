@@ -164,21 +164,30 @@ func scanEquipmentRows(rows pgx.Rows) ([]*models.Equipment, int, error) {
 	return data, total, nil
 }
 
-// addEquipmentSearch добавляет подстрочный поиск по реквизитам единицы. Одна
-// формула на плоский список (Get) и дерево (GetTree): иначе «найти по номеру
-// заказа» работало бы в одном режиме и не работало в другом. Пустая строка —
-// условие не добавляется.
+// addEquipmentSearch добавляет подстрочный поиск по реквизитам единицы и
+// держателю. Одна формула на плоский список (Get) и дерево (GetTree): иначе
+// «найти по номеру заказа» работало бы в одном режиме и не работало в другом.
+// Держатель: ФИО одной строкой (поиск «Иванов Иван» целиком), отдельно
+// фамилия/имя/username/email и свободное имя (e.holder_name); алиас u —
+// джойн держателя в equipmentSelectBase, он есть в обоих режимах.
+// Пустая строка — условие не добавляется.
 func addEquipmentSearch(w *whereBuilder, search *string) {
 	if search == nil || *search == "" {
 		return
 	}
 	pattern := "%" + *search + "%"
-	w.idx++
-	w.add(fmt.Sprintf(`(e.name ILIKE $%d OR e.vendor ILIKE $%d OR e.model ILIKE $%d
-		OR e.serial_number ILIKE $%d OR e.inventory_number ILIKE $%d OR e.order_number ILIKE $%d
-		OR e.shop ILIKE $%d)`, w.idx, w.idx+1, w.idx+2, w.idx+3, w.idx+4, w.idx+5, w.idx+6))
-	w.args = append(w.args, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
-	w.idx += 6
+	terms := []string{
+		"e.name", "e.vendor", "e.model", "e.serial_number", "e.inventory_number",
+		"e.order_number", "e.shop", "e.holder_name",
+		fullNameSQL("u"), "u.last_name", "u.first_name", "u.username", "u.email",
+	}
+	parts := make([]string, 0, len(terms))
+	for _, term := range terms {
+		w.idx++
+		parts = append(parts, fmt.Sprintf("%s ILIKE $%d", term, w.idx))
+		w.args = append(w.args, pattern)
+	}
+	w.add("(" + strings.Join(parts, " OR ") + ")")
 }
 
 // addEquipmentPlaces объединяет выбранные места через OR: «площадка целиком»

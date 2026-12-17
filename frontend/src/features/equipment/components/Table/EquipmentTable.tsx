@@ -2,6 +2,7 @@ import type { FC, ReactNode } from 'react'
 import {
 	Box,
 	Button,
+	IconButton,
 	Paper,
 	Table,
 	TableBody,
@@ -9,9 +10,10 @@ import {
 	TableContainer,
 	TableHead,
 	TableRow,
+	Tooltip,
 	Typography,
 } from '@mui/material'
-import { InboxIcon, PackageOpenIcon, PlusIcon } from 'lucide-mui'
+import { ChevronsDownUp, ChevronsUpDown, InboxIcon, PackageOpenIcon, PlusIcon } from 'lucide-mui'
 
 import { Loader } from '@/components/Fallback/Loader'
 import { pluralize } from '@/utils/plural'
@@ -19,7 +21,8 @@ import { solidButtonSx } from '../Detail/consts'
 import { useEquipmentTree } from '../treeState'
 
 // Число колонок таблицы оборудования — для colSpan строк загрузки и пустоты.
-export const EQUIPMENT_TABLE_COLUMNS = 6
+// Первая — узкая колонка тогглов дерева (как в лицензиях/заявках).
+export const EQUIPMENT_TABLE_COLUMNS = 7
 
 type Props = {
 	isLoading: boolean
@@ -36,6 +39,13 @@ type Props = {
 	registryEmpty?: boolean
 	canAdd?: boolean
 	onAdd?: () => void
+	// Кнопка «свернуть/развернуть всё» в шапке первой колонки — как в таблицах
+	// лицензий и заявок; только в дереве (в плоском списке раскрывать нечего).
+	treeExpansion?: {
+		allExpanded: boolean
+		expandable: boolean
+		onToggle: () => void
+	}
 	children: ReactNode
 }
 
@@ -87,6 +97,7 @@ export const EquipmentTable: FC<Props> = ({
 	registryEmpty,
 	canAdd,
 	onAdd,
+	treeExpansion,
 	children,
 }) => {
 	const { mobile } = useEquipmentTree()
@@ -167,6 +178,47 @@ export const EquipmentTable: FC<Props> = ({
 				<Table sx={{ tableLayout: 'fixed', minWidth: 1040 }}>
 					<TableHead>
 						<TableRow sx={{ borderBottom: '1px solid #f3f4f6' }}>
+							<TableCell
+								sx={{
+									width: 44,
+									p: 0,
+									textAlign: 'center',
+									cursor: treeExpansion?.expandable ? 'pointer' : undefined,
+								}}
+								onClick={treeExpansion?.expandable ? treeExpansion.onToggle : undefined}
+							>
+								{treeExpansion && (
+									<Tooltip
+										title={
+											treeExpansion.expandable
+												? treeExpansion.allExpanded
+													? 'Свернуть всё'
+													: 'Развернуть всё'
+												: 'Нет раскрываемых узлов'
+										}
+										placement='top'
+									>
+										<span>
+											<IconButton
+												size='small'
+												disabled={!treeExpansion.expandable}
+												aria-label={treeExpansion.allExpanded ? 'Свернуть всё' : 'Развернуть всё'}
+												onClick={e => {
+													e.stopPropagation()
+													treeExpansion.onToggle()
+												}}
+												sx={{ color: '#6b7280' }}
+											>
+												{treeExpansion.allExpanded ? (
+													<ChevronsDownUp sx={{ fontSize: 18 }} />
+												) : (
+													<ChevronsUpDown sx={{ fontSize: 18 }} />
+												)}
+											</IconButton>
+										</span>
+									</Tooltip>
+								)}
+							</TableCell>
 							<TableCell sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>Название</TableCell>
 							<TableCell sx={{ color: 'text.secondary', fontSize: '0.875rem', width: 170 }}>Тип</TableCell>
 							<TableCell sx={{ color: 'text.secondary', fontSize: '0.875rem', width: 200 }}>Закреплено за</TableCell>

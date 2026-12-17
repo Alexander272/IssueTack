@@ -156,7 +156,19 @@ export const LicensesTable: FC<Props> = ({
 				<Table sx={{ tableLayout: 'fixed', minWidth: 1120 }}>
 					<TableHead>
 						<TableRow sx={{ borderBottom: '1px solid #f3f4f6' }}>
-							<TableCell sx={{ width: 44, p: 0, textAlign: 'center' }}>
+							<TableCell
+								sx={{
+									width: 44,
+									p: 0,
+									textAlign: 'center',
+									cursor: holdersExpansion?.hasItems ? 'pointer' : undefined,
+								}}
+								onClick={() => {
+									if (!holdersExpansion?.hasItems) return
+									if (holdersExpansion.allExpanded) holdersExpansion.collapseAll()
+									else holdersExpansion.expandAll()
+								}}
+							>
 								{holdersExpansion && (
 									<Tooltip
 										title={
@@ -174,7 +186,11 @@ export const LicensesTable: FC<Props> = ({
 												aria-label={
 													holdersExpansion.allExpanded ? 'Свернуть закрепления' : 'Развернуть закрепления'
 												}
-												onClick={holdersExpansion.allExpanded ? holdersExpansion.collapseAll : holdersExpansion.expandAll}
+												onClick={e => {
+													e.stopPropagation()
+													if (holdersExpansion.allExpanded) holdersExpansion.collapseAll()
+													else holdersExpansion.expandAll()
+												}}
 												sx={{ color: '#6b7280' }}
 											>
 												{holdersExpansion.allExpanded ? (

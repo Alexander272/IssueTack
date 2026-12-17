@@ -83,7 +83,7 @@ export const EquipmentCard: FC<Props> = ({ node, depth = 0, embedded = false, ch
 					>
 						<ChevronDownIcon
 							sx={{
-								fontSize: embedded ? 16 : 18,
+								fontSize: 18,
 								transform: isExpanded ? 'rotate(0deg)' : 'rotate(-90deg)',
 								transition: 'transform 0.15s ease',
 							}}

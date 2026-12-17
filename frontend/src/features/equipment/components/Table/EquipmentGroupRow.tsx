@@ -52,7 +52,7 @@ export const EquipmentGroupRow: FC<Props> = ({ items, expanded, onToggle, childr
 				>
 					<ChevronDownIcon
 						sx={{
-							fontSize: 12,
+							fontSize: 16,
 							color: '#6b7280',
 							transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)',
 							transition: 'transform 0.2s',
@@ -100,7 +100,7 @@ export const EquipmentGroupRow: FC<Props> = ({ items, expanded, onToggle, childr
 				<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
 					<ChevronDownIcon
 						sx={{
-							fontSize: 10,
+							fontSize: 16,
 							color: '#6b7280',
 							transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)',
 							transition: 'transform 0.2s',
