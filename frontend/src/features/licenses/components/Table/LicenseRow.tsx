@@ -139,8 +139,8 @@ export const LicenseRow: FC<Props> = ({
 			</Box>
 		</Box>
 	)
-	// Подпись различает одноимённые лицензии: вендор/версия/редакция/идентификатор.
-	const subtitle = [license.version, license.edition, license.externalId, license.shop]
+	// Подпись различает одноимённые лицензии: категория/версия/редакция/идентификатор.
+	const subtitle = [license.categoryName, license.version, license.edition, license.externalId, license.shop]
 		.filter(Boolean)
 		.join(' · ')
 

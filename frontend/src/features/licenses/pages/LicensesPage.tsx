@@ -38,7 +38,13 @@ export const LicensesPage: FC = () => {
 	const [exportList] = useLazyGetLicensesExportQuery()
 	const handleExport = useCallback(async () => {
 		const parsed = parseLicenseFilterParams(searchParams)
-		const filter = buildLicenseFilter({ search: parsed.search, focus: parsed.focus, values: parsed.values })
+		const filter = buildLicenseFilter({
+			search: parsed.search,
+			focus: parsed.focus,
+			values: parsed.values,
+			sort: parsed.sort,
+			groupBy: parsed.groupBy,
+		})
 		await exportList({
 			filter,
 			filename: `licenses-${new Date().toISOString().slice(0, 10)}.xlsx`,

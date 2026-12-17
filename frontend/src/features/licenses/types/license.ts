@@ -6,6 +6,12 @@ export type LicenseStatus = 'active' | 'expiring' | 'expired' | 'perpetual' | 'p
  */
 export type LicenseFocus = 'all' | 'soon' | 'expired' | 'nofree' | 'notactivated'
 
+/** Поля сортировки реестра (колонки таблицы; совпадают с бэкенд-репозиторием). */
+export type LicenseSortField = 'name' | 'seats' | 'expiresAt' | 'site' | 'purchaseDate'
+
+/** Группировка реестра: пустая строка — без группировки (плоский список). */
+export type LicenseGroupBy = '' | 'category'
+
 /** Открытый держатель в списке реестра: подпись и тип (иконка/сокращение),
  *  id выдачи — для действий из раскрытой строки (открепить). */
 export interface ILicenseHolderRef {
@@ -139,7 +145,10 @@ export interface ILicenseFilter {
 	freeSeats?: boolean
 	/** Только лицензии с лимитом, где все места заняты (фасет «Без свободных мест»). */
 	noFreeSeats?: boolean
+	/** Строка сортировки вида "seats_desc,expiresAt_asc" (до 3 ключей, как у заявок). */
 	sort?: string
+	/** Группировка по категориям на бэкенде ('category'): сервер сортирует по категории, фронт режет на группы. */
+	groupBy?: string
 	limit?: number
 	offset?: number
 }

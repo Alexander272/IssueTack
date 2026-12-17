@@ -1,12 +1,13 @@
 import { type FC, useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Box } from '@mui/material'
+import { Alert, Box } from '@mui/material'
 
 import { Pagination } from '@/components/Pagination/Pagination'
 import { useCheckPermissions } from '@/features/access/hooks/checkPerms'
 import { PermRules } from '@/features/access/constants/permissions'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useRowExpansion } from '@/hooks/useRowExpansion'
+import { pluralize } from '@/utils/plural'
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 import type {
 	ILicense,
@@ -14,7 +15,9 @@ import type {
 	ILicenseFilter,
 	LicenseFilterValues,
 	LicenseFocus,
+	LicenseGroupBy,
 } from '../../types/license'
+import { DEFAULT_SORT } from '../../utils/licenseSort'
 import {
 	useGetLicensesQuery,
 	useGetLicenseStatsQuery,
@@ -26,8 +29,18 @@ import { SummaryChips } from '../SummaryChips'
 import { Toolbar } from '../Toolbar'
 import { AssignLicenseDialog } from '../AssignLicenseDialog'
 import { LicensesTable, LicenseRow } from '../Table'
+import {
+	MobileCategoryGroupHeader,
+	TableCategoryGroupHeader,
+	type CategoryGroupHeaderProps,
+} from '../Table/CategoryGroupHeader'
+import { groupLicensesByCategory, type LicenseCategoryGroup } from './groupLicenses'
+import { useCollapsedCategoryGroups } from './useCollapsedCategoryGroups'
 
 const PAGE_SIZE = 20
+// Защитный лимит сгруппированного вида: реестр лицензий невелик, но рендер
+// тысяч строк в DOM — тоже тормоз; при усечении честно показываем плашку.
+const GROUPED_LIMIT = 500
 
 type Props = {
 	onOpen: (id: string) => void
@@ -37,8 +50,11 @@ type Props = {
 	onEdit?: (license: ILicense) => void
 }
 
-// Фасет, поиск и измерения поповера персистятся в URL (?focus=soon&q=…&sites=…&categories=…):
+// Фасет, поиск, измерения поповера, сортировка и группировка персистятся в URL
+// (?focus=soon&q=…&sites=…&categories=…&sort=seats_desc&group=category):
 // ссылка коллеге показывает тот же срез, обновление страницы вид не сбрасывает.
+// Сгруппированный вид грузится без пагинации (с защитным лимитом), иначе
+// группа разрывается между страницами и счётчики групп врут.
 
 // Контейнер списка лицензий — как EquipmentList: состояние фильтров и
 // страницы, запросы, сборка строк/карточек; шапка, чипы сводки, тулбар,
@@ -48,10 +64,11 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 	const canWrite = useCheckPermissions({ anyOf: [PermRules.Licenses.Write] })
 	const [searchParams, setSearchParams] = useSearchParams()
 	const queryString = searchParams.toString()
-	const { focus, search: searchText, values: filterValues } = useMemo(
+	const { focus, search: searchText, values: filterValues, sort, groupBy } = useMemo(
 		() => parseLicenseFilterParams(new URLSearchParams(queryString)),
 		[queryString],
 	)
+	const grouped = groupBy === 'category'
 	const debouncedSearch = useDebounce(searchText, 300)
 	const [page, setPage] = useState(0)
 
@@ -69,10 +86,12 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 				search: debouncedSearch,
 				focus,
 				values: filterValues,
-				limit: PAGE_SIZE,
-				offset: page * PAGE_SIZE,
+				sort,
+				groupBy,
+				limit: grouped ? GROUPED_LIMIT : PAGE_SIZE,
+				offset: grouped ? 0 : page * PAGE_SIZE,
 			}),
-		[debouncedSearch, focus, filterValues, page],
+		[debouncedSearch, focus, filterValues, page, sort, groupBy, grouped],
 	)
 
 	const { data, isLoading } = useGetLicensesQuery(filter)
@@ -88,14 +107,21 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 	const { data: globalStatsData } = useGetLicenseStatsQuery({})
 	const registryEmpty = globalStatsData?.data !== undefined && globalStatsData.data.total === 0
 
-	const licenses = data?.data ?? []
+	const licenses = useMemo(() => data?.data ?? [], [data])
 	// Раскрытие держателей строк (как описания в заявках): дефолт+исключения
 	// в localStorage, «развернуть все» — один boolean.
 	const holdersExpansion = useRowExpansion(
 		licenses.map(license => ({ id: license.id, hasContent: license.holders.length > 0 })),
 		'@issueTrack/licenseHoldersExpanded',
 	)
+	// Группировка по категориям: сервер отдаёт уже сгруппированный порядок
+	// (категория — по имени, без категории — последней), клиент только режет
+	// на группы и держит свёрнутость заголовков.
+	const categoryGroups = useMemo(() => groupLicensesByCategory(licenses), [licenses])
+	const collapsedGroups = useCollapsedCategoryGroups()
 	const total = data?.total ?? 0
+	// Сгруппированный запрос упёрся в защитный лимит — группы дальше не загружены.
+	const groupedTruncated = grouped && !isLoading && total > licenses.length
 	const totalPages = Math.ceil(total / PAGE_SIZE) || 1
 	const displayPage = Math.min(page, totalPages - 1)
 
@@ -121,6 +147,14 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 
 	const handleSearchChange = useCallback(
 		(value: string) => updateParams({ q: value || null }),
+		[updateParams],
+	)
+	const handleSortChange = useCallback(
+		(value: string) => updateParams({ sort: value === DEFAULT_SORT ? null : value }),
+		[updateParams],
+	)
+	const handleGroupChange = useCallback(
+		(value: LicenseGroupBy) => updateParams({ group: value === 'category' ? 'category' : null }),
 		[updateParams],
 	)
 	const handleFocusChange = useCallback(
@@ -169,11 +203,14 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 		filterValues.holderIds.length > 0 ||
 		filterValues.expiresFrom !== '' ||
 		filterValues.expiresTo !== ''
-	const filtersActive = searchText.trim() !== '' || focus !== 'all' || sectionsActive
+	const viewActive = sort !== DEFAULT_SORT || grouped
+	const filtersActive = searchText.trim() !== '' || focus !== 'all' || sectionsActive || viewActive
 	const handleResetFilters = useCallback(() => {
 		updateParams({
 			q: null,
 			focus: null,
+			sort: null,
+			group: null,
 			...licenseFilterValuesToParams({
 				siteIds: [],
 				holderIds: [],
@@ -183,6 +220,32 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 			}),
 		})
 	}, [updateParams])
+
+	const renderLicenseRow = (license: ILicense) => (
+		<LicenseRow
+			key={license.id}
+			license={license}
+			onOpen={onOpen}
+			expanded={holdersExpansion.isExpanded(license.id)}
+			onToggleHolders={() => holdersExpansion.toggle(license.id)}
+			canWrite={canWrite}
+			onAssignFreeSeat={() => setAssignTargetId(license.id)}
+			onDetachHolder={holder => setDetachTarget({ licenseId: license.id, licenseName: license.name, holder })}
+			onExtend={() => onEdit?.(license)}
+		/>
+	)
+	const renderLicenseCard = (license: ILicense) => (
+		<LicenseCard key={license.id} license={license} onOpen={onOpen} />
+	)
+	const renderGroupHeader = (group: LicenseCategoryGroup, Header: FC<CategoryGroupHeaderProps>) => (
+		<Header
+			key={`group-${group.key}`}
+			label={group.label}
+			count={group.licenses.length}
+			collapsed={collapsedGroups.isCollapsed(group.key)}
+			onToggle={() => collapsedGroups.toggle(group.key)}
+		/>
+	)
 
 	return (
 		<>
@@ -194,12 +257,22 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 			<Toolbar
 				search={searchText}
 				onSearchChange={handleSearchChange}
+				groupBy={groupBy}
+				onGroupChange={handleGroupChange}
 				filters={filterValues}
 				onFiltersChange={handleFiltersChange}
 				onResetSectionFilters={handleResetSectionFilters}
 				onResetFilters={handleResetFilters}
 				showReset={filtersActive}
 			/>
+
+			{groupedTruncated && (
+				<Alert severity='info' sx={{ mb: 2 }}>
+					Группировка показывает первые {GROUPED_LIMIT} из {total}{' '}
+					{pluralize(total, ['лицензии', 'лицензии', 'лицензий'])}. Для полного списка включите фильтр
+					или выключите группировку.
+				</Alert>
+			)}
 
 			<LicensesTable
 				isLoading={isLoading}
@@ -210,27 +283,29 @@ export const LicensesList: FC<Props> = ({ onOpen, onCreate, onEdit }) => {
 				canAdd={canWrite}
 				onAdd={onCreate}
 				pagination={
-					totalPages > 1 ? (
+					!grouped && totalPages > 1 ? (
 						<Pagination page={displayPage + 1} totalPages={totalPages} onClick={p => setPage(p - 1)} />
 					) : undefined
 				}
 				holdersExpansion={holdersExpansion}
-				desktopRows={licenses.map(license => (
-					<LicenseRow
-						key={license.id}
-						license={license}
-						onOpen={onOpen}
-						expanded={holdersExpansion.isExpanded(license.id)}
-						onToggleHolders={() => holdersExpansion.toggle(license.id)}
-						canWrite={canWrite}
-						onAssignFreeSeat={() => setAssignTargetId(license.id)}
-						onDetachHolder={holder => setDetachTarget({ licenseId: license.id, licenseName: license.name, holder })}
-						onExtend={() => onEdit?.(license)}
-					/>
-				))}
-				mobileCards={licenses.map(license => (
-					<LicenseCard key={license.id} license={license} onOpen={onOpen} />
-				))}
+				sort={sort}
+				onSortChange={handleSortChange}
+				desktopRows={
+					grouped
+						? categoryGroups.flatMap(group => [
+								renderGroupHeader(group, TableCategoryGroupHeader),
+								...(collapsedGroups.isCollapsed(group.key) ? [] : group.licenses.map(renderLicenseRow)),
+							])
+						: licenses.map(renderLicenseRow)
+				}
+				mobileCards={
+					grouped
+						? categoryGroups.flatMap(group => [
+								renderGroupHeader(group, MobileCategoryGroupHeader),
+								...(collapsedGroups.isCollapsed(group.key) ? [] : group.licenses.map(renderLicenseCard)),
+							])
+						: licenses.map(renderLicenseCard)
+				}
 			/>
 
 			{assignLicense && (

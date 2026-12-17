@@ -278,17 +278,7 @@ func licenseWhere(w *whereBuilder, filter *models.LicenseFilter) {
 func (r *LicenseRepo) Get(ctx context.Context, filter *models.LicenseFilter) ([]*models.License, int, error) {
 	w := &whereBuilder{}
 	licenseWhere(w, filter)
-	order := "l.expires_at ASC NULLS LAST, l.name ASC"
-	if filter.Sort != nil {
-		switch *filter.Sort {
-		case "expiresAt_desc":
-			order = "l.expires_at DESC NULLS LAST, l.name ASC"
-		case "name":
-			order = "l.name ASC"
-		case "purchase_desc":
-			order = "l.purchase_date DESC NULLS LAST, l.name ASC"
-		}
-	}
+	order := licenseOrder(filter)
 
 	query := licenseSelectBase()
 	if len(w.clauses) > 0 {

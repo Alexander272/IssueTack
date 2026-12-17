@@ -244,8 +244,11 @@ type LicenseFilter struct {
 	// NoFreeSeats — только лицензии с лимитом, где все места заняты (used >= total).
 	NoFreeSeats bool    `form:"noFreeSeats" json:"noFreeSeats"`
 	Sort        *string `form:"sort" json:"sort"`
-	Limit       int     `form:"limit" json:"limit"`
-	Offset      int     `form:"offset" json:"offset"`
+	// GroupBy — группировка списка по категориям ("category"): сортировка
+	// внутри группы как обычно, группы идут по имени категории, без категории — последние.
+	GroupBy *string `form:"groupBy" json:"groupBy"`
+	Limit   int     `form:"limit" json:"limit"`
+	Offset  int     `form:"offset" json:"offset"`
 	// CategoryScopeIDs — внутренний скоуп доступа по категориям (ставит сервис
 	// по правам актора, из query не биндится): nil — без ограничений (supervisor
 	// или доступ не настроен), иначе видны только лицензии без категории и из

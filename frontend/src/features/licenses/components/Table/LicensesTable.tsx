@@ -14,13 +14,32 @@ import {
 	useMediaQuery,
 	useTheme,
 } from '@mui/material'
-import { ChevronsDownUp, ChevronsUpDown } from 'lucide-mui'
+import { ArrowDownAZ, ArrowUpAZ, ChevronsDownUp, ChevronsUpDown } from 'lucide-mui'
 
 import type { RowExpansionState } from '@/hooks/useRowExpansion'
 
 import { Loader } from '@/components/Fallback/Loader'
 import { pluralize } from '@/utils/plural'
+import type { LicenseSortField } from '../../types/license'
+import { parseSort, toggleSortKey } from '../../utils/licenseSort'
 import { EmptyState } from './EmptyState'
+
+// Колонки таблицы лицензий: сортировка кликом по шапке — как у заявок; поле
+// отсутствует у несортируемых («Закреплена за», «Статус»).
+interface LicenseColumn {
+	label: string
+	field?: LicenseSortField
+	width?: number
+}
+
+const COLUMNS: LicenseColumn[] = [
+	{ label: 'Название', field: 'name' },
+	{ label: 'Закреплена за', width: 230 },
+	{ label: 'Места', field: 'seats', width: 170 },
+	{ label: 'Действует до', field: 'expiresAt', width: 160 },
+	{ label: 'Площадка', field: 'site', width: 170 },
+	{ label: 'Статус', width: 180 },
+]
 
 // Число колонок таблицы лицензий — для colSpan строк загрузки и пустоты.
 export const LICENSES_TABLE_COLUMNS = 7
@@ -45,6 +64,9 @@ type Props = {
 	// Раскрытие держателей всех строк (как описания в заявках): кнопка в шапке
 	// первой колонки; состояние — в контейнере списка (LicensesList).
 	holdersExpansion?: RowExpansionState
+	// Сортировка кликом по шапке колонки (как у заявок); состояние — в URL списка.
+	sort: string
+	onSortChange: (sort: string) => void
 }
 
 // Каркас списка лицензий — зеркало EquipmentTable: на десктопе таблица с
@@ -62,9 +84,13 @@ export const LicensesTable: FC<Props> = ({
 	desktopRows,
 	mobileCards,
 	holdersExpansion,
+	sort,
+	onSortChange,
 }) => {
 	const theme = useTheme()
 	const mobile = useMediaQuery(theme.breakpoints.down('md'))
+	const sortKeys = parseSort(sort)
+	const showSortOrder = sortKeys.length > 1
 
 	const footerLine = (
 		<Box
@@ -161,12 +187,42 @@ export const LicensesTable: FC<Props> = ({
 									</Tooltip>
 								)}
 							</TableCell>
-							<TableCell sx={headerCellSx}>Название</TableCell>
-							<TableCell sx={{ ...headerCellSx, width: 230 }}>Закреплена за</TableCell>
-							<TableCell sx={{ ...headerCellSx, width: 170 }}>Места</TableCell>
-							<TableCell sx={{ ...headerCellSx, width: 160 }}>Действует до</TableCell>
-							<TableCell sx={{ ...headerCellSx, width: 170 }}>Площадка</TableCell>
-							<TableCell sx={{ ...headerCellSx, width: 180 }}>Статус</TableCell>
+							{COLUMNS.map(col => {
+								const cellSx = col.width ? { ...headerCellSx, width: col.width } : headerCellSx
+								if (!col.field) {
+									return (
+										<TableCell key={col.label} sx={cellSx}>
+											{col.label}
+										</TableCell>
+									)
+								}
+								const field = col.field
+								const key = sortKeys.find(item => item.field === field)
+								return (
+									<TableCell
+										key={col.label}
+										title='Клик — сортировать, повторный — направление, третий — убрать'
+										sx={{ ...cellSx, cursor: 'pointer', userSelect: 'none', '&:hover': { color: 'text.primary' } }}
+										onClick={() => onSortChange(toggleSortKey(sort, field))}
+									>
+										{col.label}
+										{key && (
+											<Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', ml: 0.5, gap: 0.25 }}>
+												{key.direction === 'desc' ? (
+													<ArrowDownAZ sx={{ fontSize: 16, mb: -0.5 }} />
+												) : (
+													<ArrowUpAZ sx={{ fontSize: 16, mb: -0.5 }} />
+												)}
+												{showSortOrder && (
+													<Box component='span' sx={{ fontSize: 10, fontWeight: 600, lineHeight: 1 }}>
+														{sortKeys.indexOf(key) + 1}
+													</Box>
+												)}
+											</Box>
+										)}
+									</TableCell>
+								)
+							})}
 						</TableRow>
 					</TableHead>
 					<TableBody>

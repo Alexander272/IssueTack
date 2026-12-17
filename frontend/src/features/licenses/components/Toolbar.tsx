@@ -3,12 +3,17 @@ import { Box, Button, TextField } from '@mui/material'
 import { FilterIcon, SearchIcon, XIcon } from 'lucide-mui'
 
 import { SearchPaletteButton } from '@/features/search/SearchPaletteButton'
-import type { LicenseFilterValues } from '../types/license'
+import { SegmentedToggleGroup } from '@/components/SegmentedToggleGroup/SegmentedToggleGroup'
+import type { LicenseFilterValues, LicenseGroupBy } from '../types/license'
 import { FilterPopover } from './FilterPopover'
+
+type GroupMode = 'none' | 'category'
 
 type Props = {
 	search: string
 	onSearchChange: (value: string) => void
+	groupBy: LicenseGroupBy
+	onGroupChange: (groupBy: LicenseGroupBy) => void
 	// Измерения поповера (вендор/площадка/держатель/срок) — как EquipmentFilters
 	// у оборудования. Статус/места здесь нет: это фасет-чипы сводки.
 	filters: LicenseFilterValues
@@ -29,11 +34,14 @@ const COMMON_BUTTON_SX = {
 	width: { xs: '100%', sm: 'auto' },
 }
 
-// Тулбар-плашка списка лицензий — как у оборудования/заявок: поиск и кнопка
-// «Фильтры» с поповером; сброс страницы при смене фильтров — на контейнере списка.
+// Тулбар-плашка списка лицензий — как у оборудования/заявок: поиск, группировка
+// по категориям и кнопка «Фильтры» с поповером (сортировка — кликом по шапке
+// таблицы, как у заявок); сброс страницы при смене фильтров — на контейнере списка.
 export const Toolbar: FC<Props> = ({
 	search,
 	onSearchChange,
+	groupBy,
+	onGroupChange,
 	filters,
 	onFiltersChange,
 	onResetSectionFilters,
@@ -78,6 +86,26 @@ export const Toolbar: FC<Props> = ({
 				}}
 				sx={{ flex: 1, minWidth: { xs: 0, sm: 250 } }}
 			/>
+			<Box
+				sx={{
+					width: { xs: '100%', sm: 'auto' },
+					display: 'flex',
+					alignItems: 'center',
+					flexShrink: 0,
+					'& .MuiToggleButtonGroup-root': { width: { xs: '100%', sm: 'auto' } },
+					'& .MuiToggleButton-root': { flex: { xs: '1 1 auto', sm: 'initial' } },
+				}}
+			>
+				<SegmentedToggleGroup<GroupMode>
+					value={groupBy === 'category' ? 'category' : 'none'}
+					onChange={mode => onGroupChange(mode === 'category' ? 'category' : '')}
+					ariaLabel='Группировка лицензий'
+					options={[
+						{ value: 'none', label: 'Список' },
+						{ value: 'category', label: 'По категориям' },
+					]}
+				/>
+			</Box>
 			<Button
 				variant='outlined'
 				color='inherit'

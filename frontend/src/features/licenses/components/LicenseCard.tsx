@@ -29,7 +29,7 @@ export const LicenseCard: FC<Props> = ({ license, onOpen }) => {
 			: status === 'expired' && daysLeft !== null
 				? { text: `${-daysLeft} ${pluralize(-daysLeft, ['день', 'дня', 'дней'])} назад`, color: '#dc2626' }
 				: null
-	const subtitle = [license.version, license.edition, license.externalId, license.siteName]
+	const subtitle = [license.categoryName, license.version, license.edition, license.externalId, license.siteName]
 		.filter(Boolean)
 		.join(' · ')
 	const holdersLine =
