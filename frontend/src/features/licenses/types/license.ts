@@ -223,6 +223,8 @@ export interface ILicenseAssignment {
 	holderUserId: string | null
 	holderName: string
 	holderFullName: string
+	departmentId: string | null
+	departmentName: string
 	equipmentId: string | null
 	equipmentName: string
 	siteId: string | null
@@ -242,6 +244,7 @@ export interface ITransferLicenseDTO {
 	holderUserId?: string | null
 	holderName?: string
 	equipmentId?: string | null
+	departmentId?: string | null
 	siteId?: string | null
 	seats?: number
 	transferredAt?: string | null
@@ -265,6 +268,7 @@ export interface ILicenseHolderInput {
 	holderUserId?: string | null
 	holderName?: string
 	equipmentId?: string | null
+	departmentId?: string | null
 }
 
 export interface IAssignLicenseDTO {
@@ -273,6 +277,7 @@ export interface IAssignLicenseDTO {
 	holderUserId?: string | null
 	holderName?: string
 	equipmentId?: string | null
+	departmentId?: string | null
 	siteId?: string | null
 	seats: number
 	assignedAt?: string | null

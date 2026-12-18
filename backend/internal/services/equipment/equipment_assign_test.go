@@ -47,6 +47,10 @@ func (f *fakeAssignRepo) GetUserFullName(_ context.Context, _ uuid.UUID) (string
 	return "Мартынов Александр", nil
 }
 
+func (f *fakeAssignRepo) GetUserDepartmentName(_ context.Context, _ uuid.UUID) (string, error) {
+	return "", nil
+}
+
 func (f *fakeAssignRepo) GetSiteName(_ context.Context, _ uuid.UUID) (string, error) {
 	return f.siteName, nil
 }

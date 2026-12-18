@@ -8,6 +8,7 @@ import {
 	DialogContent,
 	DialogTitle,
 	IconButton,
+	MenuItem,
 	TextField,
 	Typography,
 	useMediaQuery,
@@ -21,6 +22,7 @@ import dayjs from 'dayjs'
 
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
+import { useGetAllDepartmentsQuery } from '@/features/departments/departmentsApiSlice'
 import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
 import type { IEquipment } from '@/features/equipment/types/equipment'
 import { equipmentOptionMeta, filterEquipmentUnits } from '@/features/equipment/utils/equipmentOption'
@@ -37,7 +39,7 @@ type Props = {
 	assignment: ILicenseAssignment
 }
 
-type RealmUser = { id: string; lastName: string; firstName: string; username: string }
+type RealmUser = { id: string; lastName: string; firstName: string; username: string; departmentId?: string | null }
 
 const userLabel = (u: RealmUser) => {
 	const full = `${u.lastName} ${u.firstName}`.trim()
@@ -49,6 +51,10 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const [transfer, { isLoading }] = useTransferLicenseAssignmentMutation()
 	const { data: usersData } = useGetRealmUsersQuery('all')
+	const { data: departmentsData } = useGetAllDepartmentsQuery()
+	const departmentOptions = (departmentsData?.data ?? []).filter(
+		d => !d.siteId || !assignment.siteId || d.siteId === assignment.siteId,
+	)
 	const { data: equipmentData } = useGetAllEquipmentQuery({ licenseList: true })
 	// Свободное ФИО нужно далеко не всегда (как в выдаче) — поле раскрывается
 	// по кнопке, а не висит постоянно между пользователем и оборудованием.
@@ -58,6 +64,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 		user: RealmUser | null
 		holderName: string
 		equipment: IEquipment | null
+		departmentId: string
 		seats: number
 		transferredAt: string | null
 		comment: string
@@ -66,12 +73,13 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 			user: null,
 			holderName: '',
 			equipment: null,
+			departmentId: assignment.departmentId ?? '', 
 			seats: assignment.seats,
 			transferredAt: dayjs().format('YYYY-MM-DD'),
 			comment: '',
 		},
 	})
-	const { control, handleSubmit } = methods
+	const { control, handleSubmit, setValue } = methods
 
 	const onSubmit = handleSubmit(async form => {
 		if (!form.user && !form.holderName.trim() && !form.equipment) {
@@ -86,6 +94,7 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 					holderUserId: form.user?.id ?? null,
 					holderName: form.holderName.trim() || undefined,
 					equipmentId: form.equipment?.id ?? null,
+					departmentId: form.departmentId || null,
 					seats: Math.max(1, Number(form.seats) || assignment.seats),
 					transferredAt: form.transferredAt ? dayjs(form.transferredAt).toISOString() : null,
 					comment: form.comment,
@@ -158,7 +167,11 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 										getOptionKey={option => option.id}
 										isOptionEqualToValue={(o, v) => o.id === v.id}
 										value={field.value}
-										onChange={(_e, value) => field.onChange(value)}
+										onChange={(_e, value) => {
+											field.onChange(value)
+											// Системный сотрудник: отдел подставляем из его профиля.
+											if (value) setValue('departmentId', value.departmentId ?? '')
+										}}
 										renderInput={params => <TextField {...params} placeholder='Выберите сотрудника' />}
 									/>
 								)}
@@ -228,6 +241,31 @@ export const TransferLicenseDialog: FC<Props> = ({ open, onClose, license, assig
 										}}
 										renderInput={params => <TextField {...params} placeholder='Устройство, на которое переносится лицензия' />}
 									/>
+								)}
+							/>
+						</Field>
+
+						<Field label='Отдел'>
+							<Controller
+								name='departmentId'
+								control={control}
+								render={({ field }) => (
+									<TextField
+										{...field}
+										select
+										fullWidth
+										value={field.value}
+										onChange={e => field.onChange(e.target.value)}
+									>
+										<MenuItem value=''>
+											<em>Не указан</em>
+										</MenuItem>
+										{departmentOptions.map(department => (
+											<MenuItem key={department.id} value={department.id}>
+												{department.siteName ? `${department.name} (${department.siteName})` : department.name}
+											</MenuItem>
+										))}
+									</TextField>
 								)}
 							/>
 						</Field>

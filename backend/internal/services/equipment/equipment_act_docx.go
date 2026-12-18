@@ -17,6 +17,17 @@ import (
 type actDocParties struct {
 	Issuer    string
 	Recipient string
+	// RecipientDepartment — отдел получателя (снимок акта); пусто — не печатаем.
+	RecipientDepartment string
+}
+
+// recipientLine — подпись получателя с отделом: «ФИО, отдел X».
+func recipientLine(parties actDocParties) string {
+	line := actDocOrDash(parties.Recipient)
+	if parties.RecipientDepartment != "" {
+		line += ", отдел " + parties.RecipientDepartment
+	}
+	return line
 }
 
 // Таблица состава акта: колонки те же, что в снимке (см. actPosition), плюс
@@ -44,7 +55,7 @@ func buildActDocx(act *models.EquipmentAct, positions []actPosition, parties act
 
 	actDocLine(doc, "Дата составления:", act.IssuedAt.Format("02.01.2006"))
 	actDocLine(doc, "Выдал:", actDocOrDash(parties.Issuer))
-	actDocLine(doc, "Получил:", actDocOrDash(parties.Recipient))
+	actDocLine(doc, "Получил:", recipientLine(parties))
 
 	doc.AddEmptyParagraph()
 	actDocLine(doc, "Состав передаваемого оборудования:", "")
@@ -58,7 +69,7 @@ func buildActDocx(act *models.EquipmentAct, positions []actPosition, parties act
 	doc.AddEmptyParagraph()
 	actDocBold(doc, "Подписи сторон")
 	actDocLine(doc, "Выдал:", "______________________ / "+actDocOrDash(parties.Issuer))
-	actDocLine(doc, "Получил:", "____________________ / "+actDocOrDash(parties.Recipient))
+	actDocLine(doc, "Получил:", "____________________ / "+recipientLine(parties))
 
 	var buf bytes.Buffer
 	if err := doc.Write(&buf); err != nil {

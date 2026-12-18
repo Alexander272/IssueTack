@@ -52,6 +52,8 @@ type EquipmentUnits interface {
 	// GetUserFullName и GetSiteName резолвят подписи ссылок для снимка события
 	// (журнал иммутабелен, а FK объявлены ON DELETE SET NULL).
 	GetUserFullName(ctx context.Context, userID uuid.UUID) (string, error)
+	// GetUserDepartmentName — название отдела пользователя (снимок для акта).
+	GetUserDepartmentName(ctx context.Context, userID uuid.UUID) (string, error)
 	GetSiteName(ctx context.Context, siteID uuid.UUID) (string, error)
 }
 
@@ -93,6 +95,9 @@ func equipmentSelectBase() string {
 			e.parent_id, e.site_id, COALESCE(s.name, '') AS site_name,
 			e.holder_user_id, e.holder_name,
 			COALESCE(%s, '') AS holder_user_full_name,
+			COALESCE(hd.name, (SELECT d.name FROM %s a LEFT JOIN %s d ON d.id = a.department_id
+				WHERE a.equipment_id = e.id AND a.unassigned_at IS NULL
+				ORDER BY a.assigned_at DESC LIMIT 1), '') AS holder_department_name,
 			(SELECT a.return_due_at FROM %s a
 				WHERE a.equipment_id = e.id AND a.unassigned_at IS NULL
 				ORDER BY a.assigned_at DESC LIMIT 1) AS return_due_at,
@@ -111,10 +116,12 @@ func equipmentSelectBase() string {
 		LEFT JOIN %s et ON et.id = e.type_id
 		LEFT JOIN %s s ON s.id = e.site_id
 		LEFT JOIN %s sl ON sl.id = e.location_id
-		LEFT JOIN %s u ON u.id = e.holder_user_id`,
+		LEFT JOIN %s u ON u.id = e.holder_user_id
+		LEFT JOIN %s hd ON hd.id = u.department_id`,
 		fullNameSQL("u"),
+		Tables.EquipmentAssignments, Tables.Departments,
 		Tables.EquipmentAssignments,
-		Tables.Equipment, Tables.Equipment, Tables.Equipment, Tables.EquipmentTypes, Tables.Sites, Tables.SiteLocations, Tables.Users)
+		Tables.Equipment, Tables.Equipment, Tables.Equipment, Tables.EquipmentTypes, Tables.Sites, Tables.SiteLocations, Tables.Users, Tables.Departments)
 }
 
 // equipmentRow — строка выборки единицы: сама единица и тотал страницы
@@ -179,7 +186,7 @@ func addEquipmentSearch(w *whereBuilder, search *string) {
 	terms := []string{
 		"e.name", "e.vendor", "e.model", "e.serial_number", "e.inventory_number",
 		"e.order_number", "e.shop", "e.holder_name",
-		fullNameSQL("u"), "u.last_name", "u.first_name", "u.username", "u.email",
+		fullNameSQL("u"), "u.last_name", "u.first_name", "u.username", "u.email", "hd.name",
 	}
 	parts := make([]string, 0, len(terms))
 	for _, term := range terms {
@@ -187,6 +194,13 @@ func addEquipmentSearch(w *whereBuilder, search *string) {
 		parts = append(parts, fmt.Sprintf("%s ILIKE $%d", term, w.idx))
 		w.args = append(w.args, pattern)
 	}
+	// Отдел свободного держателя: снимок открытой выдачи (у системного
+	// держателя отдел уже покрыт hd.name выше).
+	w.idx++
+	parts = append(parts, fmt.Sprintf(`EXISTS (SELECT 1 FROM %s a JOIN %s d ON d.id = a.department_id
+		WHERE a.equipment_id = e.id AND a.unassigned_at IS NULL AND d.name ILIKE $%d)`,
+		Tables.EquipmentAssignments, Tables.Departments, w.idx))
+	w.args = append(w.args, pattern)
 	w.add("(" + strings.Join(parts, " OR ") + ")")
 }
 

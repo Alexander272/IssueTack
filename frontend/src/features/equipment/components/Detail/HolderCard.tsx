@@ -61,7 +61,7 @@ export const HolderCard: FC<Props> = ({ unit }) => {
 	if (hasHolder) {
 		holderIcon = initials
 		holderTitle = 'Закреплено за'
-		holderLabel = holder
+		holderLabel = holder + (unit.holderDepartmentName ? ` · ${unit.holderDepartmentName}` : '')
 		showPlaceLine = true
 	} else if (placed) {
 		holderIcon = <MapPinIcon sx={{ fontSize: 20 }} />

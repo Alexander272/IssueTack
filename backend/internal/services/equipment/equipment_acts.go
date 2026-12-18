@@ -105,20 +105,32 @@ func (s *EquipmentService) buildAct(ctx context.Context, tx repository.Tx, dto *
 	// акта кладут в recipientName выбранного сотрудника или свободное ФИО
 	// внешнего. Резолвить имя по recipientUserId не нужно — это лишний запрос к
 	// БД, когда подпись уже есть в теле запроса.
+	// Снимок отдела получателя: из формы; fallback — отдел системного
+	// получателя из его профиля (best-effort, ошибка резолва акт не срывает).
+	recipientDepartment := dto.RecipientDepartmentName
+	if recipientDepartment == nil && dto.RecipientUserID != nil {
+		if deptName, deptErr := s.repo.GetUserDepartmentName(ctx, *dto.RecipientUserID); deptErr != nil {
+			logger.Warn("failed to resolve act recipient department", logger.StringAttr("user_id", dto.RecipientUserID.String()), logger.ErrAttr(deptErr))
+		} else if deptName != "" {
+			recipientDepartment = &deptName
+		}
+	}
+
 	act := &models.EquipmentAct{
-		RealmID:         dto.RealmID,
-		Number:          number,
-		Status:          models.ActStatusFormed,
-		KitEquipmentID:  dto.KitEquipmentID,
-		RecipientUserID: dto.RecipientUserID,
-		RecipientName:   dto.RecipientName,
-		SiteID:          dto.SiteID,
-		LocationID:      dto.LocationID,
-		LocationName:    locationName,
-		IssuedBy:        models.ActorID(dto.Actor),
-		IssuedAt:        issuedAt,
-		Content:         content,
-		Comment:         dto.Comment,
+		RealmID:                 dto.RealmID,
+		Number:                  number,
+		Status:                  models.ActStatusFormed,
+		KitEquipmentID:          dto.KitEquipmentID,
+		RecipientUserID:         dto.RecipientUserID,
+		RecipientName:           dto.RecipientName,
+		RecipientDepartmentName: recipientDepartment,
+		SiteID:                  dto.SiteID,
+		LocationID:              dto.LocationID,
+		LocationName:            locationName,
+		IssuedBy:                models.ActorID(dto.Actor),
+		IssuedAt:                issuedAt,
+		Content:                 content,
+		Comment:                 dto.Comment,
 	}
 	if err := s.repo.CreateAct(ctx, tx, act); err != nil {
 		return nil, fmt.Errorf("failed to create act. error: %w", err)
@@ -230,6 +242,16 @@ func (s *EquipmentService) actDocParties(ctx context.Context, act *models.Equipm
 		parties.Recipient = *act.RecipientName
 	}
 
+	if act.RecipientDepartmentName != nil {
+		parties.RecipientDepartment = *act.RecipientDepartmentName
+	}
+	if act.RecipientUserID != nil && parties.RecipientDepartment == "" {
+		if deptName, err := s.repo.GetUserDepartmentName(ctx, *act.RecipientUserID); err != nil {
+			logger.Warn("failed to resolve act recipient department", logger.StringAttr("act_id", act.ID.String()), logger.ErrAttr(err))
+		} else {
+			parties.RecipientDepartment = deptName
+		}
+	}
 	if act.RecipientUserID != nil && parties.Recipient == "" {
 		if name, err := s.repo.GetUserFullName(ctx, *act.RecipientUserID); err != nil {
 			logger.Warn("failed to resolve act recipient", logger.StringAttr("act_id", act.ID.String()), logger.ErrAttr(err))

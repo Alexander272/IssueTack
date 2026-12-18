@@ -14,7 +14,7 @@ import (
 // licenseAssignmentSelectBase — выдача со справочными подписями (ФИО
 // держателя, площадка, оборудование, кто выдал), как у equipment.
 func licenseAssignmentSelectBase() string {
-	return fmt.Sprintf(`SELECT a.id, a.realm_id, a.license_id, a.holder_user_id, a.holder_name,
+	return fmt.Sprintf(`SELECT a.id, a.realm_id, a.license_id, a.holder_user_id, a.holder_name, a.department_id, COALESCE(d.name, '') AS department_name,
 			%s AS holder_user_full_name,
 			a.equipment_id, COALESCE(eq.name, '') AS equipment_name,
 			a.site_id, COALESCE(s.name, '') AS site_name,
@@ -29,16 +29,17 @@ func licenseAssignmentSelectBase() string {
 		LEFT JOIN %s ab ON ab.id = a.assigned_by
 		LEFT JOIN %s prev ON prev.id = a.transferred_from_id
 		LEFT JOIN %s pu ON pu.id = prev.holder_user_id
-		LEFT JOIN %s peq ON peq.id = prev.equipment_id`,
+		LEFT JOIN %s peq ON peq.id = prev.equipment_id
+		LEFT JOIN %s d ON d.id = a.department_id`,
 		fullNameSQL("hu"), fullNameSQL("ab"), fullNameSQL("pu"),
 		Tables.LicenseAssignments, Tables.Users, Tables.Equipment, Tables.Sites, Tables.Users,
-		Tables.LicenseAssignments, Tables.Users, Tables.Equipment)
+		Tables.LicenseAssignments, Tables.Users, Tables.Equipment, Tables.Departments)
 }
 
 func scanLicenseAssignment(row rowScanner) (*models.LicenseAssignment, error) {
 	a := &models.LicenseAssignment{}
 	var holderFullName, equipmentName, siteName, assignedByName, transferredFromName *string
-	if err := row.Scan(&a.ID, &a.RealmID, &a.LicenseID, &a.HolderUserID, &a.HolderName,
+	if err := row.Scan(&a.ID, &a.RealmID, &a.LicenseID, &a.HolderUserID, &a.HolderName, &a.DepartmentID, &a.DepartmentName,
 		&holderFullName,
 		&a.EquipmentID, &equipmentName,
 		&a.SiteID, &siteName,
@@ -96,13 +97,13 @@ func (r *LicenseRepo) Assign(ctx context.Context, tx Tx, dto *models.AssignLicen
 		assignedBy = &dto.Actor.ID
 	}
 
-	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, holder_user_id, holder_name,
+	query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, holder_user_id, holder_name, department_id,
 			equipment_id, site_id, seats, assigned_at, assigned_by, comment)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-		Tables.LicenseAssignments)
+		VALUES ($1, $2, $3, $4, $5, COALESCE($12, (SELECT department_id FROM %s WHERE id = $4)), $6, $7, $8, $9, $10, $11)`,
+		Tables.LicenseAssignments, Tables.Users)
 	_, err = exec.Exec(ctx, query,
 		id, dto.RealmID, dto.LicenseID, dto.HolderUserID, dto.HolderName,
-		dto.EquipmentID, dto.SiteID, dto.Seats, assignedAt, assignedBy, dto.Comment)
+		dto.EquipmentID, dto.SiteID, dto.Seats, assignedAt, assignedBy, dto.Comment, dto.DepartmentID)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to create license assignment: %w", err))
 	}
@@ -210,13 +211,13 @@ func (r *LicenseRepo) SplitAssignment(ctx context.Context, tx Tx, realmID, licen
 	created := []*models.LicenseAssignment{}
 	for _, part := range parts {
 		id := uuid.New()
-		query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, holder_user_id, holder_name,
+		query := fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, holder_user_id, holder_name, department_id,
 				equipment_id, site_id, seats, assigned_at, assigned_by, comment)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-			Tables.LicenseAssignments)
+			VALUES ($1, $2, $3, $4, $5, COALESCE($12, (SELECT department_id FROM %s WHERE id = $4)), $6, $7, $8, $9, $10, $11)`,
+			Tables.LicenseAssignments, Tables.Users)
 		if _, err := exec.Exec(ctx, query,
 			id, realmID, licenseID, part.HolderUserID, part.HolderName,
-			part.EquipmentID, siteID, 1, assignedAt, actorID, comment); err != nil {
+			part.EquipmentID, siteID, 1, assignedAt, actorID, comment, part.DepartmentID); err != nil {
 			return nil, MapError(fmt.Errorf("failed to create split assignment: %w", err))
 		}
 		row := exec.QueryRow(ctx, licenseAssignmentSelectBase()+` WHERE a.id = $1`, id)
@@ -337,11 +338,12 @@ func (r *LicenseRepo) TransferAssignment(ctx context.Context, tx Tx, dto *models
 	}
 
 	id := uuid.New()
-	_, err = exec.Exec(ctx, fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, holder_user_id, holder_name,
+	_, err = exec.Exec(ctx, fmt.Sprintf(`INSERT INTO %s (id, realm_id, license_id, holder_user_id, holder_name, department_id,
 			equipment_id, site_id, seats, assigned_at, assigned_by, comment, transferred_from_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, Tables.LicenseAssignments),
+		VALUES ($1, $2, $3, $4, $5, COALESCE($13, (SELECT department_id FROM %s WHERE id = $4)), $6, $7, $8, $9, $10, $11, $12)`,
+		Tables.LicenseAssignments, Tables.Users),
 		id, dto.RealmID, licenseID, dto.HolderUserID, dto.HolderName, dto.EquipmentID,
-		siteID, newSeats, at, assignedBy, dto.Comment, dto.AssignmentID)
+		siteID, newSeats, at, assignedBy, dto.Comment, dto.AssignmentID, dto.DepartmentID)
 	if err != nil {
 		return nil, MapError(fmt.Errorf("failed to create transferred assignment: %w", err))
 	}

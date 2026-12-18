@@ -162,6 +162,8 @@ export interface IEquipment {
 	holderUserId: string | null
 	holderName: string | null
 	holderFullName: string
+	// Отдел текущего системного держателя (резолвится бэкендом по users.department_id).
+	holderDepartmentName: string
 	// returnDueAt — срок возврата текущей (открытой) выдачи. null — держателя нет
 	// или срок не задавали. По нему карточка рисует «просрочен возврат».
 	returnDueAt: string | null
@@ -333,6 +335,8 @@ export interface IEquipmentAssignment {
 	holderFullName: string
 	siteName: string
 	assignedByName: string
+	departmentId: string | null
+	departmentName: string
 }
 
 export type EquipmentEventType =
@@ -417,6 +421,10 @@ export interface IAssignEquipmentDTO {
 	// свободное ФИО внешнего. У формы он уже есть, поэтому уходит с запросом —
 	// серверу не нужно резолвить имя отдельной выборкой.
 	recipientName?: string | null
+	// departmentId — отдел держателя (снимок на выдаче); для системного
+	// держателя бэкенд подставит его отдел при отсутствии.
+	departmentId?: string | null
+	recipientDepartmentName?: string | null
 	siteId?: string | null
 	locationId?: string | null
 	comment?: string
@@ -530,6 +538,7 @@ export interface IEquipmentAct {
 	kitEquipmentId: string | null
 	recipientUserId: string | null
 	recipientName: string | null
+	recipientDepartmentName: string | null
 	siteId: string | null
 	locationId: string | null
 	locationName: string
@@ -551,6 +560,7 @@ export interface IEquipmentActDTO {
 	kitEquipmentId?: string | null
 	recipientUserId?: string | null
 	recipientName?: string | null
+	recipientDepartmentName?: string | null
 	siteId?: string | null
 	locationId?: string | null
 	comment?: string

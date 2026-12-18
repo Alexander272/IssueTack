@@ -112,7 +112,7 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 		if (siteIdFilter !== 'all' && a.siteId !== siteIdFilter) return false
 		const q = query.trim().toLowerCase()
 		if (!q) return true
-		return `${a.holderFullName} ${a.holderName} ${a.equipmentName}`.toLowerCase().includes(q)
+		return `${a.holderFullName} ${a.holderName} ${a.equipmentName} ${a.departmentName}`.toLowerCase().includes(q)
 	}
 	const visibleOpen = open.filter(matchesFilter)
 	const visibleClosed = closed.filter(matchesFilter)
@@ -149,6 +149,7 @@ export const LicenseAssignmentsTab: FC<Props> = ({ license, assignments, isLoadi
 		const secondary = [
 			isMobile && meta.label,
 			isMobile && getDate(a.assignedAt),
+			a.departmentName && `Отдел: ${a.departmentName}`,
 			kind !== 'device' && a.equipmentName && `Оборудование: ${a.equipmentName}`,
 			a.transferredFromHolderName && `Перенесена от: ${a.transferredFromHolderName}`,
 			a.returnedAt && `Возвращено: ${getDate(a.returnedAt)}`,

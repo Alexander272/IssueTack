@@ -146,15 +146,16 @@ type PhysicalComponentOpDTO struct {
 
 // EquipmentActDTO — создание акта вручную.
 type EquipmentActDTO struct {
-	ID              uuid.UUID  `json:"id"`
-	RealmID         uuid.UUID  `json:"realmId"`
-	KitEquipmentID  *uuid.UUID `json:"kitEquipmentId"`
-	RecipientUserID *uuid.UUID `json:"recipientUserId"`
-	RecipientName   *string    `json:"recipientName"`
-	SiteID          *uuid.UUID `json:"siteId"`
-	LocationID      *uuid.UUID `json:"locationId"`
-	LocationName    string     `json:"-"`
-	Comment         string     `json:"comment"`
+	ID                      uuid.UUID  `json:"id"`
+	RealmID                 uuid.UUID  `json:"realmId"`
+	KitEquipmentID          *uuid.UUID `json:"kitEquipmentId"`
+	RecipientUserID         *uuid.UUID `json:"recipientUserId"`
+	RecipientName           *string    `json:"recipientName"`
+	RecipientDepartmentName *string    `json:"recipientDepartmentName"`
+	SiteID                  *uuid.UUID `json:"siteId"`
+	LocationID              *uuid.UUID `json:"locationId"`
+	LocationName            string     `json:"-"`
+	Comment                 string     `json:"comment"`
 	// IssuedAt — момент акта из формы выдачи (RFC3339), nil = сейчас.
 	// Внутреннее поле: наружу через этот DTO не уходит, поэтому json "-".
 	IssuedAt *time.Time `json:"-"`

@@ -55,18 +55,21 @@ type EquipmentAct struct {
 	KitEquipmentID  *uuid.UUID         `json:"kitEquipmentId" db:"kit_equipment_id"`
 	RecipientUserID *uuid.UUID         `json:"recipientUserId" db:"recipient_user_id"`
 	RecipientName   *string            `json:"recipientName" db:"recipient_name"`
-	SiteID          *uuid.UUID         `json:"siteId" db:"site_id"`
-	LocationID      *uuid.UUID         `json:"locationId" db:"location_id"`
-	LocationName    string             `json:"locationName" db:"location_name"`
-	IssuedBy        *uuid.UUID         `json:"issuedBy" db:"issued_by"`
-	IssuedAt        time.Time          `json:"issuedAt" db:"issued_at"`
-	Content         json.RawMessage    `json:"content" db:"content"`
-	Comment         string             `json:"comment" db:"comment"`
-	SignedFileName  *string            `json:"signedFileName" db:"signed_file_name"`
-	SignedMimeType  *string            `json:"signedMimeType" db:"signed_mime_type"`
-	SignedFileSize  *int64             `json:"signedFileSize" db:"signed_file_size"`
-	SignedAt        *time.Time         `json:"signedAt" db:"signed_at"`
-	SignedBy        *uuid.UUID         `json:"signedBy" db:"signed_by"`
+	// RecipientDepartmentName — снимок названия отдела получателя на момент
+	// выдачи (для печатного акта).
+	RecipientDepartmentName *string         `json:"recipientDepartmentName" db:"recipient_department_name"`
+	SiteID                  *uuid.UUID      `json:"siteId" db:"site_id"`
+	LocationID              *uuid.UUID      `json:"locationId" db:"location_id"`
+	LocationName            string          `json:"locationName" db:"location_name"`
+	IssuedBy                *uuid.UUID      `json:"issuedBy" db:"issued_by"`
+	IssuedAt                time.Time       `json:"issuedAt" db:"issued_at"`
+	Content                 json.RawMessage `json:"content" db:"content"`
+	Comment                 string          `json:"comment" db:"comment"`
+	SignedFileName          *string         `json:"signedFileName" db:"signed_file_name"`
+	SignedMimeType          *string         `json:"signedMimeType" db:"signed_mime_type"`
+	SignedFileSize          *int64          `json:"signedFileSize" db:"signed_file_size"`
+	SignedAt                *time.Time      `json:"signedAt" db:"signed_at"`
+	SignedBy                *uuid.UUID      `json:"signedBy" db:"signed_by"`
 	// SignedFilePath — путь файла на диске. Наружу не уходит: клиенту нужны имя,
 	// тип и размер, а раскладку хранилища не показываем.
 	SignedFilePath *string   `json:"-" db:"signed_file_path"`
@@ -83,6 +86,11 @@ type AssignEquipmentDTO struct {
 	// сотрудник или свободное ФИО внешнего. Приходит из формы (у клиента ФИО
 	// получателя уже есть), чтобы акт не резолвил имя отдельным запросом.
 	RecipientName *string `json:"recipientName"`
+	// DepartmentID — отдел держателя (снимок на выдаче); nil при системном
+	// держателе = подставить отдел пользователя на бэкенде.
+	DepartmentID *uuid.UUID `json:"departmentId"`
+	// RecipientDepartmentName — снимок названия отдела получателя для акта.
+	RecipientDepartmentName *string `json:"recipientDepartmentName"`
 	// SiteID и LocationID — место единицы. Пусто в обоих полях = «единица не
 	// переезжает»: место берётся у самой единицы. Указанное место важнее и
 	// записывается как есть (выдача сразу на другой объект). LocationName

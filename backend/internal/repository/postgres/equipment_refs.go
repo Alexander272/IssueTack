@@ -33,6 +33,20 @@ func (r *EquipmentRepo) GetUserFullName(ctx context.Context, userID uuid.UUID) (
 	return *name, nil
 }
 
+// GetUserDepartmentName возвращает название отдела пользователя (” — отдела нет).
+// Нужен для снимка отдела получателя в акте.
+func (r *EquipmentRepo) GetUserDepartmentName(ctx context.Context, userID uuid.UUID) (string, error) {
+	query := fmt.Sprintf(`SELECT COALESCE(d.name, '') FROM %s u
+		LEFT JOIN %s d ON d.id = u.department_id
+		WHERE u.id = $1`, Tables.Users, Tables.Departments)
+
+	var name string
+	if err := r.db.QueryRow(ctx, query, userID).Scan(&name); err != nil {
+		return "", MapError(fmt.Errorf("failed to get user department: %w", err))
+	}
+	return name, nil
+}
+
 // GetSiteName возвращает название площадки для снимка события.
 func (r *EquipmentRepo) GetSiteName(ctx context.Context, siteID uuid.UUID) (string, error) {
 	query := fmt.Sprintf(`SELECT name FROM %s WHERE id = $1`, Tables.Sites)

@@ -118,12 +118,14 @@ func (s *EquipmentService) Assign(ctx context.Context, dto *models.AssignEquipme
 				EquipmentID: eq.ID,
 				UserID:      dto.UserID,
 				HolderName:  dto.HolderName,
-				SiteID:      dto.SiteID,
-				LocationID:  dto.LocationID,
-				AssignedAt:  assignedAt,
-				ReturnDueAt: dto.ReturnDueAt,
-				AssignedBy:  actorID,
-				Comment:     dto.Comment,
+				// DepartmentID: nil при системном держателе repo подставит его отдел.
+				DepartmentID: dto.DepartmentID,
+				SiteID:       dto.SiteID,
+				LocationID:   dto.LocationID,
+				AssignedAt:   assignedAt,
+				ReturnDueAt:  dto.ReturnDueAt,
+				AssignedBy:   actorID,
+				Comment:      dto.Comment,
 			}
 			if err := s.repo.CreateAssignment(ctx, tx, assignment); err != nil {
 				return fmt.Errorf("failed to create assignment. error: %w", err)
@@ -160,16 +162,17 @@ func (s *EquipmentService) Assign(ctx context.Context, dto *models.AssignEquipme
 			recipientName = dto.HolderName
 		}
 		return s.createActTx(ctx, tx, &models.EquipmentActDTO{
-			RealmID:         dto.RealmID,
-			KitEquipmentID:  &dto.ID,
-			RecipientUserID: dto.UserID,
-			RecipientName:   recipientName,
-			SiteID:          dto.SiteID,
-			LocationID:      dto.LocationID,
-			LocationName:    locationName,
-			Comment:         dto.Comment,
-			IssuedAt:        &assignedAt,
-			Actor:           dto.Actor,
+			RealmID:                 dto.RealmID,
+			KitEquipmentID:          &dto.ID,
+			RecipientUserID:         dto.UserID,
+			RecipientName:           recipientName,
+			RecipientDepartmentName: dto.RecipientDepartmentName,
+			SiteID:                  dto.SiteID,
+			LocationID:              dto.LocationID,
+			LocationName:            locationName,
+			Comment:                 dto.Comment,
+			IssuedAt:                &assignedAt,
+			Actor:                   dto.Actor,
 		}, affected)
 	})
 	if err != nil {

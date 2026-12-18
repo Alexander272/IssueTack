@@ -10,6 +10,7 @@ import {
 	DialogTitle,
 	IconButton,
 	Stack,
+	MenuItem,
 	TextField,
 	Typography,
 	useMediaQuery,
@@ -24,6 +25,7 @@ import dayjs from 'dayjs'
 
 import type { IAssignEquipmentDTO, IEquipment } from '../../types/equipment'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
+import { useGetAllDepartmentsQuery } from '@/features/departments/departmentsApiSlice'
 import { useAssignEquipmentMutation } from '../../equipmentApiSlice'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { resolveTypeIcon } from '../../typeIcons'
@@ -48,6 +50,9 @@ type AssignForm = {
 	// выбранного сотрудника либо свободный текст. Отдельным полем, потому что
 	// holderName пуст при выборе из справочника, а акту нужна подпись.
 	recipientName: string
+	// departmentId — отдел держателя: для системного сотрудника подставляется
+	// его отдел, для свободного ФИО выбирается вручную.
+	departmentId: string | null
 	siteId: string | null
 	locationId: string | null
 	comment: string
@@ -87,6 +92,7 @@ export const EquipmentAssignDialog: FC<Props> = ({ open, onClose, unit }) => {
 	// групп: оборудование выдают и заказчикам, и сотрудникам без заявок,
 	// поэтому справочник запрашивается без фильтра членства.
 	const { data: usersData } = useGetRealmUsersQuery('all')
+	const { data: departmentsData } = useGetAllDepartmentsQuery()
 
 	const users = usersData?.data ?? []
 
@@ -97,6 +103,7 @@ export const EquipmentAssignDialog: FC<Props> = ({ open, onClose, unit }) => {
 			userId: null,
 			holderName: '',
 			recipientName: '',
+			departmentId: null,
 			siteId: unit.siteId ?? null,
 			locationId: unit.locationId ?? null,
 			comment: '',
@@ -109,6 +116,23 @@ export const EquipmentAssignDialog: FC<Props> = ({ open, onClose, unit }) => {
 	const { control, handleSubmit } = methods
 
 	const createAct = useWatch({ control, name: 'createAct' })
+	const watchedSiteId = useWatch({ control, name: 'siteId' })
+	// Отделы площадки выдачи и общие (без площадки): отдел чужой площадки
+	// выдаче не принадлежит.
+	const departmentOptions = (departmentsData?.data ?? []).filter(
+		d => !d.siteId || !watchedSiteId || d.siteId === watchedSiteId,
+	)
+	// Отдел привязан к площадке: выбор отдела с площадкой подставляет и её
+	// (локация от прежней площадки при этом сбрасывается).
+	const applyDepartment = (departmentId: string | null) => {
+		methods.setValue('departmentId', departmentId)
+		if (!departmentId) return
+		const department = (departmentsData?.data ?? []).find(d => d.id === departmentId)
+		if (department?.siteId && department.siteId !== methods.getValues('siteId')) {
+			methods.setValue('siteId', department.siteId)
+			methods.setValue('locationId', null)
+		}
+	}
 
 	// Подпись карточки: у комплекта нет типа и серийного номера, поэтому пустые
 	// части отбрасываются, а не оставляют « · » на конце.
@@ -127,6 +151,9 @@ export const EquipmentAssignDialog: FC<Props> = ({ open, onClose, unit }) => {
 			userId: form.userId || null,
 			holderName: form.holderName || null,
 			recipientName: form.recipientName || form.holderName || null,
+			departmentId: form.departmentId || null,
+			recipientDepartmentName:
+				(departmentsData?.data ?? []).find(d => d.id === form.departmentId)?.name ?? null,
 			siteId: form.siteId || null,
 			locationId: form.locationId || null,
 			comment: form.comment,
@@ -263,6 +290,8 @@ export const EquipmentAssignDialog: FC<Props> = ({ open, onClose, unit }) => {
 												// Акт берёт подпись получателя отсюда: при
 												// выборе из справочника holderName пуст.
 												methods.setValue('recipientName', recipientLabel(value))
+												// Системный сотрудник: отдел (и его площадку) подставляем из профиля.
+												applyDepartment(value.departmentId ?? null)
 												return
 											}
 											const text = typeof value === 'string' ? value : ''
@@ -280,6 +309,32 @@ export const EquipmentAssignDialog: FC<Props> = ({ open, onClose, unit }) => {
 											/>
 										)}
 									/>
+								)}
+							/>
+						</Field>
+
+						<Field label='Отдел'>
+							<Controller
+								control={control}
+								name='departmentId'
+								render={({ field }) => (
+									<TextField
+										{...field}
+										select
+										fullWidth
+										size='small'
+										value={field.value ?? ''}
+										onChange={e => applyDepartment(e.target.value || null)}
+									>
+										<MenuItem value=''>
+											<em>Не указан</em>
+										</MenuItem>
+										{departmentOptions.map(department => (
+											<MenuItem key={department.id} value={department.id}>
+												{department.siteName ? `${department.name} (${department.siteName})` : department.name}
+											</MenuItem>
+										))}
+									</TextField>
 								)}
 							/>
 						</Field>

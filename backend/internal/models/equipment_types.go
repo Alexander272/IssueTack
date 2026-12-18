@@ -108,6 +108,10 @@ type Equipment struct {
 	HolderUserID   *uuid.UUID      `json:"holderUserId" db:"holder_user_id"`
 	HolderName     *string         `json:"holderName" db:"holder_name"`
 	HolderFullName string          `json:"holderFullName" db:"holder_user_full_name"`
+	// HolderDepartmentName — отдел текущего системного держателя (резолвится SQL
+	// по users.department_id). Для свободного ФИО пуст: отдел такого держателя
+	// хранится снимком в открытой выдаче.
+	HolderDepartmentName string `json:"holderDepartmentName" db:"holder_department_name"`
 	// ReturnDueAt — срок возврата текущей (открытой) выдачи. nil — держателя нет
 	// или срок не задавали. Нужен карточке, чтобы показать «просрочен возврат».
 	ReturnDueAt *time.Time `json:"returnDueAt" db:"return_due_at"`

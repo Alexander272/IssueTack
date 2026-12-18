@@ -29,6 +29,7 @@ func (s *LicenseService) Assign(ctx context.Context, dto *models.AssignLicenseDT
 			HolderUserID: dto.HolderUserID,
 			HolderName:   dto.HolderName,
 			EquipmentID:  dto.EquipmentID,
+			DepartmentID: dto.DepartmentID,
 		}}
 	}
 	for i := range holders {
@@ -38,11 +39,20 @@ func (s *LicenseService) Assign(ctx context.Context, dto *models.AssignLicenseDT
 			return nil, models.ErrInvalidInput
 		}
 		if hasHolder && s.users != nil {
-			if _, err := s.users.GetByID(ctx, *holders[i].HolderUserID); err != nil {
+			userData, err := s.users.GetByID(ctx, *holders[i].HolderUserID)
+			if err != nil {
 				if errors.Is(err, models.ErrNotFound) {
 					return nil, models.ErrInvalidInput
 				}
 				return nil, fmt.Errorf("failed to resolve holder user. error: %w", err)
+			}
+			// Отдел системного держателя: подставляем из его профиля, если в
+			// форме отдел не выбран (репозиторий дублирует COALESCE на случай
+			// прямого вызова мимо сервиса).
+			if holders[i].DepartmentID == nil && userData.DepartmentID != nil {
+				if deptID, parseErr := uuid.Parse(*userData.DepartmentID); parseErr == nil {
+					holders[i].DepartmentID = &deptID
+				}
 			}
 		}
 		if holders[i].EquipmentID != nil && s.equipment != nil {
@@ -72,6 +82,7 @@ func (s *LicenseService) Assign(ctx context.Context, dto *models.AssignLicenseDT
 			sub.HolderUserID = holder.HolderUserID
 			sub.HolderName = holder.HolderName
 			sub.EquipmentID = holder.EquipmentID
+			sub.DepartmentID = holder.DepartmentID
 			sub.Holders = nil
 			item, txErr := s.repo.Assign(ctx, tx, &sub)
 			if txErr != nil {
@@ -143,6 +154,11 @@ func (s *LicenseService) TransferAssignment(ctx context.Context, dto *models.Tra
 	hasHolder := dto.HolderUserID != nil && *dto.HolderUserID != uuid.Nil
 	if !hasHolder && dto.HolderName == "" && dto.EquipmentID == nil {
 		return nil, models.ErrInvalidInput
+	}
+	// Отдел нового держателя: из формы; иначе отдел прежней выдачи
+	// (репозиторий при системном новом держателе подставит его отдел).
+	if dto.DepartmentID == nil {
+		dto.DepartmentID = old.DepartmentID
 	}
 	if dto.Seats < 0 {
 		return nil, models.ErrInvalidInput
@@ -351,6 +367,10 @@ func (s *LicenseService) SplitAssignment(ctx context.Context, dto *models.SplitL
 		if err != nil {
 			return nil, err
 		}
+		// Отдел части: из формы; иначе отдел разделяемой выдачи.
+		if part.DepartmentID == nil {
+			part.DepartmentID = previous.DepartmentID
+		}
 		labels[i] = label
 		parts[i] = part
 	}
@@ -438,7 +458,12 @@ func assignmentSnapshot(a *models.LicenseAssignment) map[string]any {
 	if holder == "" {
 		holder = "none"
 	}
+	department := a.DepartmentName
+	if department == "" {
+		department = "none"
+	}
 	return map[string]any{
+		"department":   department,
 		"assignmentId": a.ID.String(),
 		"holder":       holder,
 		"seats":        a.Seats,

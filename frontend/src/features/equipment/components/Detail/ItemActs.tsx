@@ -170,6 +170,7 @@ const ActRow: FC<RowProps> = ({ act, canWrite, onOpen, onDownload, onUpload }) =
 					<UserRoundArrowLeftIcon sx={{ fontSize: 14, color: '#64748b' }} />
 					<Typography sx={{ fontSize: 12, color: '#64748b' }} noWrap>
 						{act.recipientName ?? '—'}
+						{act.recipientDepartmentName ? ` · ${act.recipientDepartmentName}` : ''}
 					</Typography>
 				</Stack>
 			</Stack>
@@ -446,7 +447,13 @@ const ActDetailDialog: FC<DetailProps> = ({
 					>
 						<MetaField label='Дата' value={formatDate(act.issuedAt)} />
 						<MetaField label='Вид' value={ACT_KIND_LABEL} />
-						<MetaField label='Получатель' value={act.recipientName || '—'} />
+						<MetaField
+							label='Получатель'
+							value={act.recipientName || '—'}
+						/>
+						{act.recipientDepartmentName && (
+							<MetaField label='Отдел' value={act.recipientDepartmentName} />
+						)}
 					</Box>
 
 					{signed && (

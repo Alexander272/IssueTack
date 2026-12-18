@@ -332,6 +332,11 @@ type LicenseAssignment struct {
 	HolderUserID   *uuid.UUID `json:"holderUserId" db:"holder_user_id"`
 	HolderName     string     `json:"holderName" db:"holder_name"`
 	HolderFullName string     `json:"holderFullName" db:"holder_user_full_name"`
+	// DepartmentID/DepartmentName — отдел держателя на момент выдачи (снимок):
+	// для системного пользователя сервис подставляет его отдел, для свободного
+	// ФИО отдел выбирается в форме. DepartmentName резолвит SQL.
+	DepartmentID   *uuid.UUID `json:"departmentId" db:"department_id"`
+	DepartmentName string     `json:"departmentName" db:"department_name"`
 	EquipmentID    *uuid.UUID `json:"equipmentId" db:"equipment_id"`
 	EquipmentName  string     `json:"equipmentName" db:"equipment_name"`
 	SiteID         *uuid.UUID `json:"siteId" db:"site_id"`
@@ -354,6 +359,7 @@ type LicenseHolderInput struct {
 	HolderUserID *uuid.UUID `json:"holderUserId" db:"holder_user_id"`
 	HolderName   string     `json:"holderName" db:"holder_name"`
 	EquipmentID  *uuid.UUID `json:"equipmentId" db:"equipment_id"`
+	DepartmentID *uuid.UUID `json:"departmentId" db:"department_id"`
 }
 
 // AssignLicenseDTO — выдача мест. RealmID проставляет хендлер из заголовка,
@@ -362,11 +368,14 @@ type LicenseHolderInput struct {
 // пользуется лицензией): по строке выдачи на держателя, Seats — мест на
 // каждого. Без Holders используется одиночная форма полей выше.
 type AssignLicenseDTO struct {
-	LicenseID    uuid.UUID            `json:"-" db:"license_id"`
-	RealmID      uuid.UUID            `json:"-" db:"realm_id"`
-	HolderUserID *uuid.UUID           `json:"holderUserId" db:"holder_user_id"`
-	HolderName   string               `json:"holderName" db:"holder_name"`
-	EquipmentID  *uuid.UUID           `json:"equipmentId" db:"equipment_id"`
+	LicenseID    uuid.UUID  `json:"-" db:"license_id"`
+	RealmID      uuid.UUID  `json:"-" db:"realm_id"`
+	HolderUserID *uuid.UUID `json:"holderUserId" db:"holder_user_id"`
+	HolderName   string     `json:"holderName" db:"holder_name"`
+	EquipmentID  *uuid.UUID `json:"equipmentId" db:"equipment_id"`
+	// DepartmentID — отдел держателя для одиночной формы; nil при системном
+	// держателе = подставить отдел пользователя на бэкенде.
+	DepartmentID *uuid.UUID           `json:"departmentId" db:"department_id"`
 	Holders      []LicenseHolderInput `json:"holders" db:"-"`
 	SiteID       *uuid.UUID           `json:"siteId" db:"site_id"`
 	Seats        int                  `json:"seats" db:"seats"`
@@ -379,11 +388,14 @@ type AssignLicenseDTO struct {
 // закрывается, новая ссылается на неё (transferred_from_id). Пустые
 // Seats/SiteID означают «как у прежней выдачи».
 type TransferLicenseDTO struct {
-	AssignmentID  uuid.UUID  `json:"-" db:"id"`
-	RealmID       uuid.UUID  `json:"-" db:"realm_id"`
-	HolderUserID  *uuid.UUID `json:"holderUserId" db:"holder_user_id"`
-	HolderName    string     `json:"holderName" db:"holder_name"`
-	EquipmentID   *uuid.UUID `json:"equipmentId" db:"equipment_id"`
+	AssignmentID uuid.UUID  `json:"-" db:"id"`
+	RealmID      uuid.UUID  `json:"-" db:"realm_id"`
+	HolderUserID *uuid.UUID `json:"holderUserId" db:"holder_user_id"`
+	HolderName   string     `json:"holderName" db:"holder_name"`
+	EquipmentID  *uuid.UUID `json:"equipmentId" db:"equipment_id"`
+	// DepartmentID — отдел нового держателя; nil = отдел прежней выдачи,
+	// при системном новом держателе без отдела — его отдел (сервис).
+	DepartmentID  *uuid.UUID `json:"departmentId" db:"department_id"`
 	SiteID        *uuid.UUID `json:"siteId" db:"site_id"`
 	Seats         int        `json:"seats" db:"seats"`
 	TransferredAt *time.Time `json:"transferredAt" db:"transferred_at"`

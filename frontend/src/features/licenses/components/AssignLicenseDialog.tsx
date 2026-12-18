@@ -8,6 +8,7 @@ import {
 	DialogContent,
 	DialogTitle,
 	IconButton,
+	MenuItem,
 	TextField,
 	Typography,
 	useMediaQuery,
@@ -22,6 +23,7 @@ import dayjs from 'dayjs'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { SiteField } from '@/components/FormFields/SiteField'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
+import { useGetAllDepartmentsQuery } from '@/features/departments/departmentsApiSlice'
 import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
 import type { IEquipment } from '@/features/equipment/types/equipment'
 import { equipmentOptionMeta, filterEquipmentUnits } from '@/features/equipment/utils/equipmentOption'
@@ -45,6 +47,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 	const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 	const [assign, { isLoading }] = useAssignLicenseMutation()
 	const { data: usersData } = useGetRealmUsersQuery('all')
+	const { data: departmentsData } = useGetAllDepartmentsQuery()
 	const { data: equipmentData } = useGetAllEquipmentQuery({ licenseList: true })
 	// Свободное ФИО — отдельным полем вне RHF-выбора пользователей: оно
 	// добавляет ещё одного держателя к выбранным пользователям. Нужно далеко
@@ -55,6 +58,10 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 	const methods = useForm<{
 		users: string[]
 		equipment: IEquipment | null
+		// Отдел держателей: для системных пользователей подставляется их отдел,
+		// для свободного ФИО и устройства выбирается вручную. Один отдел на
+		// выдачу (пакетную): у каждого держателя в DTO уходит свой снимок.
+		departmentId: string
 		siteId: string
 		seats: number
 		assignedAt: string | null
@@ -63,6 +70,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 		defaultValues: {
 			users: [],
 			equipment: null,
+			departmentId: '',
 			siteId: license.siteId ?? '',
 			seats: 1,
 			assignedAt: dayjs().format('YYYY-MM-DD'),
@@ -91,6 +99,32 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 			prevAutoSiteRef.current = autoSiteId
 		}
 	}, [autoSiteId, getValues, license.siteId, setValue])
+	// Автоподстановка отдела: один системный пользователь без свободного ФИО и
+	// устройства — подставляем его отдел (как площадку выше).
+	const autoDepartmentId =
+		watchedUsers?.length === 1 && !freeName.trim() && !watchedEquipment
+			? (users.find(u => u.id === watchedUsers[0])?.departmentId ?? '')
+			: null
+	const prevAutoDeptRef = useRef<string | null>(null)
+	useEffect(() => {
+		if (autoDepartmentId === null) return
+		const current = getValues('departmentId')
+		if (current === '' || current === prevAutoDeptRef.current) {
+			if (current !== autoDepartmentId) setValue('departmentId', autoDepartmentId)
+			prevAutoDeptRef.current = autoDepartmentId
+		}
+	}, [autoDepartmentId, getValues, setValue])
+	const departmentOptions = (departmentsData?.data ?? []).filter(
+		d => !d.siteId || !watchedSiteId || d.siteId === watchedSiteId,
+	)
+	// Отдел привязан к площадке: ручной выбор отдела с площадкой подставляет и её.
+	const applyDepartmentSite = (departmentId: string) => {
+		const department = departmentOptions.find(d => d.id === departmentId)
+		if (department?.siteId && department.siteId !== getValues('siteId')) {
+			setValue('siteId', department.siteId)
+		}
+	}
+
 	const showAutoSiteHint = Boolean(
 		autoSiteId && watchedSiteId === autoSiteId && autoSiteId !== (license.siteId ?? ''),
 	)
@@ -109,13 +143,14 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 		const holders: ILicenseHolderInput[] = form.users.map(id => ({
 			holderUserId: id,
 			equipmentId: form.equipment?.id ?? undefined,
+			departmentId: form.departmentId || undefined,
 		}))
 		const trimmedFreeName = freeName.trim()
 		if (trimmedFreeName) {
-			holders.push({ holderName: trimmedFreeName, equipmentId: form.equipment?.id ?? undefined })
+			holders.push({ holderName: trimmedFreeName, equipmentId: form.equipment?.id ?? undefined, departmentId: form.departmentId || undefined })
 		}
 		if (holders.length === 0 && form.equipment) {
-			holders.push({ equipmentId: form.equipment.id })
+			holders.push({ equipmentId: form.equipment.id, departmentId: form.departmentId || undefined })
 		}
 		if (holders.length === 0) {
 			toast.error('Укажите хотя бы одного: сотрудника, ФИО или устройство')
@@ -356,6 +391,34 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 								/>
 							</Field>
 						</Box>
+
+						<Field label='Отдел'>
+							<Controller
+								name='departmentId'
+								control={control}
+								render={({ field }) => (
+									<TextField
+										{...field}
+										select
+										fullWidth
+										value={field.value}
+										onChange={e => {
+											field.onChange(e.target.value)
+											applyDepartmentSite(e.target.value)
+										}}
+									>
+										<MenuItem value=''>
+											<em>Не указан</em>
+										</MenuItem>
+										{departmentOptions.map(department => (
+											<MenuItem key={department.id} value={department.id}>
+												{department.siteName ? `${department.name} (${department.siteName})` : department.name}
+											</MenuItem>
+										))}
+									</TextField>
+								)}
+							/>
+						</Field>
 
 						<Field label='Площадка'>
 							<SiteField name='siteId' />

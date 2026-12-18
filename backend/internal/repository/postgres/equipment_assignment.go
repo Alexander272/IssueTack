@@ -54,7 +54,7 @@ type EquipmentAssignments interface {
 // резолвит SQL — как equipmentSelectBase, чтобы клиенту не приходилось тянуть
 // справочники реалма ради строки истории.
 func assignmentSelectBase() string {
-	return fmt.Sprintf(`SELECT a.id, a.equipment_id, a.user_id, a.holder_name, a.site_id, a.location_id,
+	return fmt.Sprintf(`SELECT a.id, a.equipment_id, a.user_id, a.holder_name, a.department_id, COALESCE(d.name, '') AS department_name, a.site_id, a.location_id,
 			COALESCE(sl.name, '') AS location_name,
 			a.assigned_at, a.unassigned_at, a.return_due_at, a.assigned_by, a.comment,
 			%s AS holder_full_name, s.name AS site_name, %s AS assigned_by_name
@@ -62,16 +62,17 @@ func assignmentSelectBase() string {
 		LEFT JOIN %s hu ON hu.id = a.user_id
 		LEFT JOIN %s s ON s.id = a.site_id
 		LEFT JOIN %s sl ON sl.id = a.location_id
-		LEFT JOIN %s ab ON ab.id = a.assigned_by`,
+		LEFT JOIN %s ab ON ab.id = a.assigned_by
+		LEFT JOIN %s d ON d.id = a.department_id`,
 		fullNameSQL("hu"), fullNameSQL("ab"),
-		Tables.EquipmentAssignments, Tables.Users, Tables.Sites, Tables.SiteLocations, Tables.Users)
+		Tables.EquipmentAssignments, Tables.Users, Tables.Sites, Tables.SiteLocations, Tables.Users, Tables.Departments)
 }
 
 func scanAssignment(row rowScanner) (*models.EquipmentAssignment, error) {
 	a := &models.EquipmentAssignment{}
 	var holderFullName, siteName, assignedByName *string
 
-	if err := row.Scan(&a.ID, &a.EquipmentID, &a.UserID, &a.HolderName, &a.SiteID, &a.LocationID,
+	if err := row.Scan(&a.ID, &a.EquipmentID, &a.UserID, &a.HolderName, &a.DepartmentID, &a.DepartmentName, &a.SiteID, &a.LocationID,
 		&a.LocationName,
 		&a.AssignedAt, &a.UnassignedAt, &a.ReturnDueAt, &a.AssignedBy, &a.Comment,
 		&holderFullName, &siteName, &assignedByName); err != nil {
@@ -214,11 +215,14 @@ func (r *EquipmentRepo) CreateAssignment(ctx context.Context, tx Tx, a *models.E
 	if a.ID == uuid.Nil {
 		a.ID = uuid.New()
 	}
-	query := fmt.Sprintf(`INSERT INTO %s (id, equipment_id, user_id, holder_name, site_id, location_id, assigned_at, unassigned_at, return_due_at, assigned_by, comment)
-		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, $10, $11)`, Tables.EquipmentAssignments)
+	// department_id: явно переданный отдел либо (для системного держателя)
+	// отдел пользователя из его профиля.
+	query := fmt.Sprintf(`INSERT INTO %s (id, equipment_id, user_id, holder_name, department_id, site_id, location_id, assigned_at, unassigned_at, return_due_at, assigned_by, comment)
+		VALUES ($1, $2, $3, NULLIF($4, ''), COALESCE($12, (SELECT department_id FROM %s WHERE id = $3)), $5, $6, $7, $8, $9, $10, $11)`,
+		Tables.EquipmentAssignments, Tables.Users)
 
 	_, err := r.getExec(tx).Exec(ctx, query, a.ID, a.EquipmentID, a.UserID, a.HolderName, a.SiteID, a.LocationID,
-		a.AssignedAt, a.UnassignedAt, a.ReturnDueAt, a.AssignedBy, a.Comment)
+		a.AssignedAt, a.UnassignedAt, a.ReturnDueAt, a.AssignedBy, a.Comment, a.DepartmentID)
 	if err != nil {
 		return MapError(fmt.Errorf("failed to execute query: %w", err))
 	}

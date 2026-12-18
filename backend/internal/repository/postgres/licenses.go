@@ -193,12 +193,14 @@ func licenseWhere(w *whereBuilder, filter *models.LicenseFilter) {
 			OR EXISTS (SELECT 1 FROM %s a
 				LEFT JOIN %s hu ON hu.id = a.holder_user_id
 				LEFT JOIN %s eq ON eq.id = a.equipment_id
+				LEFT JOIN %s ad ON ad.id = a.department_id
+				LEFT JOIN %s ud ON ud.id = hu.department_id
 				WHERE a.license_id = l.id AND a.returned_at IS NULL
 					AND (hu.last_name ILIKE $%d OR hu.first_name ILIKE $%d OR hu.username ILIKE $%d OR hu.email ILIKE $%d
-						OR a.holder_name ILIKE $%d OR eq.name ILIKE $%d)))`,
+						OR a.holder_name ILIKE $%d OR eq.name ILIKE $%d OR ad.name ILIKE $%d OR ud.name ILIKE $%d)))`,
 			w.idx, w.idx+1, w.idx+2, w.idx+3, w.idx+4, w.idx+5, w.idx+6, w.idx+7,
-			Tables.LicenseAssignments, Tables.Users, Tables.Equipment,
-			holderParam, holderParam, holderParam, holderParam, holderParam, holderParam))
+			Tables.LicenseAssignments, Tables.Users, Tables.Equipment, Tables.Departments, Tables.Departments,
+			holderParam, holderParam, holderParam, holderParam, holderParam, holderParam, holderParam, holderParam))
 		w.args = append(w.args, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
 		w.idx += 8
 	}

@@ -112,8 +112,13 @@ type EquipmentAssignment struct {
 	// Подписи ссылок резолвит SQL (см. assignmentSelectBase): ФИО держателя и того,
 	// кто выдал (fallback — свободный текст holder_name), название площадки.
 	HolderFullName string `json:"holderFullName" db:"holder_full_name"`
-	SiteName       string `json:"siteName" db:"site_name"`
-	AssignedByName string `json:"assignedByName" db:"assigned_by_name"`
+	// DepartmentID/DepartmentName — отдел держателя на момент выдачи (снимок):
+	// для системного пользователя сервис подставляет его отдел, для свободного
+	// ФИО отдел выбирается в форме. DepartmentName резолвит SQL.
+	DepartmentID   *uuid.UUID `json:"departmentId" db:"department_id"`
+	DepartmentName string     `json:"departmentName" db:"department_name"`
+	SiteName       string     `json:"siteName" db:"site_name"`
+	AssignedByName string     `json:"assignedByName" db:"assigned_by_name"`
 }
 
 // EquipmentHolderDTO — новое состояние держателя/места/статуса единицы. Один

@@ -144,6 +144,9 @@ func (s *Service) Search(ctx context.Context, actorID, realmID uuid.UUID, rawQue
 			if holder == "" && u.HolderName != nil {
 				holder = *u.HolderName
 			}
+			if holder != "" && u.HolderDepartmentName != "" {
+				holder += " · " + u.HolderDepartmentName
+			}
 			results.Equipment = append(results.Equipment, &models.SearchEquipmentResult{
 				ID:              u.ID,
 				Name:            u.Name,
@@ -198,7 +201,7 @@ func (s *Service) Search(ctx context.Context, actorID, realmID uuid.UUID, rawQue
 				continue
 			}
 			haystack := strings.ToLower(strings.Join(
-				[]string{u.LastName, u.FirstName, u.Username, u.Email}, " "))
+				[]string{u.LastName, u.FirstName, u.Username, u.Email, u.DepartmentName}, " "))
 			if !strings.Contains(haystack, needle) {
 				continue
 			}
