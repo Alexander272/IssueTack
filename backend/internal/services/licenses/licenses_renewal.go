@@ -209,11 +209,6 @@ func (s *LicenseService) buildRenewalTicket(ctx context.Context, subject renewal
 	if siteLabel == "" {
 		siteLabel = "не указана"
 	}
-	seatsLabel := fmt.Sprintf("занято мест: %d", subject.usedSeats)
-	if subject.totalSeats > 0 {
-		seatsLabel += fmt.Sprintf(" из %d", subject.totalSeats)
-	}
-
 	title := settings.Title
 	if title == "" {
 		title = fmt.Sprintf("Обновить лицензию: %s", subject.name)
@@ -224,8 +219,11 @@ func (s *LicenseService) buildRenewalTicket(ctx context.Context, subject renewal
 	if description == "" {
 		// Без пользовательского шаблона список держателей дописываем сами;
 		// в шаблоне это делает токен {holders} — куда поставили, там и есть.
-		description = fmt.Sprintf("Лицензия «%s» не будет продлена автоматически.\nСрок действия до: %s\nПлощадка: %s\n%s.",
-			subject.name, expiresLabel, siteLabel, seatsLabel)
+		seats := fmt.Sprintf("%d", subject.usedSeats)
+		if subject.totalSeats > 0 {
+			seats = fmt.Sprintf("%d/%d", subject.usedSeats, subject.totalSeats)
+		}
+		description = fmt.Sprintf("Лицензия «%s» истекает %s.\nПлощадка: %s. Мест занято: %s.", subject.name, expiresLabel, siteLabel, seats)
 		if holders != "" {
 			description += "\nВыдана: " + holders + "."
 		}
