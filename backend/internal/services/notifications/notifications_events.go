@@ -12,7 +12,9 @@ import (
 // TicketCreated оповещает менеджера, ответственного за категорию (менеджера группы) и
 // исполнителя о создании тикета, а также авто-подписывает на заявку надзителей реалма и
 // менеджера группы (с включёнными уведомлениями), чтобы они получали дальнейшие события
-// через подписку. Создатель тикета уведомление о собственном действии не получает.
+// через подписку. Все участники группы тикета получают уведомление о создании тикета
+// (даже если у них не включено событие подписки; создатель исключается ниже).
+// Создатель тикета уведомление о собственном действии не получает.
 func (s *NotificationService) TicketCreated(ctx context.Context, ticket *models.Ticket, actorID uuid.UUID) error {
 	recipients := make(map[uuid.UUID]struct{})
 
@@ -61,6 +63,17 @@ func (s *NotificationService) TicketCreated(ctx context.Context, ticket *models.
 			return fmt.Errorf("failed to get new-task group subscribers: %w", err)
 		}
 		for _, id := range groupSubscribers {
+			recipients[id] = struct{}{}
+		}
+
+		// Все участники группы получают уведомление о создании тикета, даже
+		// если у них не включено событие подписки (без исполнителя у заявки
+		// с группой участники не видят её иначе).
+		groupMembers, err := s.repo.GetGroupMembersByGroupID(ctx, ticket.Group.ID)
+		if err != nil {
+			return fmt.Errorf("failed to get group members: %w", err)
+		}
+		for _, id := range groupMembers {
 			recipients[id] = struct{}{}
 		}
 	}

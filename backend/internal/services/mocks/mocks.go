@@ -1796,6 +1796,13 @@ func (m *MockNotificationsRepo) GetResponsibleByCategory(ctx context.Context, ca
 	args := m.Called(ctx, categoryID)
 	return args.Get(0).([]uuid.UUID), args.Error(1)
 }
+func (m *MockNotificationsRepo) GetGroupMembersByGroupID(ctx context.Context, groupID uuid.UUID) ([]uuid.UUID, error) {
+	args := m.Called(ctx, groupID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]uuid.UUID), args.Error(1)
+}
 func (m *MockNotificationsRepo) GetCategoryEventSubscribers(ctx context.Context, categoryID uuid.UUID, eventField string) ([]uuid.UUID, error) {
 	args := m.Called(ctx, categoryID, eventField)
 	if args.Get(0) == nil {

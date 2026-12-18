@@ -182,6 +182,7 @@ func TestNotificationService_TicketCreated_DedupSupervisorResponsibleManager(t *
 	mockSubs.On("SubscribeInternal", mock.Anything, mock.Anything, x).Return(nil).Once()
 	mockRepo.On("GetCategoryEventSubscribers", mock.Anything, categoryID, mock.Anything).Return([]uuid.UUID{}, nil).Once()
 	mockRepo.On("GetGroupEventSubscribers", mock.Anything, groupID, mock.Anything).Return([]uuid.UUID{}, nil).Once()
+	mockRepo.On("GetGroupMembersByGroupID", mock.Anything, groupID).Return([]uuid.UUID{}, nil).Once()
 	mockNotifier.On("Name").Return("mock").Maybe()
 
 	ticket := &models.Ticket{
@@ -213,6 +214,29 @@ func TestNotificationService_TicketCreated_DedupSupervisorResponsibleManager(t *
 	// Ровно по одному уведомлению на получателя — повторной рассылки X нет.
 	mockNotifier.AssertNumberOfCalls(t, "Notify", 2)
 	mockRepo.AssertNumberOfCalls(t, "Create", 2)
+}
+
+// Группа тикета: уведомление о создании получает все участники группы, даже без
+// исполнителя (участники группы не видят тикет иначе).
+func TestNotificationService_TicketCreated_GroupMembersNotifiedWithoutAssignee(t *testing.T) {
+	mockRepo, mockNotifier, svc := notificationServiceFixtures()
+
+	groupID := uuid.New()
+	memberID := uuid.New()
+	mockRepo.On("GetGroupMembersByGroupID", mock.Anything, groupID).Return([]uuid.UUID{memberID}, nil).Maybe()
+
+	ticket := &models.Ticket{
+		ID:    uuid.New(),
+		Title: "Test Ticket",
+		Group: &models.GroupShort{ID: groupID},
+	}
+
+	expectDeliverAndPersist(mockRepo, mockNotifier, memberID)
+
+	err := svc.TicketCreated(context.Background(), ticket, uuid.New())
+	assert.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+	mockNotifier.AssertExpectations(t)
 }
 
 // Дедупликация в TicketUpdated: менеджер заявки == исполнитель == подписчик события «статус» —

@@ -40,6 +40,8 @@ type Notifications interface {
 	// GetGroupEventSubscribers возвращает ID участников группы groupID, у которых включён
 	// мастер-переключатель enabled и заданное событие включено для этой группы.
 	GetGroupEventSubscribers(ctx context.Context, groupID uuid.UUID, eventField string) ([]uuid.UUID, error)
+	// GetGroupMembersByGroupID возвращает ID всех активных участников группы groupID.
+	GetGroupMembersByGroupID(ctx context.Context, groupID uuid.UUID) ([]uuid.UUID, error)
 	GetSettings(ctx context.Context, userID uuid.UUID) (*models.NotificationSettings, error)
 	SaveSettings(ctx context.Context, tx Tx, userID uuid.UUID, settings json.RawMessage) error
 	// GetOverdueTicketIDsByPriority возвращает ID «активных» тикетов с просроченным
@@ -176,6 +178,33 @@ func (r *notificationRepository) GetResponsibleByCategory(ctx context.Context, c
 	}
 
 	return data, nil
+}
+
+func (r *notificationRepository) GetGroupMembersByGroupID(ctx context.Context, groupID uuid.UUID) ([]uuid.UUID, error) {
+	query := fmt.Sprintf(`
+		SELECT gm.user_id
+		FROM %s gm
+		JOIN %s u ON u.id = gm.user_id
+		WHERE gm.group_id::text = $1 AND u.is_active = true`, Tables.GroupMembers, Tables.Users)
+
+	rows, err := r.db.Query(ctx, query, groupID.String())
+	if err != nil {
+		return nil, MapError(fmt.Errorf("failed to get group members: %w", err))
+	}
+	defer rows.Close()
+
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, MapError(fmt.Errorf("failed to scan group member: %w", err))
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, MapError(fmt.Errorf("failed to iterate group members: %w", err))
+	}
+	return ids, nil
 }
 
 func (r *notificationRepository) GetCategoryEventSubscribers(ctx context.Context, categoryID uuid.UUID, eventField string) ([]uuid.UUID, error) {
