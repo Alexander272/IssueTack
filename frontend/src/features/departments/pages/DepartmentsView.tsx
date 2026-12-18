@@ -14,12 +14,13 @@ import {
 	Tooltip,
 	Typography,
 } from '@mui/material'
-import { PencilIcon, PlusIcon, UsersIcon } from 'lucide-mui'
+import { PencilIcon, PlusIcon, UploadIcon, UsersIcon } from 'lucide-mui'
 
 import type { IDepartment, IDepartmentDTO } from '../types/department'
 import { useGetAllDepartmentsQuery } from '../departmentsApiSlice'
 import { DepartmentDialog } from '../components/DepartmentDialog'
 import { DepartmentEmployeesDialog } from '../components/DepartmentEmployeesDialog'
+import { DepartmentImportDialog } from '../components/DepartmentImportDialog'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
 
 const thStyle = { py: 2, px: 4, color: 'text.secondary', fontSize: '0.875rem' }
@@ -38,6 +39,7 @@ export const DepartmentsView: FC = () => {
 	const [editDepartment, setEditDepartment] = useState<IDepartmentDTO | null>(null)
 	const [dialogOpen, setDialogOpen] = useState(false)
 	const [employeesDepartment, setEmployeesDepartment] = useState<IDepartment | null>(null)
+	const [importOpen, setImportOpen] = useState(false)
 
 	const openCreate = () => {
 		setEditDepartment(null)
@@ -78,14 +80,24 @@ export const DepartmentsView: FC = () => {
 						Управление отделами организаций-заказчиков
 					</Typography>
 				</Box>
-				<Button
-					variant='outlined'
-					sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 500, gap: 1 }}
-					onClick={openCreate}
-				>
-					<PlusIcon sx={{ color: 'primary.main', fontSize: 16 }} />
-					Добавить отдел
-				</Button>
+				<Stack direction='row' spacing={1}>
+					<Button
+						variant='outlined'
+						sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 500, gap: 1 }}
+						onClick={() => setImportOpen(true)}
+					>
+						<UploadIcon sx={{ color: 'primary.main', fontSize: 16 }} />
+						Импорт
+					</Button>
+					<Button
+						variant='outlined'
+						sx={{ borderRadius: '8px', textTransform: 'none', fontWeight: 500, gap: 1 }}
+						onClick={openCreate}
+					>
+						<PlusIcon sx={{ color: 'primary.main', fontSize: 16 }} />
+						Добавить отдел
+					</Button>
+				</Stack>
 			</Box>
 
 			{departments.length === 0 ? (
@@ -166,6 +178,8 @@ export const DepartmentsView: FC = () => {
 					onCreated={department => setEmployeesDepartment({ ...department, createdAt: '', updatedAt: '' })}
 				/>
 			)}
+
+			<DepartmentImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
 
 			{employeesDepartment && (
 				<DepartmentEmployeesDialog

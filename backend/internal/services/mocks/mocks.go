@@ -1343,6 +1343,13 @@ func (m *MockUserService) SetDepartment(ctx context.Context, dto *models.SetUser
 	args := m.Called(ctx, dto)
 	return args.Error(0)
 }
+func (m *MockUserService) ImportUserDepartments(ctx context.Context, data []byte) (*models.UserDepartmentImportResult, error) {
+	args := m.Called(ctx, data)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.UserDepartmentImportResult), args.Error(1)
+}
 func (m *MockUserService) SetDepartmentForUsers(ctx context.Context, dto *models.BulkSetUserDepartmentDTO) (*models.BulkSetUserDepartmentResult, error) {
 	args := m.Called(ctx, dto)
 	if args.Get(0) == nil {

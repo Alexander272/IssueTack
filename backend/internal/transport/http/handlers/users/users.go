@@ -1,7 +1,10 @@
 package users
 
 import (
+	"bytes"
+	"encoding/csv"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -35,6 +38,7 @@ func Register(api *gin.RouterGroup, svc users.Users, session authz.Session, midd
 	{
 		users.GET("/by-realm", handler.getByRealm)
 		users.GET("/me/capabilities", handler.getCapabilities)
+		users.GET("/department/import/template", handler.importUserDepartmentsTemplate)
 		users.GET("/:id", handler.getByID)
 
 		users.Use(middleware.CheckPermissions(access.Reg.R(access.ResourceUser).Write()))
@@ -42,6 +46,7 @@ func Register(api *gin.RouterGroup, svc users.Users, session authz.Session, midd
 		users.POST("/sync", handler.sync)
 		// Статический сегмент /department обязан быть раньше PUT /:id, иначе Gin
 		// разберёт его как идентификатор пользователя.
+		users.POST("/department/import", handler.importUserDepartments)
 		users.PUT("/department", handler.setDepartmentBulk)
 		users.PUT("/:id", handler.updateAccount)
 		users.PUT("/:id/department", handler.setDepartment)
@@ -168,6 +173,60 @@ func (h *Handler) updateAccount(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, response.IdResponse{Message: "Пользователь обновлен"})
+}
+
+// importUserDepartmentsTemplate отдаёт шаблон файла импорта (csv с примером строки).
+func (h *Handler) importUserDepartmentsTemplate(c *gin.Context) {
+	var buf bytes.Buffer
+	// BOM — без него русский Excel открывает csv в кракозябрах.
+	buf.Write([]byte{0xEF, 0xBB, 0xBF})
+	writer := csv.NewWriter(&buf)
+	writer.Comma = ';'
+	if err := writer.Write([]string{"Email", "Отдел", "Площадка"}); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	if err := writer.Write([]string{"ivanov@corp.local", "Бухгалтерия", "Главный офис"}); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	if err := writer.Write([]string{"petrov@corp.local", "Бухгалтерия", "Главный офис"}); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	c.Header("Content-Disposition", `attachment; filename="departments-import-template.csv"`)
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", buf.Bytes())
+}
+
+// importUserDepartments — импорт отделов из файла: отделы создаются при
+// необходимости, сотрудники (email/логин/ФИО) назначаются в отделы.
+func (h *Handler) importUserDepartments(c *gin.Context) {
+	if c.Request.Body != nil {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, (5<<20)+(64<<10))
+	}
+	file, _, err := c.Request.FormFile("file")
+	if err != nil {
+		response.SendError(c, fmt.Errorf("%w: не удалось прочитать файл: %v", models.ErrInvalidInput, err))
+		return
+	}
+	defer file.Close()
+
+	data, err := io.ReadAll(file)
+	if err != nil {
+		response.SendError(c, fmt.Errorf("%w: не удалось прочитать файл: %v", models.ErrInvalidInput, err))
+		return
+	}
+	result, err := h.service.ImportUserDepartments(c.Request.Context(), data)
+	if err != nil {
+		response.SendError(c, err)
+		return
+	}
+	response.SendData(c, result)
 }
 
 // setDepartmentBulk массово назначает (или сбрасывает) отдел пользователям.

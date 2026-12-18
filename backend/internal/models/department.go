@@ -52,3 +52,16 @@ type BulkSetUserDepartmentResult struct {
 	Updated int         `json:"updated"`
 	Skipped []uuid.UUID `json:"skipped"`
 }
+
+// UserDepartmentImportResult — итог импорта назначений отделов пользователям.
+type UserDepartmentImportResult struct {
+	Assigned           int                     `json:"assigned"`
+	CreatedDepartments int                     `json:"createdDepartments"`
+	Skipped            []UserDepartmentSkipRow `json:"skipped"`
+}
+
+// UserDepartmentSkipRow — пропущенная строка импорта с причиной.
+type UserDepartmentSkipRow struct {
+	Row    int    `json:"row"`
+	Reason string `json:"reason"`
+}

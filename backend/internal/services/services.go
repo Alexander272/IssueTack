@@ -127,6 +127,7 @@ func NewServices(deps *Deps) *Services {
 	usersSvc := users.NewUserService(&users.UsersDeps{
 		Repo:        deps.Repo.Users,
 		Departments: deps.Repo.Departments,
+		Sites:       deps.Repo.Sites,
 		Tickets:     deps.Repo.Tickets,
 		TxManager:   transaction,
 		UserRealm:   userRealms,

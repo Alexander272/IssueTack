@@ -27,6 +27,8 @@ export const API = {
 		logins: '/users/logins' as const,
 		available: '/users/by-realm' as const,
 		capabilities: '/users/me/capabilities' as const,
+		departmentImport: '/users/department/import' as const,
+		departmentImportTemplate: '/users/department/import/template' as const,
 	},
 	roles: {
 		base: '/roles' as const,

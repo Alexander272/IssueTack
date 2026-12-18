@@ -14,3 +14,14 @@ export interface IDepartmentDTO {
 	siteId: string | null
 	name: string
 }
+
+export interface IUserDepartmentSkipRow {
+	row: number
+	reason: string
+}
+
+export interface IUserDepartmentImportResult {
+	assigned: number
+	createdDepartments: number
+	skipped: IUserDepartmentSkipRow[]
+}

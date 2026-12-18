@@ -15,6 +15,7 @@ import (
 type Service struct {
 	repo        repository.Users
 	departments repository.Departments
+	sites       repository.Sites
 	tickets     repository.Tickets
 	tm          txmanager.Manager
 	keycloak    *auth.KeycloakClient
@@ -38,11 +39,13 @@ type UsersDeps struct {
 	Repo repository.Users
 	// Departments опционален в тестах: без него назначение отдела недоступно.
 	Departments repository.Departments
-	Tickets     repository.Tickets
-	TxManager   txmanager.Manager
-	UserRealm   UserRealmStore
-	Keycloak    *auth.KeycloakClient
-	EventBus    *events.PolicyEventManager
+	// Sites нужен только импорту отделов (резолв площадки по названию).
+	Sites     repository.Sites
+	Tickets   repository.Tickets
+	TxManager txmanager.Manager
+	UserRealm UserRealmStore
+	Keycloak  *auth.KeycloakClient
+	EventBus  *events.PolicyEventManager
 }
 
 // NewUserService создаёт сервис пользователей.
@@ -50,6 +53,7 @@ func NewUserService(deps *UsersDeps) *Service {
 	return &Service{
 		repo:        deps.Repo,
 		departments: deps.Departments,
+		sites:       deps.Sites,
 		tickets:     deps.Tickets,
 		tm:          deps.TxManager,
 		userRealm:   deps.UserRealm,
@@ -76,6 +80,9 @@ type Users interface {
 	// SetDepartmentForUsers — массовое назначение отдела; пользователи с несовпадающей
 	// площадкой пропускаются и возвращаются в Skipped.
 	SetDepartmentForUsers(ctx context.Context, dto *models.BulkSetUserDepartmentDTO) (*models.BulkSetUserDepartmentResult, error)
+	// ImportUserDepartments назначает отделы пользователям из файла (xlsx/csv):
+	// отделы при необходимости создаются, несовпавшие строки — в Skipped.
+	ImportUserDepartments(ctx context.Context, data []byte) (*models.UserDepartmentImportResult, error)
 	UpdateMMAndSite(ctx context.Context, tx repository.Tx, dto *models.UserDataDTO) error
 }
 
