@@ -14,6 +14,8 @@ type User struct {
 	CreatedAt        time.Time      `db:"created_at"`
 	MattermostID     sql.NullString `db:"mattermost_id"`
 	SiteId           sql.NullString `db:"user_site_id"`
+	DepartmentId     sql.NullString `db:"user_department_id"`
+	DepartmentName   sql.NullString `db:"department_name"`
 	UserIsActive     sql.NullBool   `db:"user_is_active"`
 	UserIsSystem     sql.NullBool   `db:"user_is_system"`
 	UserSource       sql.NullString `db:"user_source"`

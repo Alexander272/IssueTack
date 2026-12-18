@@ -61,6 +61,8 @@ export interface ILicense {
 	categoryId: string | null
 	categoryName: string
 	renewalTaskEnabled: boolean
+	/** Бракованная лицензия (не активируется у вендора): исключается из статистики мест и прогноза. */
+	isDefective: boolean
 	notes: string
 	createdBy: string | null
 	createdAt: string
@@ -95,6 +97,7 @@ export interface ILicenseDTO {
 	siteId: string | null
 	categoryId?: string | null
 	renewalTaskEnabled: boolean
+	isDefective?: boolean
 	notes: string
 }
 

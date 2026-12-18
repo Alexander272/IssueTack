@@ -38,6 +38,9 @@ type Users interface {
 	UpdateSeveral(ctx context.Context, tx Tx, dto []*models.UserDataDTO) error
 	UpdateAccount(ctx context.Context, tx Tx, dto *models.UpdateAccountDTO) error
 	UpdateMMAndSite(ctx context.Context, tx Tx, dto *models.UserDataDTO) error
+	SetDepartmentForIDs(ctx context.Context, ids []uuid.UUID, departmentID *uuid.UUID) (int, error)
+	// SetDepartment назначает (или сбрасывает при nil) отдел пользователя.
+	SetDepartment(ctx context.Context, dto *models.SetUserDepartmentDTO) error
 	DeleteSeveral(ctx context.Context, tx Tx, ids []uuid.UUID) error
 }
 
@@ -79,6 +82,8 @@ func (r *userRepo) GetByID(ctx context.Context, id uuid.UUID) (*models.UserData,
 			u.is_system AS user_is_system,
 			u.source AS user_source,
 			u.site_id AS user_site_id,
+			u.department_id AS user_department_id,
+			COALESCE((SELECT d.name FROM %s d WHERE d.id = u.department_id), '') AS department_name,
 			u.internal_number AS internal_number,
 			ur.id AS ur_id, ur.is_active,
 			r.id AS role_id, r.name AS role_name, r.description AS role_description, r.level AS role_level,
@@ -91,7 +96,7 @@ func (r *userRepo) GetByID(ctx context.Context, id uuid.UUID) (*models.UserData,
 		LEFT JOIN %s r ON ur.role_id = r.id
 		LEFT JOIN %s rl ON ur.realm_id = rl.id
 		WHERE u.id = $1`,
-		Tables.Users, Tables.UserRealms, Tables.Roles, Tables.Realms,
+		Tables.Departments, Tables.Users, Tables.UserRealms, Tables.Roles, Tables.Realms,
 	)
 
 	rows, err := r.db.Query(ctx, query, id)
@@ -122,6 +127,8 @@ func (r *userRepo) GetByLogin(ctx context.Context, login string) (*models.UserDa
 			u.is_system AS user_is_system,
 			u.source AS user_source,
 			u.site_id AS user_site_id,
+			u.department_id AS user_department_id,
+			COALESCE((SELECT d.name FROM %s d WHERE d.id = u.department_id), '') AS department_name,
 			u.internal_number AS internal_number,
 			ur.id AS ur_id, ur.is_active,
 			r.id AS role_id, r.name AS role_name, r.description AS role_description, r.level AS role_level,
@@ -134,7 +141,7 @@ func (r *userRepo) GetByLogin(ctx context.Context, login string) (*models.UserDa
 		LEFT JOIN %s r ON ur.role_id = r.id
 		LEFT JOIN %s rl ON ur.realm_id = rl.id
 		WHERE u.username = $1 OR u.email = $1`,
-		Tables.Users, Tables.UserRealms, Tables.Roles, Tables.Realms,
+		Tables.Departments, Tables.Users, Tables.UserRealms, Tables.Roles, Tables.Realms,
 	)
 
 	rows, err := r.db.Query(ctx, query, login)
@@ -165,6 +172,8 @@ func (r *userRepo) GetByMattermostID(ctx context.Context, mattermostID string) (
 			u.is_system AS user_is_system,
 			u.source AS user_source,
 			u.site_id AS user_site_id,
+			u.department_id AS user_department_id,
+			COALESCE((SELECT d.name FROM %s d WHERE d.id = u.department_id), '') AS department_name,
 			u.internal_number AS internal_number,
 			ur.id AS ur_id, ur.is_active,
 			r.id AS role_id, r.name AS role_name, r.description AS role_description, r.level AS role_level,
@@ -177,7 +186,7 @@ func (r *userRepo) GetByMattermostID(ctx context.Context, mattermostID string) (
 		LEFT JOIN %s r ON ur.role_id = r.id
 		LEFT JOIN %s rl ON ur.realm_id = rl.id
 		WHERE u.mattermost_id = $1 AND u.mattermost_id <> ''`,
-		Tables.Users, Tables.UserRealms, Tables.Roles, Tables.Realms,
+		Tables.Departments, Tables.Users, Tables.UserRealms, Tables.Roles, Tables.Realms,
 	)
 
 	rows, err := r.db.Query(ctx, query, mattermostID)
@@ -214,6 +223,8 @@ func (r *userRepo) GetAll(ctx context.Context, realmID *uuid.UUID) ([]*models.Us
 			u.is_system AS user_is_system,
 			u.source AS user_source,
 			u.site_id AS user_site_id,
+			u.department_id AS user_department_id,
+			COALESCE((SELECT d.name FROM %s d WHERE d.id = u.department_id), '') AS department_name,
 			u.internal_number AS internal_number,
 			ur.id AS ur_id, ur.is_active,
 			r.id AS role_id, r.name AS role_name, r.description AS role_description, r.level AS role_level,
@@ -225,7 +236,7 @@ func (r *userRepo) GetAll(ctx context.Context, realmID *uuid.UUID) ([]*models.Us
 		LEFT JOIN %s ur ON u.id = ur.user_id
 		LEFT JOIN %s r ON ur.role_id = r.id
 		LEFT JOIN %s rl ON ur.realm_id = rl.id`,
-		Tables.Users, Tables.UserRealms, Tables.Roles, Tables.Realms,
+		Tables.Departments, Tables.Users, Tables.UserRealms, Tables.Roles, Tables.Realms,
 	)
 
 	var query string
@@ -282,6 +293,8 @@ func (r *userRepo) GetByMembership(ctx context.Context, realmID uuid.UUID, membe
 			u.is_system AS user_is_system,
 			u.source AS user_source,
 			u.site_id AS user_site_id,
+			u.department_id AS user_department_id,
+			COALESCE((SELECT d.name FROM %s d WHERE d.id = u.department_id), '') AS department_name,
 			u.internal_number AS internal_number,
 			ur.id AS ur_id, ur.is_active,
 			r.id AS role_id, r.name AS role_name, r.description AS role_description, r.level AS role_level,
@@ -296,7 +309,7 @@ func (r *userRepo) GetByMembership(ctx context.Context, realmID uuid.UUID, membe
 		WHERE ur.realm_id = $1 AND u.is_active = true AND ur.is_active = true
 		%s
 		ORDER BY NULLIF(u.last_name, ''), u.first_name, u.username`,
-		Tables.Users, Tables.UserRealms, Tables.Roles, Tables.Realms, groupCondition,
+		Tables.Departments, Tables.Users, Tables.UserRealms, Tables.Roles, Tables.Realms, groupCondition,
 	)
 
 	rows, err := r.db.Query(ctx, query, realmID)

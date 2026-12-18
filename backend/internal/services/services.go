@@ -45,6 +45,7 @@ type Services struct {
 	catalog.CategoryGroups
 	catalog.CategoryModifiers
 	catalog.Sites
+	catalog.Departments
 	tickets.Tickets
 	tickets.Statistics
 	// Статистика оборудования и лицензий (запросы только для начальника реалма).
@@ -124,12 +125,13 @@ func NewServices(deps *Deps) *Services {
 	})
 	userRealms := authz.NewUserRealmService(deps.Repo.UserRealms, transaction)
 	usersSvc := users.NewUserService(&users.UsersDeps{
-		Repo:      deps.Repo.Users,
-		Tickets:   deps.Repo.Tickets,
-		TxManager: transaction,
-		UserRealm: userRealms,
-		Keycloak:  deps.Keycloak,
-		EventBus:  updatePolicyEvent,
+		Repo:        deps.Repo.Users,
+		Departments: deps.Repo.Departments,
+		Tickets:     deps.Repo.Tickets,
+		TxManager:   transaction,
+		UserRealm:   userRealms,
+		Keycloak:    deps.Keycloak,
+		EventBus:    updatePolicyEvent,
 	})
 
 	cacheSvc := authz.NewSessionCacheService(deps.Repo.SessionCache)
@@ -162,6 +164,7 @@ func NewServices(deps *Deps) *Services {
 	categories := catalog.NewCategoryService(deps.Repo.Categories, deps.Repo.Tickets, deps.Repo.CategoryModifiers, categoryVisibility)
 	categoryGroups := catalog.NewCategoryGroupService(deps.Repo.CategoryGroups, categoryVisibility)
 	sites := catalog.NewSiteService(deps.Repo.Sites, deps.Repo.SiteLocations)
+	departments := catalog.NewDepartmentService(deps.Repo.Departments)
 	logs := tickets.NewActivityLogService(deps.Repo.ActivityLog, transaction)
 	subtasks := tickets.NewSubtaskService(deps.Repo.Subtasks, logs, usersSvc, access)
 	statistics := tickets.NewStatisticsService(deps.Repo.Statistics, groups, access)
@@ -373,6 +376,7 @@ func NewServices(deps *Deps) *Services {
 		CategoryGroups:          categoryGroups,
 		CategoryModifiers:       categoryModifiers,
 		Sites:                   sites,
+		Departments:             departments,
 		Tickets:                 ticketsSvc,
 		Statistics:              statistics,
 		EntityStats:             entityStats,

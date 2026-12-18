@@ -11,6 +11,7 @@ import { TaskDetail } from '@/pages/tasks/TaskDetailLazy'
 import { Favorites } from '@/pages/favorites/FavoritesLazy'
 import { Statistics } from '@/pages/statistics/StatisticsLazy'
 import { Sites } from '@/pages/sites/SitesLazy'
+import { Departments } from '@/pages/departments/DepartmentsLazy'
 import { Groups } from '@/pages/groups/GroupsLazy'
 import { Categories } from '@/pages/categories/CategoriesLazy'
 import { Equipment, EquipmentSettings } from '@/pages/equipment/EquipmentLazy'
@@ -64,6 +65,16 @@ const config: RouteObject[] = [
 							{
 								index: true,
 								element: <Sites />,
+							},
+						],
+					},
+					{
+						path: AppRoutes.Departments,
+						element: <RoleRoute manager />,
+						children: [
+							{
+								index: true,
+								element: <Departments />,
 							},
 						],
 					},

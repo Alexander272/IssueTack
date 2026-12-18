@@ -89,6 +89,9 @@ func (h *Handler) exportLicenses(c *gin.Context) {
 	for i, license := range data {
 		statusKey := models.LicenseStatusOf(license.ExpiresAt, license.TermMonths, today)
 		status := exportStatusLabels[statusKey]
+		if license.IsDefective {
+			status = "Брак"
+		}
 		if status == "" {
 			status = statusKey
 		}

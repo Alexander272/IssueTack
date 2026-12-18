@@ -63,16 +63,23 @@ type LicenseStatItem struct {
 	// Vendor/Edition — для строк drill-down модалки.
 	Vendor  string `json:"vendor"`
 	Edition string `json:"edition"`
+	// IsDefective — бракованная лицензия: в агрегатах не учитывается
+	// (Total/места/прогноз), отдаётся только счётчиком Defective и
+	// drill-down dim=status&id=defective.
+	IsDefective bool `json:"isDefective"`
 }
 
 // LicenseStatistics — ответ GET /api/statistics/licenses.
 type LicenseStatistics struct {
-	Total      int             `json:"total"`
-	Expired    int             `json:"expired"`
-	Expiring30 int             `json:"expiring30"`
-	Expiring90 int             `json:"expiring90"`
-	Perpetual  int             `json:"perpetual"`
-	Pending    int             `json:"pending"`
+	Total      int `json:"total"`
+	Expired    int `json:"expired"`
+	Expiring30 int `json:"expiring30"`
+	Expiring90 int `json:"expiring90"`
+	Perpetual  int `json:"perpetual"`
+	Pending    int `json:"pending"`
+	// Defective — бракованные лицензии (не активируются); в Total и места
+	// не входят, список — drill-down dim=status&id=defective.
+	Defective  int             `json:"defective"`
 	UsedSeats  int             `json:"usedSeats"`
 	FreeSeats  int             `json:"freeSeats"`
 	ByStatus   []StatCount     `json:"byStatus"`

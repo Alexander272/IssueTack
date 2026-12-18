@@ -68,11 +68,14 @@ type License struct {
 	CategoryName string     `json:"categoryName" db:"category_name"`
 	// RenewalTaskEnabled — создавать ли автоматическую задачу на продление
 	// для этой лицензии (выключено у бессрочных и у продлеваемых вне системы).
-	RenewalTaskEnabled bool       `json:"renewalTaskEnabled" db:"renewal_task_enabled"`
-	Notes              string     `json:"notes" db:"notes"`
-	CreatedBy          *uuid.UUID `json:"createdBy" db:"created_by"`
-	CreatedAt          time.Time  `json:"createdAt" db:"created_at"`
-	UpdatedAt          time.Time  `json:"updatedAt" db:"updated_at"`
+	RenewalTaskEnabled bool `json:"renewalTaskEnabled" db:"renewal_task_enabled"`
+	// IsDefective — бракованная лицензия (не активируется у вендора):
+	// исключается из статистики мест и прогноза.
+	IsDefective bool       `json:"isDefective" db:"is_defective"`
+	Notes       string     `json:"notes" db:"notes"`
+	CreatedBy   *uuid.UUID `json:"createdBy" db:"created_by"`
+	CreatedAt   time.Time  `json:"createdAt" db:"created_at"`
+	UpdatedAt   time.Time  `json:"updatedAt" db:"updated_at"`
 }
 
 // LicenseCategory — категория лицензий реалма по назначению продукта
@@ -239,6 +242,7 @@ type LicenseDTO struct {
 	SiteID             *uuid.UUID `json:"siteId" db:"site_id"`
 	CategoryID         *uuid.UUID `json:"categoryId" db:"category_id"`
 	RenewalTaskEnabled *bool      `json:"renewalTaskEnabled" db:"renewal_task_enabled"`
+	IsDefective        bool       `json:"isDefective" db:"is_defective"`
 	Notes              string     `json:"notes" db:"notes"`
 	CreatedBy          *uuid.UUID `json:"-" db:"created_by"`
 	Actor              *Actor     `json:"-"`

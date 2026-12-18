@@ -66,6 +66,9 @@ type CategoryModifiers interface {
 type Sites interface {
 	postgres.Sites
 }
+type Departments interface {
+	postgres.Departments
+}
 type SiteLocations interface {
 	postgres.SiteLocations
 }
@@ -131,6 +134,7 @@ type Repository struct {
 	CategoryGroups
 	CategoryModifiers
 	Sites
+	Departments
 	SiteLocations
 	Tickets
 	Statistics
@@ -169,6 +173,7 @@ func NewRepository(pool *pgxpool.Pool, memDB *redis.Client, conf config.AuthConf
 		CategoryGroups:      postgres.NewCategoryGroupRepo(pool),
 		CategoryModifiers:   postgres.NewCategoryModifierRepo(pool),
 		Sites:               postgres.NewSiteRepo(pool),
+		Departments:         postgres.NewDepartmentRepo(pool),
 		SiteLocations:       postgres.NewSiteLocationRepo(pool),
 		Tickets:             postgres.NewTicketRepo(pool, transaction),
 		Statistics:          postgres.NewStatisticsRepo(pool),

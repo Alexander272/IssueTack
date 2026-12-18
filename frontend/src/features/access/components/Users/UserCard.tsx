@@ -85,6 +85,11 @@ export const UserCard: FC<Props> = ({ user, onClick }) => {
 						<Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
 							{user.email}
 						</Typography>
+						{user.departmentName && (
+							<Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+								Отдел: {user.departmentName}
+							</Typography>
+						)}
 					</Box>
 				</Box>
 

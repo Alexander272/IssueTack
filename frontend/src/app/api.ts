@@ -110,6 +110,10 @@ export const API = {
 		delete: (ticketId: string, commentId: string) =>
 			`/tickets/${ticketId}/comments/${commentId}` as const,
 	},
+	departments: {
+		base: '/departments' as const,
+		byId: (id: string) => `/departments/${id}` as const,
+	},
 	sites: {
 		base: '/sites' as const,
 		allLocations: '/sites/all-locations' as const,

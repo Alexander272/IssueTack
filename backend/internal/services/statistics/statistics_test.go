@@ -98,11 +98,13 @@ func TestGetEquipmentList_FilterAndPaging(t *testing.T) {
 
 func TestGetLicenses_Aggregates(t *testing.T) {
 	rows := []*models.LicenseStatItem{
-		{ID: uuid.New(), Name: "expired", ExpiresAt: strPtr("2026-01-01"), TotalSeats: 0, UsedSeats: 0},
+		{ID: uuid.New(), Name: "expired", ExpiresAt: strPtr("2026-01-01"), TotalSeats: 9, UsedSeats: 9},
 		{ID: uuid.New(), Name: "expiring30", ExpiresAt: strPtr("2026-12-20"), TotalSeats: 10, UsedSeats: 4},
 		{ID: uuid.New(), Name: "active", ExpiresAt: strPtr("2027-06-01"), TotalSeats: 5, UsedSeats: 5},
 		{ID: uuid.New(), Name: "perpetual", TotalSeats: 3, UsedSeats: 1},
-		{ID: uuid.New(), Name: "pending", TermMonths: strPtrInt(6)},
+		{ID: uuid.New(), Name: "pending", TermMonths: strPtrInt(6), TotalSeats: 7, UsedSeats: 2},
+		// Бракованная: похожа на активную с местами, но в Total/места/прогноз не входит.
+		{ID: uuid.New(), Name: "defective", ExpiresAt: strPtr("2027-06-01"), TotalSeats: 10, UsedSeats: 3, IsDefective: true},
 	}
 	repo := &fakeRepo{licenses: rows}
 	svc := New(repo, &fakeAccess{ok: true}, "UTC")
@@ -114,10 +116,19 @@ func TestGetLicenses_Aggregates(t *testing.T) {
 	assert.Equal(t, 1, data.Expiring90)
 	assert.Equal(t, 1, data.Perpetual)
 	assert.Equal(t, 1, data.Pending)
-	// места: действующие с лимитом: expiring30 (10-4=6 свободно), active (5-5=0), perpetual (3-1=2)
-	assert.Equal(t, 10, data.UsedSeats)
-	assert.Equal(t, 8, data.FreeSeats)
+	// места: не истёкшие с лимитом, включая pending (его места станут доступны
+	// после активации): expiring30 (4 занято, 6 свободно), active (5/0),
+	// perpetual (1/2), pending (2/5). Истёкшая с лимитом в места не входит.
+	assert.Equal(t, 12, data.UsedSeats)
+	assert.Equal(t, 13, data.FreeSeats)
+	assert.Equal(t, 1, data.Defective)
 	assert.Len(t, data.Forecast, 12)
+	// прогноз: только expiring30 (текущий месяц) и active (2027-06); defective не считается
+	forecastSum := 0
+	for _, point := range data.Forecast {
+		forecastSum += point.Count
+	}
+	assert.Equal(t, 2, forecastSum)
 }
 
 func TestGetLicensesList_SeatFilter(t *testing.T) {
@@ -125,15 +136,22 @@ func TestGetLicensesList_SeatFilter(t *testing.T) {
 		{ID: uuid.New(), Name: "full", TotalSeats: 5, UsedSeats: 5},
 		{ID: uuid.New(), Name: "free", TotalSeats: 5, UsedSeats: 0},
 		{ID: uuid.New(), Name: "nolimit", TotalSeats: 0, UsedSeats: 0},
+		// не активированная со свободными местами — в свободных местах учитывается
+		{ID: uuid.New(), Name: "pending-free", TermMonths: strPtrInt(6), TotalSeats: 4, UsedSeats: 1},
 	}
 	repo := &fakeRepo{licenses: rows}
 	svc := New(repo, &fakeAccess{ok: true}, "UTC")
 	data, total, err := svc.GetLicensesList(context.Background(), &models.Actor{ID: uuid.New()}, uuid.New(),
 		models.LicenseStatListQuery{Dimension: "seat", ID: "occupied"})
 	assert.NoError(t, err)
-	assert.Equal(t, 1, total)
-	assert.Len(t, data, 1)
-	assert.Equal(t, "full", data[0].Name)
+	assert.Equal(t, 2, total) // full и pending-free (занято 1 место)
+	assert.Len(t, data, 2)
+
+	data, total, err = svc.GetLicensesList(context.Background(), &models.Actor{ID: uuid.New()}, uuid.New(),
+		models.LicenseStatListQuery{Dimension: "seat", ID: "free"})
+	assert.NoError(t, err)
+	assert.Equal(t, 2, total) // free и pending-free
+	assert.Len(t, data, 2)
 }
 
 func TestGetLicensesList_Expiring90AndSeatEligibility(t *testing.T) {
@@ -238,5 +256,28 @@ func TestGetLicensesList_ExpireMonthFilter(t *testing.T) {
 	assert.Equal(t, 1, total)
 	if assert.Len(t, data, 1) {
 		assert.Equal(t, "next-month", data[0].Name)
+	}
+}
+
+func TestGetLicensesList_DefectiveOnlyViaDefectiveStatus(t *testing.T) {
+	rows := []*models.LicenseStatItem{
+		{ID: uuid.New(), Name: "defective", TermMonths: strPtrInt(6), TotalSeats: 10, UsedSeats: 3, IsDefective: true},
+		{ID: uuid.New(), Name: "pending", TermMonths: strPtrInt(6), TotalSeats: 5, UsedSeats: 0},
+	}
+	svc := New(&fakeRepo{licenses: rows}, &fakeAccess{ok: true}, "UTC")
+
+	// обычный разрез по статусу бракованную не показывает
+	_, total, err := svc.GetLicensesList(context.Background(), &models.Actor{ID: uuid.New()}, uuid.New(),
+		models.LicenseStatListQuery{Dimension: "status", ID: "pending"})
+	assert.NoError(t, err)
+	assert.Equal(t, 1, total)
+
+	// отдельный drill-down — только бракованные
+	data, total, err := svc.GetLicensesList(context.Background(), &models.Actor{ID: uuid.New()}, uuid.New(),
+		models.LicenseStatListQuery{Dimension: "status", ID: "defective"})
+	assert.NoError(t, err)
+	assert.Equal(t, 1, total)
+	if assert.Len(t, data, 1) {
+		assert.Equal(t, "defective", data[0].Name)
 	}
 }

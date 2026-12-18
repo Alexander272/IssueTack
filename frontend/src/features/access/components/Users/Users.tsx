@@ -127,10 +127,10 @@ export const Users = () => {
 					</Typography>
 				</Box>
 				<Button
-					variant='outlined'
-					sx={{ borderRadius: '8px', textTransform: 'none', background: '#fff' }}
-					onClick={() => void syncHandler()}
-				>
+						variant='outlined'
+						sx={{ borderRadius: '8px', textTransform: 'none', background: '#fff' }}
+						onClick={() => void syncHandler()}
+					>
 					{isLoading ? (
 						<CircularProgress size={16} sx={{ mr: 1.5 }} />
 					) : (

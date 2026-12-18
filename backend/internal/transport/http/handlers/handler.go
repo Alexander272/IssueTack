@@ -13,6 +13,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/category_groups"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/checklists"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/comments"
+	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/departments"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/equipment"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/favorites"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/handlers/groups"
@@ -80,6 +81,7 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 	categories.Register(secure, h.services.Categories, h.services.CategoryModifiers, h.middleware)
 	category_groups.Register(secure, h.services.CategoryGroups, h.middleware)
 	sites.Register(secure, h.services.Sites, h.middleware)
+	departments.Register(secure, h.services.Departments, h.middleware)
 	equipment.Register(secure, equipment.Deps{
 		Service:        h.services.Equipment,
 		Importer:       h.services.EquipmentImport,

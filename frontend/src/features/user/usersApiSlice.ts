@@ -87,6 +87,37 @@ export const usersApiSlice = apiSlice.injectEndpoints({
 			],
 		}),
 
+		// Назначение/сброс отдела пользователя (отдельный эндпоинт: отдел не часть
+		// UpdateAccount, валидация площадки — на бэкенде).
+		// Массовое назначение отдела пользователям; skipped — id пропущенных
+		// (площадка пользователя не совпадает с площадкой отдела).
+		setUsersDepartment: builder.mutation<
+			{ data: { updated: number; skipped: string[] } },
+			{ userIds: string[]; departmentId: string | null }
+		>({
+			query: body => ({
+				url: `${API.users.base}/department`,
+				method: 'PUT',
+				body,
+			}),
+			invalidatesTags: [
+				{ type: 'Users', id: 'All' },
+				{ type: 'Users', id: 'available' },
+			],
+		}),
+
+		setUserDepartment: builder.mutation<null, { id: string; departmentId: string | null }>({
+			query: ({ id, departmentId }) => ({
+				url: `${API.users.base}/${id}/department`,
+				method: 'PUT',
+				body: { departmentId },
+			}),
+			invalidatesTags: [
+				{ type: 'Users', id: 'All' },
+				{ type: 'Users', id: 'available' },
+			],
+		}),
+
 		updateUser: builder.mutation<null, IUserDataDTO>({
 			query: user => ({
 				url: `${API.users.base}/${user.id}`,
@@ -111,4 +142,6 @@ export const {
 	useGetCapabilitiesQuery,
 	useSyncUsersMutation,
 	useUpdateUserMutation,
+	useSetUserDepartmentMutation,
+	useSetUsersDepartmentMutation,
 } = usersApiSlice

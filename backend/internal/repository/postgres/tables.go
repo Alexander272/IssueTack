@@ -14,6 +14,7 @@ package postgres
 
 var Tables = struct {
 	Sites                          string
+	Departments                    string
 	SiteLocations                  string
 	Realms                         string
 	Roles                          string
@@ -59,7 +60,7 @@ var Tables = struct {
 	EquipmentOperationTasks        string
 	Licenses                       string
 	LicenseCategories              string
-	LicenseCategoryAccess         string
+	LicenseCategoryAccess          string
 	LicenseAssignments             string
 	LicenseTaskSettings            string
 	LicenseRenewalTasks            string
@@ -74,6 +75,7 @@ var Tables = struct {
 	ProductionCalendar             string
 }{
 	Sites:                          "sites",
+	Departments:                    "departments",
 	SiteLocations:                  "site_locations",
 	Realms:                         "realms",
 	Roles:                          "roles",
@@ -119,7 +121,7 @@ var Tables = struct {
 	EquipmentOperationTasks:        "equipment_operation_tasks",
 	Licenses:                       "licenses",
 	LicenseCategories:              "license_categories",
-	LicenseCategoryAccess:         "license_category_access",
+	LicenseCategoryAccess:          "license_category_access",
 	LicenseAssignments:             "license_assignments",
 	LicenseTaskSettings:            "license_task_settings",
 	LicenseRenewalTasks:            "license_renewal_tasks",

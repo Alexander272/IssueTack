@@ -1,4 +1,4 @@
-import { useEffect, type FC } from 'react'
+import { useEffect, useState, type FC } from 'react'
 import {
 	Dialog,
 	DialogTitle,
@@ -21,7 +21,8 @@ import type { IUserData, IUserDataDTO, IUserRealm } from '@/features/user/types/
 import type { IRole } from '../types/role'
 import { useGetRolesQuery } from '@/features/user/roleApiSlice'
 import { useGetAllRealmsQuery } from '@/features/realms/realmsApiSlice'
-import { useUpdateUserMutation } from '../usersApiSlice'
+import { useUpdateUserMutation, useSetUserDepartmentMutation } from '../usersApiSlice'
+import { useGetAllDepartmentsQuery } from '@/features/departments/departmentsApiSlice'
 import { Fallback } from '@/components/Fallback/Fallback'
 import { BoxFallback } from '@/components/Fallback/BoxFallback'
 
@@ -39,6 +40,14 @@ export const UpdateModal: FC<Props> = ({ user, onClose }) => {
 	const { fields } = useFieldArray({ control, name: 'realms' })
 
 	const [update, { isLoading }] = useUpdateUserMutation()
+	const [setDepartment] = useSetUserDepartmentMutation()
+	const { data: departmentsData } = useGetAllDepartmentsQuery()
+	// Отдел привязан к площадке: пользователю с площадкой показываем отделы его
+	// площадки и общие (без площадки); бэкенд это дублирует валидацией.
+	const departmentOptions = (departmentsData?.data ?? []).filter(
+		d => !d.siteId || !user.siteId || d.siteId === user.siteId,
+	)
+	const [departmentId, setDepartmentId] = useState(user.departmentId ?? '')
 
 	useEffect(() => {
 		if (realms?.data && user) {
@@ -71,6 +80,9 @@ export const UpdateModal: FC<Props> = ({ user, onClose }) => {
 
 		try {
 			await update(payload).unwrap()
+			if ((departmentId || null) !== (user.departmentId ?? null)) {
+				await setDepartment({ id: user.id, departmentId: departmentId || null }).unwrap()
+			}
 			toast.success('Пользователь обновлен')
 			onClose()
 		} catch (error) {
@@ -157,6 +169,29 @@ export const UpdateModal: FC<Props> = ({ user, onClose }) => {
 							name='mattermostId'
 							render={({ field }) => <TextField {...field} fullWidth />}
 						/>
+					</Stack>
+				</Stack>
+
+				<Stack direction={'row'} spacing={2} sx={{ mb: 2 }}>
+					<Stack sx={{ width: '50%' }}>
+						<Typography variant='caption' sx={{ fontWeight: 600, mb: 1, display: 'block' }}>
+							Отдел
+						</Typography>
+						<Select
+							value={departmentId}
+							onChange={e => setDepartmentId(e.target.value)}
+							fullWidth
+							displayEmpty
+						>
+							<MenuItem value=''>
+								<em>Не задан</em>
+							</MenuItem>
+							{departmentOptions.map(department => (
+								<MenuItem key={department.id} value={department.id}>
+									{department.siteName ? `${department.name} (${department.siteName})` : department.name}
+								</MenuItem>
+							))}
+						</Select>
 					</Stack>
 				</Stack>
 

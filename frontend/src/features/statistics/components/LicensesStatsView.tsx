@@ -174,22 +174,17 @@ const LicensesDrillModal: FC<IDrillModalProps> = ({ drill, onClose }) => {
 									)}
 								</Box>
 								<Box sx={{ flexShrink: 0, textAlign: 'right' }}>
-									{item.status && (
-										<Typography
-											variant='body2'
-											sx={{
-												color: LICENSE_STATUS_COLOR[item.status] ?? '#616161',
-												fontWeight: 600,
-											}}
-										>
-											{LICENSE_STATUS_LABEL[item.status] ?? item.status}
-											{item.expiresAt ? (
-												<Typography component={'span'} sx={{ color: 'text.primary' }}>
-													{' '}
-													· до {getShortDate(item.expiresAt)}
-												</Typography>
-											) : null}
+									{item.isDefective ? (
+										<Typography variant='body2' sx={{ color: '#dc2626', fontWeight: 600 }}>
+											Брак{item.expiresAt ? ` · до ${getShortDate(item.expiresAt)}` : ''}
 										</Typography>
+									) : (
+										item.status && (
+											<Typography variant='body2' sx={{ color: LICENSE_STATUS_COLOR[item.status] ?? '#616161', fontWeight: 600 }}>
+												{LICENSE_STATUS_LABEL[item.status] ?? item.status}
+												{item.expiresAt ? ` · до ${getShortDate(item.expiresAt)}` : ''}
+											</Typography>
+										)
 									)}
 									{item.totalSeats > 0 ? (
 										<Typography variant='body2' color='text.secondary'>
@@ -308,6 +303,20 @@ export const LicensesStatsView: FC = () => {
 						onClick={() => openDrill('status', 'pending', 'Не активированы')}
 					/>
 				</Grid>
+				{/* Бракованные — только когда есть что показать. */}
+				{(stats?.defective ?? 0) > 0 && (
+					<Grid size={gridSize}>
+						<StatKpiCard
+							label='Бракованные'
+							value={stats?.defective}
+							color='#dc2626'
+							icon={AlertTriangleIcon}
+							subtitle='не активируются, в местах и прогнозе не учитываются'
+							isLoading={loading}
+							onClick={() => openDrill('status', 'defective', 'Бракованные')}
+						/>
+					</Grid>
+				)}
 				<Grid size={gridSize}>
 					<StatKpiCard
 						label='Занятые места'
@@ -324,6 +333,7 @@ export const LicensesStatsView: FC = () => {
 						value={stats?.freeSeats}
 						color='#4caf50'
 						icon={PackageCheckIcon}
+						subtitle={(stats?.pending ?? 0) > 0 ? 'включая места не активированных лицензий' : undefined}
 						isLoading={loading}
 						onClick={() => openDrill('seat', 'free', 'Свободные места')}
 					/>

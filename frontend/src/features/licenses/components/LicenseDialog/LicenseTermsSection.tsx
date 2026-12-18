@@ -360,6 +360,18 @@ export const LicenseTermsSection: FC<{ license: ILicense | null }> = ({ license 
 						/>
 					)}
 				/>
+				<Controller
+					name='isDefective'
+					control={control}
+					render={({ field }) => (
+						<SwitchCard
+							title='Бракованная лицензия'
+							description='Не активируется у вендора: исключается из статистики мест и прогноза'
+							checked={field.value}
+							onChange={field.onChange}
+						/>
+					)}
+				/>
 				{renewLine}
 			</Stack>
 		</Box>

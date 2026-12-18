@@ -123,6 +123,8 @@ type UserData struct {
 	Email        string    `json:"email" db:"email"`
 	// RoleId       string  `json:"roleId" db:"role_id"`
 	SiteID         *string    `json:"siteId" db:"site_id"`
+	DepartmentID   *string    `json:"departmentId" db:"department_id"`
+	DepartmentName string     `json:"departmentName" db:"department_name"`
 	IsActive       bool       `json:"isActive" db:"is_active"`
 	IsSystem       bool       `json:"isSystem" db:"is_system"`
 	InternalNumber string     `json:"internalNumber" db:"internal_number"`

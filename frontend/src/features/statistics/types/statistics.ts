@@ -183,6 +183,7 @@ export interface ILicenseStatItem {
 	status?: string
 	vendor?: string
 	edition?: string
+	isDefective?: boolean
 }
 
 export interface IForecastPoint {
@@ -197,6 +198,7 @@ export interface ILicenseStatistics {
 	expiring90: number
 	perpetual: number
 	pending: number
+	defective: number
 	usedSeats: number
 	freeSeats: number
 	byStatus: IStatCount[]

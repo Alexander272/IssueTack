@@ -46,6 +46,20 @@ func (r *userRepo) CreateSeveral(ctx context.Context, tx Tx, dto []*models.UserD
 	return nil
 }
 
+// SetDepartment назначает (или сбрасывает при nil) отдел пользователя.
+func (r *userRepo) SetDepartment(ctx context.Context, dto *models.SetUserDepartmentDTO) error {
+	query := fmt.Sprintf(`UPDATE %s SET department_id = $2, updated_at = now() WHERE id = $1`, Tables.Users)
+
+	res, err := r.db.Exec(ctx, query, dto.UserID, dto.DepartmentID)
+	if err != nil {
+		return MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	if res.RowsAffected() == 0 {
+		return models.ErrNotFound
+	}
+	return nil
+}
+
 func (r *userRepo) Update(ctx context.Context, tx Tx, dto *models.UserDataDTO) error {
 	query := fmt.Sprintf(`UPDATE %s SET username = $1, email = $2, first_name = $3, last_name = $4, is_active = $5, internal_number = $6, updated_at = now()
 		WHERE id = $7`,
@@ -192,4 +206,18 @@ func (r *userRepo) GetIDsWithTickets(ctx context.Context, ids []uuid.UUID) ([]uu
 		return nil, MapError(fmt.Errorf("rows iteration error: %w", err))
 	}
 	return result, nil
+}
+
+// SetDepartmentForIDs массово назначает (или сбрасывает) отдел пользователям одним UPDATE.
+func (r *userRepo) SetDepartmentForIDs(ctx context.Context, ids []uuid.UUID, departmentID *uuid.UUID) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	query := fmt.Sprintf(`UPDATE %s SET department_id = $2, updated_at = now() WHERE id = ANY($1)`, Tables.Users)
+
+	res, err := r.db.Exec(ctx, query, ids, departmentID)
+	if err != nil {
+		return 0, MapError(fmt.Errorf("failed to execute query: %w", err))
+	}
+	return int(res.RowsAffected()), nil
 }

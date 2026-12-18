@@ -13,7 +13,7 @@ import { sidebarRules } from './sidebarConf'
 import { AppRoutes } from '@/pages/router/routes'
 import { SearchPalette } from '@/features/search/SearchPalette'
 
-const managerOnlyRoutes = new Set([AppRoutes.Groups, AppRoutes.Categories, AppRoutes.Sites])
+const managerOnlyRoutes = new Set([AppRoutes.Groups, AppRoutes.Categories, AppRoutes.Sites, AppRoutes.Departments])
 
 // Разделы, недоступные «обычному пользователю» без групп: рабочие списки
 // («Задачи»), аналитика («Статистика») и «Избранное» ему не нужны.

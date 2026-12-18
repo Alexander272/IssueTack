@@ -13,12 +13,13 @@ import (
 )
 
 type Service struct {
-	repo      repository.Users
-	tickets   repository.Tickets
-	tm        txmanager.Manager
-	keycloak  *auth.KeycloakClient
-	userRealm UserRealmStore
-	eventBus  *events.PolicyEventManager
+	repo        repository.Users
+	departments repository.Departments
+	tickets     repository.Tickets
+	tm          txmanager.Manager
+	keycloak    *auth.KeycloakClient
+	userRealm   UserRealmStore
+	eventBus    *events.PolicyEventManager
 }
 
 // UserRealmStore — узкий порт привязок пользователей к реалмам: только
@@ -34,23 +35,26 @@ type UserRealmStore interface {
 
 // UsersDeps содержит зависимости для создания сервиса пользователей.
 type UsersDeps struct {
-	Repo      repository.Users
-	Tickets   repository.Tickets
-	TxManager txmanager.Manager
-	UserRealm UserRealmStore
-	Keycloak  *auth.KeycloakClient
-	EventBus  *events.PolicyEventManager
+	Repo repository.Users
+	// Departments опционален в тестах: без него назначение отдела недоступно.
+	Departments repository.Departments
+	Tickets     repository.Tickets
+	TxManager   txmanager.Manager
+	UserRealm   UserRealmStore
+	Keycloak    *auth.KeycloakClient
+	EventBus    *events.PolicyEventManager
 }
 
 // NewUserService создаёт сервис пользователей.
 func NewUserService(deps *UsersDeps) *Service {
 	return &Service{
-		repo:      deps.Repo,
-		tickets:   deps.Tickets,
-		tm:        deps.TxManager,
-		userRealm: deps.UserRealm,
-		keycloak:  deps.Keycloak,
-		eventBus:  deps.EventBus,
+		repo:        deps.Repo,
+		departments: deps.Departments,
+		tickets:     deps.Tickets,
+		tm:          deps.TxManager,
+		userRealm:   deps.UserRealm,
+		keycloak:    deps.Keycloak,
+		eventBus:    deps.EventBus,
 	}
 }
 
@@ -67,6 +71,11 @@ type Users interface {
 	// пользователей, связанных с Mattermost: без него Sync вернёт SY001.
 	Sync(ctx context.Context, actor *models.Actor, force bool) error
 	UpdateAccount(ctx context.Context, dto *models.UpdateAccountDTO) error
+	// SetDepartment назначает (или сбрасывает) отдел пользователя с проверкой площадки.
+	SetDepartment(ctx context.Context, dto *models.SetUserDepartmentDTO) error
+	// SetDepartmentForUsers — массовое назначение отдела; пользователи с несовпадающей
+	// площадкой пропускаются и возвращаются в Skipped.
+	SetDepartmentForUsers(ctx context.Context, dto *models.BulkSetUserDepartmentDTO) (*models.BulkSetUserDepartmentResult, error)
 	UpdateMMAndSite(ctx context.Context, tx repository.Tx, dto *models.UserDataDTO) error
 }
 

@@ -37,6 +37,9 @@ export interface IUserData {
 	// Основная площадка пользователя (бэкенд отдаёт siteId): по ней форма
 	// выдачи лицензии автоподставляет площадку назначения.
 	siteId?: string | null
+	/** Отдел пользователя (оргструктура заказчика); null — не задан. */
+	departmentId?: string | null
+	departmentName?: string
 	isActive: boolean
 	isSystem?: boolean
 	source?: 'keycloak' | 'mattermost'

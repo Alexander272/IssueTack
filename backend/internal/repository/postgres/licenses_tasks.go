@@ -70,6 +70,7 @@ func (r *LicenseRepo) GetExpiringLicenses(ctx context.Context) ([]*models.Licens
 		LEFT JOIN %s c ON c.id = st.category_id
 		LEFT JOIN %s s ON s.id = l.site_id
 		WHERE l.expires_at IS NOT NULL
+			AND NOT l.is_defective
 			AND l.renewal_task_enabled
 			AND NOT (st.skip_auto_renew AND l.auto_renew)
 			AND l.expires_at <= CURRENT_DATE + st.days_before

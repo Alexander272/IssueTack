@@ -40,7 +40,11 @@ func Register(api *gin.RouterGroup, svc users.Users, session authz.Session, midd
 		users.Use(middleware.CheckPermissions(access.Reg.R(access.ResourceUser).Write()))
 		users.GET("", handler.getAll)
 		users.POST("/sync", handler.sync)
+		// Статический сегмент /department обязан быть раньше PUT /:id, иначе Gin
+		// разберёт его как идентификатор пользователя.
+		users.PUT("/department", handler.setDepartmentBulk)
 		users.PUT("/:id", handler.updateAccount)
+		users.PUT("/:id/department", handler.setDepartment)
 	}
 }
 
@@ -164,6 +168,42 @@ func (h *Handler) updateAccount(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, response.IdResponse{Message: "Пользователь обновлен"})
+}
+
+// setDepartmentBulk массово назначает (или сбрасывает) отдел пользователям.
+// Тело: {"userIds": ["<uuid>", ...], "departmentId": "<uuid|null>"}.
+func (h *Handler) setDepartmentBulk(c *gin.Context) {
+	dto := &models.BulkSetUserDepartmentDTO{}
+	if err := utils.BindJSON(c, dto); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	result, err := h.service.SetDepartmentForUsers(c.Request.Context(), dto)
+	if err != nil {
+		response.SendError(c, err, dto)
+		return
+	}
+	response.SendData(c, result)
+}
+
+// setDepartment назначает (или сбрасывает) отдел пользователя.
+// Тело: {"departmentId": "<uuid|null>"}.
+func (h *Handler) setDepartment(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.SendError(c, fmt.Errorf("%w: %v", models.ErrInvalidInput, err))
+		return
+	}
+	dto := &models.SetUserDepartmentDTO{UserID: id}
+	if err := utils.BindJSON(c, dto); err != nil {
+		response.SendError(c, err)
+		return
+	}
+	if err := h.service.SetDepartment(c.Request.Context(), dto); err != nil {
+		response.SendError(c, err, dto)
+		return
+	}
+	c.JSON(http.StatusOK, response.IdResponse{Message: "Отдел пользователя обновлен"})
 }
 
 func (h *Handler) getCapabilities(c *gin.Context) {

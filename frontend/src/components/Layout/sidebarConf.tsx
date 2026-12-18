@@ -18,6 +18,7 @@ import {
 	ChartColumnIcon,
 	PackageIcon,
 	FileKeyIcon,
+	BookUserIcon,
 } from 'lucide-mui'
 
 export interface SidebarItem {
@@ -51,6 +52,7 @@ const homeItems: SidebarItem[] = [
 	},
 	{ path: AppRoutes.Categories, label: 'Категории', icon: <LayersIcon sx={{ fontSize: 18 }} /> },
 	{ path: AppRoutes.Sites, label: 'Площадки', icon: <BuildingIcon sx={{ fontSize: 18 }} /> },
+	{ path: AppRoutes.Departments, label: 'Отделы', icon: <BookUserIcon sx={{ fontSize: 18 }} /> },
 	{
 		path: AppRoutes.NotificationSettings,
 		label: 'Уведомления',
@@ -87,6 +89,7 @@ export const sidebarRules: SidebarRule[] = [
 				AppRoutes.Home,
 				AppRoutes.Tasks,
 				AppRoutes.Sites,
+				AppRoutes.Departments,
 				AppRoutes.Equipment,
 				AppRoutes.EquipmentSettings,
 				AppRoutes.Licenses,

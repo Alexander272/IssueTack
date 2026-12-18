@@ -156,6 +156,7 @@ func licenseSnapshot(l *models.License) map[string]any {
 		"site":               site,
 		"category":           category,
 		"renewalTaskEnabled": l.RenewalTaskEnabled,
+		"isDefective":        l.IsDefective,
 		"notes":              l.Notes,
 	}
 }

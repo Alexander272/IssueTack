@@ -129,10 +129,18 @@ func filterEquipmentItems(items []*equipmentStatItem, q models.EquipmentStatList
 // совпадающее с карточкой Expiring90; остальные статусы — по LicenseStatusOf.
 func filterLicenseItems(items []*licenseStatItem, q models.LicenseStatListQuery, today time.Time) []*licenseStatItem {
 	out := []*licenseStatItem{}
+	// Бракованные лицензии отдаём только отдельным drill-down
+	// (dim=status&id=defective); во всех остальных разрезах их нет.
+	defectiveWanted := q.Dimension == "status" && q.ID == "defective"
 	for _, it := range items {
+		if it.row.IsDefective != defectiveWanted {
+			continue
+		}
 		switch q.Dimension {
 		case "status":
-			if q.ID == "expiring90" {
+			if q.ID == "defective" {
+				// уже отсечено гейтом выше
+			} else if q.ID == "expiring90" {
 				if models.LicenseExpired(it.row.ExpiresAt, today) || !models.LicenseWithinWindow(it.row.ExpiresAt, today, 90) {
 					continue
 				}
@@ -346,10 +354,12 @@ func buildEquipmentStatistics(items []*equipmentStatItem, today time.Time) *mode
 	return stats
 }
 
-// seatsCounted — лицензия учитывается в местах: не истекла, активирована
-// и с положительным лимитом total_seats.
+// seatsCounted — лицензия учитывается в местах: не истекла и с положительным
+// лимитом total_seats. Не активированные (pending) сюда входят: их свободные
+// места станут доступны после активации, и без них статистика занижала бы
+// свободную ёмкость (риск закупки лишних лицензий).
 func seatsCounted(status string, totalSeats int) bool {
-	return status != "expired" && status != "pending" && totalSeats > 0
+	return status != "expired" && totalSeats > 0
 }
 
 // buildLicenseStatistics собирает ответ GET /api/statistics/licenses.
@@ -372,6 +382,11 @@ func buildLicenseStatistics(items []*licenseStatItem, today time.Time) *models.L
 
 	for _, it := range items {
 		row := &it.row
+		if row.IsDefective {
+			// Бракованная: не в Total/разрезах/местах/прогнозе.
+			stats.Defective++
+			continue
+		}
 		stats.Total++
 		statusCounts[it.status]++
 		cKey, cName := "none", "Без категории"
@@ -446,6 +461,9 @@ func buildLicenseStatistics(items []*licenseStatItem, today time.Time) *models.L
 		}
 		count := 0
 		for _, it := range items {
+			if it.row.IsDefective {
+				continue
+			}
 			e, ok := models.ParseDateOnly(it.row.ExpiresAt)
 			if !ok {
 				continue

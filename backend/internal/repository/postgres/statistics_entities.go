@@ -46,7 +46,8 @@ func licenseStatSelect() string {
 		l.site_id, COALESCE(s.name, '') AS site_name,
 		COALESCE((SELECT SUM(a.seats) FROM %s a
 			WHERE a.license_id = l.id AND a.returned_at IS NULL), 0) AS used_seats,
-		COALESCE(l.vendor, '') AS vendor, COALESCE(l.edition, '') AS edition
+		COALESCE(l.vendor, '') AS vendor, COALESCE(l.edition, '') AS edition,
+		l.is_defective
 	FROM %s l
 	LEFT JOIN %s cat ON cat.id = l.category_id
 	LEFT JOIN %s s ON s.id = l.site_id`,
@@ -117,7 +118,7 @@ func (r *StatisticsRepo) GetLicenseStatItems(ctx context.Context, q models.Licen
 		if err := rows.Scan(
 			&item.ID, &item.Name, &item.ExpiresAt, &item.TermMonths,
 			&item.TotalSeats, &item.CategoryID, &item.CategoryName,
-			&item.SiteID, &item.SiteName, &usedSeats, &item.Vendor, &item.Edition,
+			&item.SiteID, &item.SiteName, &usedSeats, &item.Vendor, &item.Edition, &item.IsDefective,
 		); err != nil {
 			return nil, 0, MapError(fmt.Errorf("scan row error: %w", err))
 		}

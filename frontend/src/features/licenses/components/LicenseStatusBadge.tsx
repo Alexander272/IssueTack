@@ -22,12 +22,34 @@ const STATUS_COLORS: Record<LicenseStatus, string> = {
 }
 
 export const LicenseStatusBadge: FC<{
-	license: Pick<ILicense, 'expiresAt' | 'termMonths'>
+	license: Pick<ILicense, 'expiresAt' | 'termMonths' | 'isDefective'>
 	// Полная фраза с отсчётом («Истекает через 4 дня») — исключение только для
 	// мест без даты рядом (карточка диалога выдачи): там фраза — единственный
 	// носитель отсчёта, срочность не дублируется.
 	singleLine?: boolean
 }> = ({ license, singleLine }) => {
+	if (license.isDefective) {
+		return (
+			<Box
+				sx={{
+					display: 'inline-flex',
+					alignItems: 'center',
+					gap: 1,
+					px: 1.25,
+					py: 0.5,
+					borderRadius: '999px',
+					bgcolor: '#dc26261a',
+					color: '#dc2626',
+					whiteSpace: 'nowrap',
+				}}
+			>
+				<Box component='span' sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#dc2626', flexShrink: 0 }} />
+				<Typography component='span' sx={{ fontSize: '0.75rem', fontWeight: 500, lineHeight: 1 }}>
+					Брак
+				</Typography>
+			</Box>
+		)
+	}
 	const status = licenseStatusOf(license)
 	const days = licenseDaysLeft(license)
 	// Бейдж отвечает только «каково состояние»: истекающая лицензия — всё ещё
