@@ -121,13 +121,15 @@ var (
 	ErrLicenseAssignmentClosed  = NewDomainError(errors.New("license assignment already returned"), http.StatusConflict, "LC002", "Выдача уже возвращена")
 	ErrLicenseTaskNotConfigured = NewDomainError(errors.New("license renewal task is not configured"), http.StatusConflict, "LC003", "Сначала настройте задачу на продление во вкладке «Напоминания»")
 	ErrLicenseRenewalOpen       = NewDomainError(errors.New("license renewal task already open"), http.StatusConflict, "LC004", "Задача на продление уже создана и ещё не закрыта")
-	ErrSiteHasActiveTickets           = NewDomainError(errors.New("site has active tickets"), http.StatusConflict, "ST001", "Нельзя архивировать площадку, пока к ней привязаны активные заявки")
-	ErrSiteHasEquipment               = NewDomainError(errors.New("site has equipment"), http.StatusConflict, "ST002", "Нельзя архивировать площадку, пока к ней или её расположениям привязано оборудование")
-	ErrSiteHidden                     = NewDomainError(errors.New("site is hidden"), http.StatusBadRequest, "ST003", "Площадка скрыта и недоступна для заявок")
+	ErrSiteHasActiveTickets     = NewDomainError(errors.New("site has active tickets"), http.StatusConflict, "ST001", "Нельзя архивировать площадку, пока к ней привязаны активные заявки")
+	ErrSiteHasEquipment         = NewDomainError(errors.New("site has equipment"), http.StatusConflict, "ST002", "Нельзя архивировать площадку, пока к ней или её расположениям привязано оборудование")
+	ErrSiteHidden               = NewDomainError(errors.New("site is hidden"), http.StatusBadRequest, "ST003", "Площадка скрыта и недоступна для заявок")
 	// 400 Bad Request
 	ErrInvalidInput          = NewDomainError(errors.New("invalid input data"), http.StatusBadRequest, "BR001", "Переданы некорректные данные")
 	ErrRelatedRecordNotFound = NewDomainError(errors.New("related record not found"), http.StatusBadRequest, "BR002", "Указанный связанный ресурс не существует")
 	ErrNotValid              = NewDomainError(errors.New("data is not valid"), http.StatusBadRequest, "BR003", "Данные не валидны")
+	// Роль без прямых permissions допустима только при наследованиях.
+	ErrRoleRequiresPermissionOrInheritance = NewDomainError(errors.New("role must have at least one permission or inheritance"), http.StatusBadRequest, "BR005", "Роль должна содержать хотя бы один permission или наследование")
 
 	// 401 & 403
 	ErrUnauthenticated  = NewDomainError(errors.New("unauthenticated"), http.StatusUnauthorized, "AU001", "Требуется авторизация")

@@ -106,7 +106,33 @@ func TestRoleService_Create_Success(t *testing.T) {
 	mockHierarchy.AssertExpectations(t)
 }
 
-func TestRoleService_Create_EmptyPermissions(t *testing.T) {
+func TestRoleService_Create_InheritsWithoutPermissions(t *testing.T) {
+	mockRepo, mockRealms, mockHierarchy, _, svc := roleServiceFixtures()
+
+	realmID := uuid.New()
+	dto := &models.RoleDTO{
+		ID:          uuid.New(),
+		RealmID:     realmID,
+		Name:        "moderator",
+		Slug:        "moderator",
+		Permissions: []string{},
+		Inherits:    []string{"admin"},
+		Actor:       &models.Actor{ID: uuid.New(), Name: "test"},
+	}
+
+	mockRepo.On("Create", mock.Anything, nil, dto).Return(nil)
+	mockRepo.On("GetIDsBySlugs", mock.Anything, realmID, []string{"admin"}).Return(map[string]uuid.UUID{"admin": uuid.New()}, nil)
+	mockRepo.On("AssignPermissions", mock.Anything, nil, dto.ID, mock.Anything).Return(nil)
+	mockHierarchy.On("AddInheritances", mock.Anything, nil, realmID, dto.ID, mock.Anything).Return(nil)
+	mockRealms.On("GetByID", mock.Anything, &models.GetRealmByIdDTO{ID: realmID}).Return(&models.Realm{Name: "test-realm"}, nil)
+
+	err := svc.Create(context.Background(), dto)
+	assert.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+	mockHierarchy.AssertExpectations(t)
+}
+
+func TestRoleService_Create_WithoutPermissionsOrInheritances(t *testing.T) {
 	_, _, _, _, svc := roleServiceFixtures()
 
 	dto := &models.RoleDTO{
@@ -118,7 +144,7 @@ func TestRoleService_Create_EmptyPermissions(t *testing.T) {
 
 	err := svc.Create(context.Background(), dto)
 	assert.Error(t, err)
-	assert.ErrorIs(t, err, models.ErrInvalidInput)
+	assert.ErrorIs(t, err, models.ErrRoleRequiresPermissionOrInheritance)
 }
 
 func TestRoleService_Create_ParentNotFound(t *testing.T) {

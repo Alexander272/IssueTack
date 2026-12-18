@@ -36,8 +36,9 @@ func (s *RoleService) realmName(ctx context.Context, id uuid.UUID) string {
 
 // Create создаёт роль с назначенными правами и наследованиями и публикует событие аудита.
 func (s *RoleService) Create(ctx context.Context, dto *models.RoleDTO) error {
-	if len(dto.Permissions) == 0 {
-		return models.ErrInvalidInput
+	// Пустые permissions допустимы, если заданы наследования: права наследуются от родителей.
+	if len(dto.Permissions) == 0 && len(dto.Inherits) == 0 {
+		return models.ErrRoleRequiresPermissionOrInheritance
 	}
 
 	permIDs, err := parseUUIDs(dto.Permissions)
