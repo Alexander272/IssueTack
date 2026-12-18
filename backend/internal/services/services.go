@@ -18,6 +18,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/services/notifications"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/scheduler"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/search"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/statistics"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/txmanager"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/users"
@@ -46,6 +47,8 @@ type Services struct {
 	catalog.Sites
 	tickets.Tickets
 	tickets.Statistics
+	// Статистика оборудования и лицензий (запросы только для начальника реалма).
+	statistics.EntityStats
 	tickets.Subtasks
 	tickets.Attachments
 	tickets.Checklists
@@ -150,6 +153,7 @@ func NewServices(deps *Deps) *Services {
 	// Объект доступа к тикетам — единственный держатель Casbin-политик среди домена;
 	// все проверки прав (включая realm-supervisor и «управление») идут через него.
 	access := tickets.NewTicketAccessService(deps.Repo.Tickets, groups, policies)
+	entityStats := statistics.New(deps.Repo.Statistics, access, deps.Conf.Tickets.WorkingHours.Timezone)
 
 	session := authz.NewSessionService(deps.Keycloak, policies, userRealms, usersSvc, groups, access, cacheSvc)
 
@@ -371,6 +375,7 @@ func NewServices(deps *Deps) *Services {
 		Sites:                   sites,
 		Tickets:                 ticketsSvc,
 		Statistics:              statistics,
+		EntityStats:             entityStats,
 		Subtasks:                subtasks,
 		Attachments:             attachments,
 		Checklists:              checklists,

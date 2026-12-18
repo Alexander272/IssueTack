@@ -13,7 +13,7 @@ import type {
 } from '../types/statistics'
 import type { IDonutBucket } from '../components/NestedDonut'
 import { useAppSelector } from '@/hooks/redux'
-import { getIsManager } from '@/features/user/userSlice'
+import { getIsManager, getCurrentCapabilities } from '@/features/user/userSlice'
 import { PeriodPicker } from '@/components/Period/Period'
 import { getPresetDates } from '@/components/Period/utils'
 import { useGetTicketStatisticsQuery } from '../statisticsApiSlice'
@@ -31,6 +31,8 @@ import { StatisticsFilters } from '../components/StatisticsFilters'
 import { STATUS_MAP } from '@/features/tasks/constants/taskMaps'
 import { useGetProductionCalendarQuery } from '@/features/calendar/calendarApiSlice'
 import { countWorkingDaysInclusive } from '@/features/tasks/utils/workDays'
+import { EquipmentStatsView } from '../components/EquipmentStatsView'
+import { LicensesStatsView } from '../components/LicensesStatsView'
 
 // refinementKeys — имена query-параметров URL, в которых хранится состояние панели
 // фильтров. Повторяющиеся параметры (?assigneeId=a&assigneeId=b) сохраняют
@@ -65,6 +67,28 @@ export const StatisticsView: FC = () => {
 	const [topNOwner, setTopNOwner] = useState(DEFAULT_TOP_N)
 	const [drilldown, setDrilldown] = useState<Drilldown>(null)
 	const [searchParams, setSearchParams] = useSearchParams()
+
+	// Вкладки статистики: tickets (по умолчанию), equipment и licenses —
+	// доступны только пользователю с isRealmAdmin (getCurrentCapabilities).
+	// Пока capabilities не загружены, вкладка из URL не применяется.
+	const capabilities = useAppSelector(getCurrentCapabilities)
+	const isRealmAdmin = capabilities.isRealmAdmin === true
+	const tabParam = searchParams.get('tab')
+	const tab: 'tickets' | 'equipment' | 'licenses' =
+		isRealmAdmin && (tabParam === 'equipment' || tabParam === 'licenses') ? tabParam : 'tickets'
+
+	const setTab = useCallback(
+		(t: 'tickets' | 'equipment' | 'licenses') => {
+			const next = new URLSearchParams(searchParams)
+			if (t === 'tickets') {
+				next.delete('tab')
+			} else {
+				next.set('tab', t)
+			}
+			setSearchParams(next, { replace: true })
+		},
+		[searchParams, setSearchParams],
+	)
 
 	// Показывать ли карточку «Просроченные» — по умолчанию скрыта, включается кликом.
 	const [showOverdue, setShowOverdue] = useState(false)
@@ -238,15 +262,42 @@ export const StatisticsView: FC = () => {
 						</Box>
 					</Typography>
 				</Box>
-				<PeriodPicker value={range} onChange={setRange} />
-				<StatisticsFilters
-					value={refinements}
-					onChange={updateRefinements}
-					onReset={resetRefinements}
-					isManager={isManager}
-				/>
+				{tab === 'tickets' && (
+					<>
+						<PeriodPicker value={range} onChange={setRange} />
+						<StatisticsFilters
+							value={refinements}
+							onChange={updateRefinements}
+							onReset={resetRefinements}
+							isManager={isManager}
+						/>
+					</>
+				)}
 			</Box>
 
+			{isRealmAdmin && (
+				<Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+					{(['tickets', 'equipment', 'licenses'] as const).map(t => (
+						<Typography
+							key={t}
+							sx={{
+								cursor: 'pointer',
+								userSelect: 'none',
+								px: 1.5,
+								fontWeight: tab === t ? 'bold' : 'normal',
+								color: tab === t ? '#1f2937' : '#6b7280',
+								borderBottom: tab === t ? '2px solid #2196f3' : '2px solid transparent',
+							}}
+							onClick={() => setTab(t)}
+						>
+							{t === 'tickets' ? 'Заявки' : t === 'equipment' ? 'Оборудование' : 'Лицензии'}
+						</Typography>
+					))}
+				</Box>
+			)}
+
+			{tab === 'tickets' && (
+				<>
 			<KpiCards
 				summary={stats?.summary}
 				isLoading={isFetching}
@@ -375,6 +426,12 @@ export const StatisticsView: FC = () => {
 					</Grid>
 				</Grid>
 			)}
+
+			</>
+			)}
+
+			{tab === 'equipment' && <EquipmentStatsView />}
+			{tab === 'licenses' && <LicensesStatsView />}
 
 			{drilldown &&
 				('type' in drilldown && drilldown.type === 'kpi' ? (

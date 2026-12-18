@@ -69,7 +69,7 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 	secure := v1.Group("", h.middleware.VerifyToken)
 
 	tickets.Register(secure, h.services.Tickets, h.middleware)
-	statistics.Register(secure, h.services.Statistics, h.middleware)
+	statistics.Register(secure, h.services.Statistics, h.services.EntityStats, h.middleware)
 	subtasks.Register(secure, h.services.Subtasks, h.middleware)
 	attachments.Register(secure, h.services.Attachments, h.services.Tickets, h.conf.FileServer.MaxSize, h.middleware)
 	checklists.Register(secure, h.services.Checklists)
@@ -95,6 +95,7 @@ func (h *Handler) Init(group *gin.RouterGroup) {
 		Attachments: h.services.Attachments,
 		MaxSize:     h.conf.FileServer.MaxSize,
 		Middleware:  h.middleware,
+		Timezone:    h.conf.Tickets.WorkingHours.Timezone,
 	})
 
 	permissions.Register(secure, h.services.Permissions, h.middleware)

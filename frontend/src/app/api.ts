@@ -48,6 +48,10 @@ export const API = {
 		tickets: '/statistics/tickets' as const,
 		ticketsList: '/statistics/tickets/list' as const,
 		kpiTickets: '/statistics/kpi/tickets' as const,
+		equipment: '/statistics/equipment' as const,
+		equipmentList: '/statistics/equipment/list' as const,
+		licenses: '/statistics/licenses' as const,
+		licensesList: '/statistics/licenses/list' as const,
 	},
 
 	categories: {

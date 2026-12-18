@@ -133,3 +133,104 @@ export const emptyRefinements = (): IStatisticsRefinements => ({
 	groupId: [],
 	siteId: [],
 })
+// --- Статистика оборудования и лицензий (вкладка tab=equipment|licenses) ---
+
+export interface IStatCount {
+	id: string
+	name: string
+	count: number
+}
+
+export interface IEquipmentStatItem {
+	id: string
+	name: string
+	status: string
+	typeId?: string | null
+	typeName: string
+	siteId?: string | null
+	siteName: string
+	responsible: string
+	commissionedAt?: string | null
+	warrantyUntil?: string | null
+	isKit?: boolean
+	ageBucket?: string
+	serialNumber?: string | null
+	inventoryNumber?: string | null
+}
+
+export interface IEquipmentStatistics {
+	total: number
+	byStatus: IStatCount[]
+	byType: IStatCount[]
+	bySite: IStatCount[]
+	byResponsible: IStatCount[]
+	byAge: IStatCount[]
+	warrantySoon: number
+	warrantyNotSpecified: number
+}
+
+export interface ILicenseStatItem {
+	id: string
+	name: string
+	expiresAt?: string | null
+	termMonths?: number | null
+	totalSeats: number
+	usedSeats: number
+	categoryId?: string | null
+	categoryName: string
+	siteId?: string | null
+	siteName: string
+	status?: string
+	vendor?: string
+	edition?: string
+}
+
+export interface IForecastPoint {
+	month: string
+	count: number
+}
+
+export interface ILicenseStatistics {
+	total: number
+	expired: number
+	expiring30: number
+	expiring90: number
+	perpetual: number
+	pending: number
+	usedSeats: number
+	freeSeats: number
+	byStatus: IStatCount[]
+	byCategory: IStatCount[]
+	bySite: IStatCount[]
+	byName: IStatCount[]
+	forecast: IForecastPoint[]
+}
+
+export type EquipmentStatListDimension = 'status' | 'type' | 'site' | 'responsible' | 'age' | 'warranty'
+
+export interface IEquipmentStatListParams {
+	dim: EquipmentStatListDimension
+	id?: string
+	limit?: number
+	offset?: number
+	siteId?: string
+}
+
+export type LicenseStatListDimension = 'status' | 'category' | 'site' | 'name' | 'seat' | 'expireMonth'
+
+export interface ILicenseStatListParams {
+	dim: LicenseStatListDimension
+	id?: string
+	limit?: number
+	offset?: number
+	siteId?: string
+}
+
+// Параметры агрегатов (только siteId опционально).
+export interface IEquipmentStatQueryParams {
+	siteId?: string
+}
+
+export interface ILicenseStatQueryParams {
+	siteId?: string
+}

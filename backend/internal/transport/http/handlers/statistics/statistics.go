@@ -8,6 +8,7 @@ import (
 	"github.com/Alexander272/IssueTrack/backend/internal/access"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
+	"github.com/Alexander272/IssueTrack/backend/internal/services/statistics"
 	"github.com/Alexander272/IssueTrack/backend/internal/services/tickets"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/middleware"
@@ -19,21 +20,33 @@ import (
 const defaultRangeDays = 30
 
 type Handler struct {
-	service tickets.Statistics
+	service     tickets.Statistics
+	entityStats statistics.EntityStats
 }
 
-func NewHandler(service tickets.Statistics) *Handler {
-	return &Handler{service: service}
+func NewHandler(service tickets.Statistics, entityStats statistics.EntityStats) *Handler {
+	return &Handler{service: service, entityStats: entityStats}
 }
 
-func Register(api *gin.RouterGroup, service tickets.Statistics, middleware *middleware.Middleware) {
-	handlers := NewHandler(service)
+func Register(api *gin.RouterGroup, service tickets.Statistics, entityStats statistics.EntityStats, middleware *middleware.Middleware) {
+	handlers := NewHandler(service, entityStats)
 
 	statistics := api.Group("/statistics", middleware.CheckPermissions(access.Reg.R(access.ResourceTicket).Read()))
 	{
 		statistics.GET("/tickets", handlers.getTickets)
 		statistics.GET("/tickets/list", handlers.getTicketsList)
 		statistics.GET("/kpi/tickets", handlers.getKpiTickets)
+	}
+
+	// Новые эндпоинты (оборудование и лицензии) регистрируются вне
+	// тикетной Casbin-группы: аутентификация остаётся, право проверяет сервис
+	// (IsRealmSupervisor для запрошенного реалма → 403).
+	entityStatsGroup := api.Group("/statistics")
+	{
+		entityStatsGroup.GET("/equipment", handlers.getEquipment)
+		entityStatsGroup.GET("/equipment/list", handlers.getEquipmentList)
+		entityStatsGroup.GET("/licenses", handlers.getLicenses)
+		entityStatsGroup.GET("/licenses/list", handlers.getLicensesList)
 	}
 }
 
@@ -205,6 +218,113 @@ func (h *Handler) getTicketsList(c *gin.Context) {
 	}
 
 	data, total, err := h.service.GetTickets(c.Request.Context(), drill)
+	if err != nil {
+		response.SendError(c, err)
+		return
+	}
+	response.SendData(c, data, total)
+}
+
+// getEquipment отдаёт агрегаты статистики оборудования (карточки, разрезы,
+// гарантий). Параметры: siteId (опционально).
+func (h *Handler) getEquipment(c *gin.Context) {
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
+
+	query := &models.EquipmentStatQuery{}
+	if err := c.ShouldBindQuery(query); err != nil {
+		response.SendError(c, fmt.Errorf("%w: %v", models.ErrInvalidInput, err))
+		return
+	}
+	query.RealmID = realmID
+
+	data, err := h.entityStats.GetEquipment(c.Request.Context(), actor, realmID, *query)
+	if err != nil {
+		response.SendError(c, err)
+		return
+	}
+	response.SendData(c, data)
+}
+
+// getEquipmentList — drill-down оборудования: фильтр по разрезу (dim/id),
+// limit/offset, siteId.
+func (h *Handler) getEquipmentList(c *gin.Context) {
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
+
+	query := &models.EquipmentStatListQuery{}
+	if err := c.ShouldBindQuery(query); err != nil {
+		response.SendError(c, fmt.Errorf("%w: %v", models.ErrInvalidInput, err))
+		return
+	}
+	query.RealmID = realmID
+
+	data, total, err := h.entityStats.GetEquipmentList(c.Request.Context(), actor, realmID, *query)
+	if err != nil {
+		response.SendError(c, err)
+		return
+	}
+	response.SendData(c, data, total)
+}
+
+// getLicenses отдаёт агрегаты статистики лицензий (статусы, места, прогноз).
+func (h *Handler) getLicenses(c *gin.Context) {
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
+
+	query := &models.LicenseStatQuery{}
+	if err := c.ShouldBindQuery(query); err != nil {
+		response.SendError(c, fmt.Errorf("%w: %v", models.ErrInvalidInput, err))
+		return
+	}
+	query.RealmID = realmID
+
+	data, err := h.entityStats.GetLicenses(c.Request.Context(), actor, realmID, *query)
+	if err != nil {
+		response.SendError(c, err)
+		return
+	}
+	response.SendData(c, data)
+}
+
+// getLicensesList — drill-down лицензий: фильтр по разрезу (dim/id),
+// limit/offset, siteId.
+func (h *Handler) getLicensesList(c *gin.Context) {
+	realmID, ok := utils.RequireRealmUUID(c)
+	if !ok {
+		return
+	}
+	actor := utils.GetActor(c)
+	if actor == nil {
+		return
+	}
+
+	query := &models.LicenseStatListQuery{}
+	if err := c.ShouldBindQuery(query); err != nil {
+		response.SendError(c, fmt.Errorf("%w: %v", models.ErrInvalidInput, err))
+		return
+	}
+	query.RealmID = realmID
+
+	data, total, err := h.entityStats.GetLicensesList(c.Request.Context(), actor, realmID, *query)
 	if err != nil {
 		response.SendError(c, err)
 		return

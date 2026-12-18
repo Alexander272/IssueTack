@@ -15,6 +15,9 @@ type Deps struct {
 	Attachments tickets.Attachments
 	MaxSize     int64
 	Middleware  *middleware.Middleware
+	// Timezone — часовой пояс организации (tickets.working_hours.timezone),
+	// используется «сегодня» в экспорте лицензий.
+	Timezone string
 }
 
 // Register собирает дерево маршрутов лицензий тремя явными группами прав

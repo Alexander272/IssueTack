@@ -18,10 +18,11 @@ type Handler struct {
 	importer    LicenseImporter
 	attachments tickets.Attachments
 	maxSize     int64
+	timezone    string
 }
 
 func NewHandler(deps Deps) *Handler {
-	return &Handler{service: deps.Service, importer: deps.Importer, attachments: deps.Attachments, maxSize: deps.MaxSize}
+	return &Handler{service: deps.Service, importer: deps.Importer, attachments: deps.Attachments, maxSize: deps.MaxSize, timezone: deps.Timezone}
 }
 
 func parseID(c *gin.Context, name string) (uuid.UUID, bool) {

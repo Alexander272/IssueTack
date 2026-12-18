@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Alexander272/IssueTrack/backend/internal/dateutil"
 	"github.com/Alexander272/IssueTrack/backend/internal/models"
 	"github.com/Alexander272/IssueTrack/backend/internal/models/response"
 	"github.com/Alexander272/IssueTrack/backend/internal/transport/http/utils"
@@ -84,8 +85,7 @@ func (h *Handler) exportLicenses(c *gin.Context) {
 		}
 	}
 
-	now := time.Now().UTC()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	today := dateutil.Today(h.timezone)
 	for i, license := range data {
 		statusKey := models.LicenseStatusOf(license.ExpiresAt, license.TermMonths, today)
 		status := exportStatusLabels[statusKey]

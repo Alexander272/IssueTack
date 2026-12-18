@@ -31,4 +31,10 @@ type Statistics interface {
 	GetStatisticsFirstResponse(ctx context.Context, query models.StatisticsQuery) (*models.StatisticsFirstResponse, error)
 	GetStatisticsTickets(ctx context.Context, query models.StatisticsTicketsQuery) ([]*models.Ticket, int, error)
 	GetKpiTickets(ctx context.Context, query models.StatisticsKpiQuery) ([]*models.Ticket, int, error)
+
+	// GetEquipmentStatItems — единицы оборудования (кроме written_off) для
+	// статистики оборудования.
+	GetEquipmentStatItems(ctx context.Context, q models.EquipmentStatQuery) ([]*models.EquipmentStatItem, int, error)
+	// GetLicenseStatItems — лицензии для статистики лицензий.
+	GetLicenseStatItems(ctx context.Context, q models.LicenseStatQuery) ([]*models.LicenseStatItem, int, error)
 }

@@ -491,6 +491,22 @@ func (m *MockTicketsRepo) GetKpiTickets(ctx context.Context, query models.Statis
 	return args.Get(0).([]*models.Ticket), args.Int(1), args.Error(2)
 }
 
+func (m *MockTicketsRepo) GetEquipmentStatItems(ctx context.Context, q models.EquipmentStatQuery) ([]*models.EquipmentStatItem, int, error) {
+	args := m.Called(ctx, q)
+	if args.Get(0) == nil {
+		return nil, args.Int(1), args.Error(2)
+	}
+	return args.Get(0).([]*models.EquipmentStatItem), args.Int(1), args.Error(2)
+}
+
+func (m *MockTicketsRepo) GetLicenseStatItems(ctx context.Context, q models.LicenseStatQuery) ([]*models.LicenseStatItem, int, error) {
+	args := m.Called(ctx, q)
+	if args.Get(0) == nil {
+		return nil, args.Int(1), args.Error(2)
+	}
+	return args.Get(0).([]*models.LicenseStatItem), args.Int(1), args.Error(2)
+}
+
 // MockTicketsService — мок сервисного интерфейса Tickets (владельца агрегата тикетов).
 // Используется тестами зависимости сервисов-потребителей (comments/subscriptions/favorites).
 type MockTicketsService struct {

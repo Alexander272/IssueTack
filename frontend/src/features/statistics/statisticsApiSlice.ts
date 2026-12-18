@@ -2,7 +2,20 @@ import { toast } from 'react-toastify'
 
 import type { IBaseFetchError } from '@/app/types/error'
 import type { ITask } from '@/features/tasks/types/task'
-import type { IStatisticsFilter, IStatisticsTicketsFilter, ITicketStatistics, KpiCardKey } from './types/statistics'
+import type {
+	IStatisticsFilter,
+	IStatisticsTicketsFilter,
+	ITicketStatistics,
+	KpiCardKey,
+	IEquipmentStatistics,
+	IEquipmentStatItem,
+	IEquipmentStatQueryParams,
+	IEquipmentStatListParams,
+	ILicenseStatItem,
+	ILicenseStatistics,
+	ILicenseStatQueryParams,
+	ILicenseStatListParams,
+} from './types/statistics'
 import { API } from '@/app/api'
 import { apiSlice } from '@/app/apiSlice'
 
@@ -71,7 +84,91 @@ const statisticsApiSlice = apiSlice.injectEndpoints({
 				}
 			},
 		}),
+
+		// Агрегаты статистики оборудования (вкладка tab=equipment).
+		getEquipmentStatistics: builder.query<{ data: IEquipmentStatistics }, IEquipmentStatQueryParams>({
+			query: params => ({
+				url: API.statistics.equipment,
+				method: 'GET',
+				params: params ?? undefined,
+			}),
+			providesTags: () => [{ type: 'Statistics', id: 'EQUIPMENT' }],
+			onQueryStarted: async (_arg, api) => {
+				try {
+					await api.queryFulfilled
+				} catch (error) {
+					const fetchError = (error as IBaseFetchError).error
+					toast.error(fetchError.data?.message, { autoClose: false })
+				}
+			},
+		}),
+
+		// Drill-down оборудования: фильтр по разрезу (dim/id), limit/offset.
+		getEquipmentStatisticsList: builder.query<{ data: IEquipmentStatItem[]; total?: number }, IEquipmentStatListParams>({
+			query: params => ({
+				url: API.statistics.equipmentList,
+				method: 'GET',
+				params,
+			}),
+			providesTags: (_result, _error, arg) => [
+				{ type: 'Statistics', id: `EQUIPMENT-${arg.dim}-${arg.id ?? 'all'}` },
+			],
+			onQueryStarted: async (_arg, api) => {
+				try {
+					await api.queryFulfilled
+				} catch (error) {
+					const fetchError = (error as IBaseFetchError).error
+					toast.error(fetchError.data?.message, { autoClose: false })
+				}
+			},
+		}),
+
+		// Агрегаты статистики лицензий (вкладка tab=licenses).
+		getLicensesStatistics: builder.query<{ data: ILicenseStatistics }, ILicenseStatQueryParams>({
+			query: params => ({
+				url: API.statistics.licenses,
+				method: 'GET',
+				params: params ?? undefined,
+			}),
+			providesTags: () => [{ type: 'Statistics', id: 'LICENSES' }],
+			onQueryStarted: async (_arg, api) => {
+				try {
+					await api.queryFulfilled
+				} catch (error) {
+					const fetchError = (error as IBaseFetchError).error
+					toast.error(fetchError.data?.message, { autoClose: false })
+				}
+			},
+		}),
+
+		// Drill-down лицензий: фильтр по разрезу (dim/id), limit/offset.
+		getLicensesList: builder.query<{ data: ILicenseStatItem[]; total?: number }, ILicenseStatListParams>({
+			query: params => ({
+				url: API.statistics.licensesList,
+				method: 'GET',
+				params,
+			}),
+			providesTags: (_result, _error, arg) => [
+				{ type: 'Statistics', id: `LICENSES-${arg.dim}-${arg.id ?? 'all'}` },
+			],
+			onQueryStarted: async (_arg, api) => {
+				try {
+					await api.queryFulfilled
+				} catch (error) {
+					const fetchError = (error as IBaseFetchError).error
+					toast.error(fetchError.data?.message, { autoClose: false })
+				}
+			},
+		}),
 	}),
 })
 
-export const { useGetTicketStatisticsQuery, useGetStatisticsTicketsQuery, useGetKpiTicketsQuery } = statisticsApiSlice
+export const {
+	useGetTicketStatisticsQuery,
+	useGetStatisticsTicketsQuery,
+	useGetKpiTicketsQuery,
+	useGetEquipmentStatisticsQuery,
+	useGetEquipmentStatisticsListQuery,
+	useGetLicensesStatisticsQuery,
+	useGetLicensesListQuery,
+} = statisticsApiSlice
