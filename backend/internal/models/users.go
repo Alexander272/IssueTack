@@ -122,14 +122,16 @@ type UserData struct {
 	LastName     string    `json:"lastName" db:"last_name"`
 	Email        string    `json:"email" db:"email"`
 	// RoleId       string  `json:"roleId" db:"role_id"`
-	SiteID         *string    `json:"siteId" db:"site_id"`
-	DepartmentID   *string    `json:"departmentId" db:"department_id"`
-	DepartmentName string     `json:"departmentName" db:"department_name"`
-	IsActive       bool       `json:"isActive" db:"is_active"`
-	IsSystem       bool       `json:"isSystem" db:"is_system"`
-	InternalNumber string     `json:"internalNumber" db:"internal_number"`
-	Source         UserSource `json:"source" db:"source"`
-	CreatedAt      time.Time  `json:"createdAt" db:"created_at"`
+	SiteID         *string `json:"siteId" db:"site_id"`
+	DepartmentID   *string `json:"departmentId" db:"department_id"`
+	DepartmentName string  `json:"departmentName" db:"department_name"`
+	// DepartmentAbbreviation — сокращение отдела («ОП»): подмешивается в поиск людей.
+	DepartmentAbbreviation string     `json:"departmentAbbreviation" db:"department_abbreviation"`
+	IsActive               bool       `json:"isActive" db:"is_active"`
+	IsSystem               bool       `json:"isSystem" db:"is_system"`
+	InternalNumber         string     `json:"internalNumber" db:"internal_number"`
+	Source                 UserSource `json:"source" db:"source"`
+	CreatedAt              time.Time  `json:"createdAt" db:"created_at"`
 
 	Realms []*UserRealm `json:"realms,omitempty"`
 }

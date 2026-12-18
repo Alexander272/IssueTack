@@ -201,7 +201,7 @@ func (s *Service) Search(ctx context.Context, actorID, realmID uuid.UUID, rawQue
 				continue
 			}
 			haystack := strings.ToLower(strings.Join(
-				[]string{u.LastName, u.FirstName, u.Username, u.Email, u.DepartmentName}, " "))
+				[]string{u.LastName, u.FirstName, u.Username, u.Email, u.DepartmentName, u.DepartmentAbbreviation}, " "))
 			if !strings.Contains(haystack, needle) {
 				continue
 			}

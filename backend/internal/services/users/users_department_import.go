@@ -19,11 +19,12 @@ const userDepartmentImportMaxRows = 5000
 
 // userDeptImportColumns — алиасы заголовков файла импорта отделов.
 var userDeptImportColumns = map[string][]string{
-	"email":      {"email", "e-mail", "почта", "эл. почта"},
-	"username":   {"username", "логин", "учетная запись"},
-	"fio":        {"фио", "сотрудник", "пользователь", "фамилия и имя", "имя"},
-	"department": {"отдел", "подразделение"},
-	"site":       {"площадка", "филиал", "место"},
+	"email":        {"email", "e-mail", "почта", "эл. почта"},
+	"username":     {"username", "логин", "учетная запись"},
+	"fio":          {"фио", "сотрудник", "пользователь", "фамилия и имя", "имя"},
+	"department":   {"отдел", "подразделение"},
+	"abbreviation": {"сокращение", "аббревиатура", "код"},
+	"site":         {"площадка", "филиал", "место"},
 }
 
 func normalizeUserDeptHeader(s string) string {
@@ -105,8 +106,12 @@ func (s *Service) ImportUserDepartments(ctx context.Context, data []byte) (*mode
 		return strings.ToLower(strings.TrimSpace(name)) + "|" + sitePart
 	}
 	deptByKey := map[string]*models.Department{}
+	deptByAbbr := map[string]*models.Department{}
 	for _, dept := range existingDepartments {
 		deptByKey[deptKey(dept.Name, dept.SiteID)] = dept
+		if dept.Abbreviation != "" {
+			deptByAbbr[deptKey(dept.Abbreviation, dept.SiteID)] = dept
+		}
 	}
 
 	result := &models.UserDepartmentImportResult{Skipped: []models.UserDepartmentSkipRow{}}
@@ -161,18 +166,50 @@ func (s *Service) ImportUserDepartments(ctx context.Context, data []byte) (*mode
 			}
 		}
 
-		dept, exists := deptByKey[deptKey(deptName, siteID)]
+		// Отделы в файлах пишут то полным названием, то сокращением («ОП») —
+		// сначала полное, затем сокращение; площадка — сначала точная, затем
+		// общий отдел без площадки.
+		findDept := func(value string) *models.Department {
+			if dept, ok := deptByKey[deptKey(value, siteID)]; ok {
+				return dept
+			}
+			if dept, ok := deptByAbbr[deptKey(value, siteID)]; ok {
+				return dept
+			}
+			if siteID != nil {
+				if dept, ok := deptByKey[deptKey(value, nil)]; ok {
+					return dept
+				}
+				return deptByAbbr[deptKey(value, nil)]
+			}
+			return nil
+		}
+		dept := findDept(deptName)
+		exists := dept != nil
 		if !exists {
-			dto := &models.DepartmentDTO{SiteID: siteID, Name: deptName}
+			dto := &models.DepartmentDTO{SiteID: siteID, Name: deptName, Abbreviation: cell(row, "abbreviation")}
 			if err := s.departments.Create(ctx, dto); err != nil {
 				return nil, fmt.Errorf("failed to create department. error: %w", err)
 			}
 			if dto.ID == nil {
 				return nil, fmt.Errorf("failed to create department. error: %w", models.ErrInvalidInput)
 			}
-			dept = &models.Department{ID: *dto.ID, SiteID: siteID, Name: deptName}
+			dept = &models.Department{ID: *dto.ID, SiteID: siteID, Name: deptName, Abbreviation: dto.Abbreviation}
 			deptByKey[deptKey(deptName, siteID)] = dept
+			if dept.Abbreviation != "" {
+				deptByAbbr[deptKey(dept.Abbreviation, siteID)] = dept
+			}
 			result.CreatedDepartments++
+		} else if dept.Abbreviation == "" {
+			// Файл дал сокращение для существующего отдела — дописываем его.
+			if abbr := cell(row, "abbreviation"); abbr != "" {
+				deptID := dept.ID
+				if err := s.departments.Update(ctx, &models.DepartmentDTO{ID: &deptID, SiteID: dept.SiteID, Name: dept.Name, Abbreviation: abbr}); err != nil {
+					return nil, fmt.Errorf("failed to update department abbreviation. error: %w", err)
+				}
+				dept.Abbreviation = abbr
+				deptByAbbr[deptKey(abbr, siteID)] = dept
+			}
 		}
 
 		if dept.SiteID != nil && user.SiteID != nil {

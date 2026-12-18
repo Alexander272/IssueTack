@@ -20,7 +20,7 @@ import { useCreateDepartmentMutation, useDeleteDepartmentMutation, useUpdateDepa
 import { useGetAllSitesQuery } from '@/features/sites/sitesApiSlice'
 import { ConfirmDialog } from '@/components/Dialogs/ConfirmDialog'
 
-type DepartmentRef = Pick<IDepartment, 'id' | 'name' | 'siteId' | 'siteName'>
+type DepartmentRef = Pick<IDepartment, 'id' | 'name' | 'siteId' | 'siteName' | 'abbreviation'>
 
 type Props = {
 	department?: IDepartmentDTO | null
@@ -45,13 +45,14 @@ export const DepartmentDialog: FC<Props> = ({ department, open, onClose, onCreat
 	const [remove, { isLoading: isDeleting }] = useDeleteDepartmentMutation()
 
 	const { control, handleSubmit, formState } = useForm<IDepartmentDTO>({
-		values: department ?? { id: null, siteId: null, name: '' },
+		values: department ?? { id: null, siteId: null, name: '', abbreviation: '' },
 		mode: 'onTouched',
 	})
 
 	const isLoading = isCreating || isUpdating || isDeleting
 
 	const saveHandler = handleSubmit(async form => {
+		form.abbreviation = form.abbreviation?.trim() ?? ''
 		try {
 			if (form.id) {
 				await update(form).unwrap()
@@ -62,6 +63,7 @@ export const DepartmentDialog: FC<Props> = ({ department, open, onClose, onCreat
 				onCreated?.({
 					id: created.data,
 					name: form.name,
+					abbreviation: form.abbreviation ?? '',
 					siteId: form.siteId,
 					siteName: sites.find(site => site.id === form.siteId)?.name ?? '',
 				})
@@ -128,6 +130,19 @@ export const DepartmentDialog: FC<Props> = ({ department, open, onClose, onCreat
 											error={Boolean(fieldState.error)}
 											helperText={fieldState.error?.message}
 										/>
+									)}
+								/>
+							</Box>
+
+							<Box>
+								<Typography variant='caption' sx={fieldLabelSx}>
+									Сокращение
+								</Typography>
+								<Controller
+									control={control}
+									name='abbreviation'
+									render={({ field }) => (
+										<TextField {...field} fullWidth size='small' placeholder='ОП' />
 									)}
 								/>
 							</Box>

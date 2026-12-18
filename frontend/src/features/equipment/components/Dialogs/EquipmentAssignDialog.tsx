@@ -26,6 +26,7 @@ import dayjs from 'dayjs'
 import type { IAssignEquipmentDTO, IEquipment } from '../../types/equipment'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
 import { useGetAllDepartmentsQuery } from '@/features/departments/departmentsApiSlice'
+import { departmentLabel } from '@/features/departments/utils/departmentLabel'
 import { useAssignEquipmentMutation } from '../../equipmentApiSlice'
 import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { resolveTypeIcon } from '../../typeIcons'
@@ -331,7 +332,7 @@ export const EquipmentAssignDialog: FC<Props> = ({ open, onClose, unit }) => {
 										</MenuItem>
 										{departmentOptions.map(department => (
 											<MenuItem key={department.id} value={department.id}>
-												{department.siteName ? `${department.name} (${department.siteName})` : department.name}
+												{departmentLabel(department)}
 											</MenuItem>
 										))}
 									</TextField>

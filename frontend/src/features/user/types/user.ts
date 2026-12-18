@@ -40,6 +40,7 @@ export interface IUserData {
 	/** Отдел пользователя (оргструктура заказчика); null — не задан. */
 	departmentId?: string | null
 	departmentName?: string
+	departmentAbbreviation?: string
 	isActive: boolean
 	isSystem?: boolean
 	source?: 'keycloak' | 'mattermost'

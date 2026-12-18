@@ -51,6 +51,7 @@ export const DepartmentsView: FC = () => {
 			id: department.id,
 			siteId: department.siteId,
 			name: department.name,
+			abbreviation: department.abbreviation,
 		})
 		setDialogOpen(true)
 	}
@@ -131,6 +132,9 @@ export const DepartmentsView: FC = () => {
 									<TableCell sx={{ py: 1.5, px: 4 }}>
 										<Typography sx={{ fontWeight: 600, color: '#111827', fontSize: '0.875rem' }}>
 											{department.name}
+											{department.abbreviation && (
+												<Typography sx={{ fontSize: '0.75rem', color: '#9ca3af' }}>{department.abbreviation}</Typography>
+											)}
 										</Typography>
 									</TableCell>
 									<TableCell sx={{ py: 2, px: 4 }}>

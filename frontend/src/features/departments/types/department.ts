@@ -5,6 +5,8 @@ export interface IDepartment {
 	siteId: string | null
 	siteName: string
 	name: string
+	/** Сокращение («ОП»): отделы в файлах и поиске пишут и так, и так. */
+	abbreviation: string
 	createdAt: string
 	updatedAt: string
 }
@@ -13,6 +15,7 @@ export interface IDepartmentDTO {
 	id?: string | null
 	siteId: string | null
 	name: string
+	abbreviation?: string
 }
 
 export interface IUserDepartmentSkipRow {

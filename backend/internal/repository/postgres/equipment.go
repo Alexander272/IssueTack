@@ -186,7 +186,7 @@ func addEquipmentSearch(w *whereBuilder, search *string) {
 	terms := []string{
 		"e.name", "e.vendor", "e.model", "e.serial_number", "e.inventory_number",
 		"e.order_number", "e.shop", "e.holder_name",
-		fullNameSQL("u"), "u.last_name", "u.first_name", "u.username", "u.email", "hd.name",
+		fullNameSQL("u"), "u.last_name", "u.first_name", "u.username", "u.email", "hd.name", "hd.abbreviation",
 	}
 	parts := make([]string, 0, len(terms))
 	for _, term := range terms {
@@ -198,8 +198,8 @@ func addEquipmentSearch(w *whereBuilder, search *string) {
 	// держателя отдел уже покрыт hd.name выше).
 	w.idx++
 	parts = append(parts, fmt.Sprintf(`EXISTS (SELECT 1 FROM %s a JOIN %s d ON d.id = a.department_id
-		WHERE a.equipment_id = e.id AND a.unassigned_at IS NULL AND d.name ILIKE $%d)`,
-		Tables.EquipmentAssignments, Tables.Departments, w.idx))
+		WHERE a.equipment_id = e.id AND a.unassigned_at IS NULL AND (d.name ILIKE $%d OR d.abbreviation ILIKE $%d))`,
+		Tables.EquipmentAssignments, Tables.Departments, w.idx, w.idx))
 	w.args = append(w.args, pattern)
 	w.add("(" + strings.Join(parts, " OR ") + ")")
 }

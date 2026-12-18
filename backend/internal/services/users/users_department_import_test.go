@@ -116,3 +116,25 @@ func TestImportUserDepartments(t *testing.T) {
 	assert.Equal(t, 7, result.Skipped[2].Row) // пустой сотрудник
 	assert.Len(t, deptsRepo.items, 2)
 }
+
+func TestImportUserDepartments_ByAbbreviation(t *testing.T) {
+	office := uuid.New()
+	ivanov := &models.UserData{ID: uuid.New(), Email: "ivanov@corp.local", Username: "ivanov", FirstName: "Иван", LastName: "Иванов", SiteID: strPtr(office.String())}
+
+	deptsRepo := &fakeImportDepartmentsRepo{items: []*models.Department{
+		{ID: uuid.New(), SiteID: &office, Name: "Отдел продаж", Abbreviation: "ОП"},
+	}}
+	svc := &Service{
+		repo:        &fakeImportUsersRepo{users: []*models.UserData{ivanov}},
+		departments: deptsRepo,
+		sites:       &fakeImportSitesRepo{sites: []*models.Site{{ID: office, Name: "Главный офис"}}},
+	}
+
+	// В файле — сокращение: отдел находится по нему, новый не создаётся.
+	result, err := svc.ImportUserDepartments(context.Background(), []byte("Email;Отдел;Площадка\nivanov@corp.local;ОП;Главный офис\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Assigned)
+	assert.Equal(t, 0, result.CreatedDepartments)
+	assert.Empty(t, result.Skipped)
+	assert.Len(t, deptsRepo.items, 1)
+}

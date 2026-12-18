@@ -24,6 +24,7 @@ import { DateTextField } from '@/components/DatePicker/DatePicker'
 import { SiteField } from '@/components/FormFields/SiteField'
 import { useGetRealmUsersQuery } from '@/features/user/usersApiSlice'
 import { useGetAllDepartmentsQuery } from '@/features/departments/departmentsApiSlice'
+import { departmentLabel } from '@/features/departments/utils/departmentLabel'
 import { useGetAllEquipmentQuery } from '@/features/equipment/equipmentApiSlice'
 import type { IEquipment } from '@/features/equipment/types/equipment'
 import { equipmentOptionMeta, filterEquipmentUnits } from '@/features/equipment/utils/equipmentOption'
@@ -412,7 +413,7 @@ export const AssignLicenseDialog: FC<Props> = ({ open, onClose, license }) => {
 										</MenuItem>
 										{departmentOptions.map(department => (
 											<MenuItem key={department.id} value={department.id}>
-												{department.siteName ? `${department.name} (${department.siteName})` : department.name}
+												{departmentLabel(department)}
 											</MenuItem>
 										))}
 									</TextField>

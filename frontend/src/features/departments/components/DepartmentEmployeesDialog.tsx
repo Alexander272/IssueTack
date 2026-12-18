@@ -28,7 +28,7 @@ import type { IUserData } from '@/features/user/types/user'
 import type { IDepartment } from '../types/department'
 import { useGetRealmUsersQuery, useSetUsersDepartmentMutation } from '@/features/user/usersApiSlice'
 
-type DepartmentRef = Pick<IDepartment, 'id' | 'name' | 'siteId' | 'siteName'>
+type DepartmentRef = Pick<IDepartment, 'id' | 'name' | 'siteId' | 'siteName' | 'abbreviation'>
 
 type Props = {
 	department: DepartmentRef

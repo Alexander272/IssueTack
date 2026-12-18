@@ -28,7 +28,7 @@ type Departments interface {
 }
 
 func departmentSelect() string {
-	return fmt.Sprintf(`SELECT d.id, d.site_id, COALESCE(s.name, '') AS site_name, d.name, d.created_at, d.updated_at
+	return fmt.Sprintf(`SELECT d.id, d.site_id, COALESCE(s.name, '') AS site_name, d.name, d.abbreviation, d.created_at, d.updated_at
 		FROM %s d
 		LEFT JOIN %s s ON s.id = d.site_id`, Tables.Departments, Tables.Sites)
 }
@@ -37,7 +37,7 @@ func scanDepartmentRow(rows interface {
 	Scan(dest ...any) error
 }) (*models.Department, error) {
 	item := &models.Department{}
-	if err := rows.Scan(&item.ID, &item.SiteID, &item.SiteName, &item.Name, &item.CreatedAt, &item.UpdatedAt); err != nil {
+	if err := rows.Scan(&item.ID, &item.SiteID, &item.SiteName, &item.Name, &item.Abbreviation, &item.CreatedAt, &item.UpdatedAt); err != nil {
 		return nil, err
 	}
 	return item, nil
@@ -86,11 +86,11 @@ func (r *DepartmentRepo) Get(ctx context.Context, dto *models.GetDepartmentsDTO)
 }
 
 func (r *DepartmentRepo) Create(ctx context.Context, dto *models.DepartmentDTO) error {
-	query := fmt.Sprintf(`INSERT INTO %s (id, site_id, name) VALUES ($1, $2, $3)`, Tables.Departments)
+	query := fmt.Sprintf(`INSERT INTO %s (id, site_id, name, abbreviation) VALUES ($1, $2, $3, $4)`, Tables.Departments)
 	dto.ID = new(uuid.UUID)
 	*dto.ID = uuid.New()
 
-	_, err := r.db.Exec(ctx, query, *dto.ID, dto.SiteID, dto.Name)
+	_, err := r.db.Exec(ctx, query, *dto.ID, dto.SiteID, dto.Name, dto.Abbreviation)
 	if err != nil {
 		return MapError(fmt.Errorf("failed to execute query: %w", err))
 	}
@@ -101,9 +101,9 @@ func (r *DepartmentRepo) Update(ctx context.Context, dto *models.DepartmentDTO) 
 	if dto.ID == nil {
 		return models.ErrInvalidInput
 	}
-	query := fmt.Sprintf(`UPDATE %s SET site_id=$2, name=$3, updated_at=NOW() WHERE id=$1`, Tables.Departments)
+	query := fmt.Sprintf(`UPDATE %s SET site_id=$2, name=$3, abbreviation=$4, updated_at=NOW() WHERE id=$1`, Tables.Departments)
 
-	res, err := r.db.Exec(ctx, query, *dto.ID, dto.SiteID, dto.Name)
+	res, err := r.db.Exec(ctx, query, *dto.ID, dto.SiteID, dto.Name, dto.Abbreviation)
 	if err != nil {
 		return MapError(fmt.Errorf("failed to execute query: %w", err))
 	}

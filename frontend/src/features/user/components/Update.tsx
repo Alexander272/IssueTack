@@ -23,6 +23,7 @@ import { useGetRolesQuery } from '@/features/user/roleApiSlice'
 import { useGetAllRealmsQuery } from '@/features/realms/realmsApiSlice'
 import { useUpdateUserMutation, useSetUserDepartmentMutation } from '../usersApiSlice'
 import { useGetAllDepartmentsQuery } from '@/features/departments/departmentsApiSlice'
+import { departmentLabel } from '@/features/departments/utils/departmentLabel'
 import { Fallback } from '@/components/Fallback/Fallback'
 import { BoxFallback } from '@/components/Fallback/BoxFallback'
 
@@ -188,7 +189,7 @@ export const UpdateModal: FC<Props> = ({ user, onClose }) => {
 							</MenuItem>
 							{departmentOptions.map(department => (
 								<MenuItem key={department.id} value={department.id}>
-									{department.siteName ? `${department.name} (${department.siteName})` : department.name}
+									{departmentLabel(department)}
 								</MenuItem>
 							))}
 						</Select>

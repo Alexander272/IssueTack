@@ -10,19 +10,23 @@ import (
 // не путать с группами — зонами ответственности внутри ИТ-отдела).
 // SiteID пуст — общий отдел без площадки.
 type Department struct {
-	ID        uuid.UUID  `json:"id" db:"id"`
-	SiteID    *uuid.UUID `json:"siteId" db:"site_id"`
-	SiteName  string     `json:"siteName" db:"site_name"`
-	Name      string     `json:"name" db:"name"`
-	CreatedAt time.Time  `json:"createdAt" db:"created_at"`
-	UpdatedAt time.Time  `json:"updatedAt" db:"updated_at"`
+	ID       uuid.UUID  `json:"id" db:"id"`
+	SiteID   *uuid.UUID `json:"siteId" db:"site_id"`
+	SiteName string     `json:"siteName" db:"site_name"`
+	Name     string     `json:"name" db:"name"`
+	// Abbreviation — сокращение («ОП» для «Отдела продаж»): отделы в файлах и
+	// поиске указываются то полным названием, то сокращением.
+	Abbreviation string    `json:"abbreviation" db:"abbreviation"`
+	CreatedAt    time.Time `json:"createdAt" db:"created_at"`
+	UpdatedAt    time.Time `json:"updatedAt" db:"updated_at"`
 }
 
 // DepartmentDTO — создание/правка отдела.
 type DepartmentDTO struct {
-	ID     *uuid.UUID `json:"id" db:"id"`
-	SiteID *uuid.UUID `json:"siteId" db:"site_id"`
-	Name   string     `json:"name" db:"name" binding:"required"`
+	ID           *uuid.UUID `json:"id" db:"id"`
+	SiteID       *uuid.UUID `json:"siteId" db:"site_id"`
+	Name         string     `json:"name" db:"name" binding:"required"`
+	Abbreviation string     `json:"abbreviation" db:"abbreviation"`
 }
 
 // GetDepartmentsDTO — фильтр списка отделов по площадке.
